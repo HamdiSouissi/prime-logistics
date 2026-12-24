@@ -593,7 +593,7 @@ final class SyncService
             return;
         }
         $st = $this->pdo->prepare(
-            'SELECT a.lieu_id, t.date FROM arrets a
+            'SELECT a.lieu_id, a.motif_echec, t.date FROM arrets a
              JOIN tournees t ON t.id = a.tournee_id AND t.entreprise_id = a.entreprise_id
              WHERE a.entreprise_id = ? AND a.tournee_id = ? AND a.id = ?'
         );
@@ -604,7 +604,7 @@ final class SyncService
         }
         $unites = new UnitesRepository($this->pdo, $this->entrepriseId);
         if ($echec) {
-            $unites->retournerArret((string) $arret['date'], (string) $arret['lieu_id'], $stopId, $tourId);
+            $unites->retournerArret((string) $arret['date'], (string) $arret['lieu_id'], $stopId, $tourId, is_string($arret['motif_echec'] ?? null) ? $arret['motif_echec'] : null);
         } else {
             $unites->annulerRetourArret($stopId);
         }

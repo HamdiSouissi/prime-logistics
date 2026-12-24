@@ -90,6 +90,21 @@ export function uniteActivite(definition = activiteCourante()) {
   return definition?.unite ?? CACHE_ANCIEN.unite;
 }
 
+/** Statut d'une unité traitée avec succès (« livre » par défaut, « collecte » en collecte). */
+export function statutFait(definition = activiteCourante()) {
+  return uniteActivite(definition).statut_fait ?? 'livre';
+}
+
+/** Vrai si l'unité est dans le statut final positif de son activité. */
+export function estUniteFaite(unite, definition = activiteCourante()) {
+  return unite?.statut === statutFait(definition);
+}
+
+/** Vrai si l'activité collecte des unités chez le client au lieu d'en livrer. */
+export function estSensCollecte(definition = activiteCourante()) {
+  return uniteActivite(definition).sens === 'collecte';
+}
+
 /**
  * Module 'produits' | 'perimes' | 'preparation' | 'unites' | 'consignes'.
  * @returns {'absent'|'verrouille'|'ouvert'}

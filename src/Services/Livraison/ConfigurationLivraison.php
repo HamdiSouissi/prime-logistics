@@ -20,6 +20,7 @@ final class ConfigurationLivraison
         'consignes' => 'preuves',
         'signalements' => 'preuves',
         'reserves' => 'preuves',
+        'demandes' => 'preuves',
         'produits' => 'produits_saisie',
         'preparation' => 'preparation',
         'perimes' => 'magasin',
@@ -48,7 +49,7 @@ final class ConfigurationLivraison
      * Codes des protocoles réellement suivis avec ce forfait, ou null (« Livré » ou « Échec » seulement).
      *
      * @param array<string, mixed> $definition
-     * @return array{chargement: ?string, magasin: ?string, boutique: ?string}|null
+     * @return array{chargement: ?string, magasin: ?string, boutique: ?string, retour?: ?string}|null
      */
     public static function derouleEffectif(array $definition, string $forfait): ?array
     {
@@ -78,6 +79,12 @@ final class ConfigurationLivraison
         $activite = $entreprise['activite'] ?? null;
         $activite = is_string($activite) && $activite !== '' ? $activite : null;
         $definition = self::definition($activite);
+        if ($activite !== null) {
+            $motifsRegles = self::motifsEchecPersonnalises($pdo, $entrepriseId, $activite);
+            if ($motifsRegles !== null) {
+                $definition['motifs_echec'] = $motifsRegles;
+            }
+        }
         $repo = new LivraisonsRepository($pdo, $entrepriseId);
 
         $protocoles = null;
@@ -102,6 +109,10 @@ final class ConfigurationLivraison
                 foreach (['chargement', 'magasin', 'boutique'] as $cle) {
                     $p = $actifs[$codes[$cle] ?? ''] ?? null;
                     $protocoles[$cle] = $p === null ? null : ['id' => $p['id'], 'version' => $p['version'], 'definition' => $p['definition']];
+                }
+                if (!empty($codes['retour'])) {
+                    $p = $actifs[$codes['retour']] ?? null;
+                    $protocoles['retour'] = $p === null ? null : ['id' => $p['id'], 'version' => $p['version'], 'definition' => $p['definition']];
                 }
             }
         }
@@ -199,5 +210,36 @@ final class ConfigurationLivraison
 
             return $def;
         }, $activites);
+    }
+
+    /**
+     * Motifs d'échec personnalisés de l'activité, lus dans `activites_reglages` (ou null si défaut).
+     *
+     * @return list<array{id: string, label: string}>|null
+     */
+    public static function motifsEchecPersonnalises(\PDO $pdo, string $entrepriseId, string $activite): ?array
+    {
+        try {
+            $st = $pdo->prepare('SELECT motifs_echec FROM activites_reglages WHERE entreprise_id = ? AND activite = ?');
+            $st->execute([$entrepriseId, $activite]);
+            $brut = $st->fetchColumn();
+        } catch (\Throwable) {
+            return null;
+        }
+        if (!is_string($brut) || $brut === '') {
+            return null;
+        }
+        $liste = json_decode($brut, true);
+        if (!is_array($liste) || $liste === []) {
+            return null;
+        }
+        $propres = [];
+        foreach ($liste as $m) {
+            if (is_array($m) && is_string($m['id'] ?? null) && $m['id'] !== '' && is_string($m['label'] ?? null) && trim($m['label']) !== '') {
+                $propres[] = ['id' => $m['id'], 'label' => trim($m['label'])];
+            }
+        }
+
+        return $propres !== [] ? $propres : null;
     }
 }

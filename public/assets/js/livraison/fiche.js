@@ -27,7 +27,7 @@ import { reservesDe } from './blocs/reserves.js';
 import { codeCourt } from './sscc.js';
 import { nomCourtPrenomInit } from './blocs/pdf.js';
 import { dateLocaleIso } from '../ui/format.js';
-import { accord, activiteCourante, aEnseigne, libelleTypePoint, titreUnite, uniteActivite, motUnite } from '../activite-config.js';
+import { accord, activiteCourante, aEnseigne, estUniteFaite, libelleTypePoint, titreUnite, uniteActivite, motUnite } from '../activite-config.js';
 import { mediaSignature } from './blocs/signature.js';
 import { zonesDe } from './zones.js';
 import { encadreSignalement } from './signalements.js';
@@ -408,7 +408,7 @@ async function sectionsZones(fiche, blobsLocaux) {
   const surveilles = [];
   const medias = new Map((liv?.medias || []).map((m) => [m.id, m]));
   // Seulement les bacs réellement remis (un bac refusé ou repris n'a plus de signature à montrer).
-  const remis = new Set((fiche.unites ?? []).filter((u) => u.statut === 'livre').map((u) => u.code));
+  const remis = new Set((fiche.unites ?? []).filter((u) => estUniteFaite(u, activite)).map((u) => u.code));
   const signatures = preuves.filter((p) => p.genre === 'surveilles').flatMap((p) => p.signatures)
     .filter((s) => !fiche.unites?.length || remis.has(s.code));
   for (const signature of signatures) {
@@ -691,7 +691,7 @@ async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
   const preuves = pesees ? preuvesPesees(liv) : [];
   const quai = preuves.find((p) => p.genre === 'quai');
   const attente = preuves.find((p) => p.genre === 'attente');
-  const remises = unites.filter((u) => u.statut === 'livre');
+  const remises = unites.filter((u) => estUniteFaite(u, activite));
   const duree = pesees ? dureeMinutes(liv?.ouverte_le || arret.arrivee_reelle, liv?.verrouille_le || arret.fin_sur_place) : null;
   const chiffres = pesees ? [
     chiffre(titreUnite(activite), `${remises.length} sur ${unites.length}`, remises.length === unites.length ? 'is-vert' : 'is-rouge'),
@@ -1484,7 +1484,7 @@ async function ouvrirFicheBureauColis(root, fiche, blobsLocaux, surFermer) {
   ]);
   const preuves = pesees ? preuvesPesees(liv) : [];
   const attente = preuves.find((p) => p.genre === 'attente');
-  const remises = unites.filter((u) => u.statut === 'livre');
+  const remises = unites.filter((u) => estUniteFaite(u, activite));
   const grammes = remises.reduce((somme, u) => somme + (Number(u.poids_g) || 0), 0);
   const cases = pesees ? [
     chiffre(titreUnite(activite), `${remises.length} sur ${unites.length}`, remises.length === unites.length ? 'is-vert' : 'is-rouge'),

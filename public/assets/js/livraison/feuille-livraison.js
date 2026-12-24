@@ -28,7 +28,7 @@ import { actionApplicable,
 import { chargerCatalogueLocal } from './produits.js';
 import { chargerUnites, majUnite, unitesDuPoint, unitesDeLArret, unitesPourEnvoi, colisConcerne } from './unites.js';
 import { aideEtape } from './aides-etapes.js';
-import { libelleTypePoint, activiteCourante } from '../activite-config.js';
+import { libelleTypePoint, activiteCourante, estSensCollecte, estUniteFaite } from '../activite-config.js';
 import { noterRefusAutomatiques, refusAAppliquer, refusAutomatiques, zonesDe } from './zones.js';
 import { oublierSurveille } from './blocs/remise_surveillee.js';
 import { envoyerSignalements, signalementsAEnvoyer } from './signalements.js';
@@ -191,14 +191,21 @@ export async function marquerLivraisonEchec(stop, motif, note, { livraisonId = n
   if (!stop?.id) return;
   let liv = await lireLivraisonLocale(stop.id);
   if (liv?.statut === 'verrouillee') return;
-  // V1.7.0.1 : les colis pas encore remis repartent au dépôt.
+  // V1.7.0.1 / V1.7.0.5 : livraison -> retour ; collecte -> attendu devient manquant (motif de l'échec).
   const tour = getState().liveTour;
   await chargerUnites(tour);
   const anciens = {};
+  const collecte = estSensCollecte();
   for (const unite of unitesDeLArret(tour, stop).filter((u) => colisConcerne(u, stop.id))) {
-    if (unite.statut !== 'attendu' && unite.statut !== 'charge') continue;
-    anciens[unite.id] = unite.statut;
-    await majUnite(tour, unite, { statut: 'retour' });
+    if (collecte) {
+      if (unite.statut !== 'attendu') continue;
+      anciens[unite.id] = unite.statut;
+      await majUnite(tour, unite, { statut: 'manquant', motif: motif || null, arret_id: stop.id });
+    } else {
+      if (unite.statut !== 'attendu' && unite.statut !== 'charge') continue;
+      anciens[unite.id] = unite.statut;
+      await majUnite(tour, unite, { statut: 'retour' });
+    }
   }
   // Mémorisés pour que l'annulation rétablisse exactement ceux-là.
   const stock = await moduleStockage();
@@ -240,7 +247,9 @@ export async function retablirColisEchec(stop) {
   const tour = getState().liveTour;
   await chargerUnites(tour);
   for (const unite of unitesDeLArret(tour, stop)) {
-    if (anciens[unite.id] && unite.statut === 'retour') await majUnite(tour, unite, { statut: anciens[unite.id] });
+    if (anciens[unite.id] && (unite.statut === 'retour' || (estSensCollecte() && unite.statut === 'manquant'))) {
+      await majUnite(tour, unite, { statut: anciens[unite.id], motif: null });
+    }
   }
   await stock.ecrireMeta(cle, null).catch(() => {});
   const liv = await lireLivraisonLocale(stop.id);
@@ -969,7 +978,7 @@ export async function ouvrirFeuilleLivraison(stop) {
           numero: indexArret,
           nom: nomDuPoint,
           sous: [adresseDuPoint, libCas(), numeroPoint ? `N° ${numeroPoint}` : null].filter(Boolean).join(' · '),
-          nombre: colisDuPoint().filter((u) => !enRemise || u.statut === 'livre').length,
+          nombre: colisDuPoint().filter((u) => !enRemise || estUniteFaite(u)).length,
         })
         : entetePoint({ numero: numeroPoint, type: arret.type, nom: nomDuPoint }, `${adresseDuPoint} · ${libCas()}`, { pastilles: { cagettes: cagettesDuPoint } }),
       barre,

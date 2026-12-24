@@ -13,7 +13,7 @@ import { arretPourSync, enregistrerEvenement, retirerEvenement } from '../sync-q
 import { showToast } from '../ui/toast.js';
 import { primaryButton, sectionTitle, sheetHeader } from '../ui/clarte.js';
 import { nomArret } from '../v11.js';
-import { accord, activiteCourante, motUnite, motifsEchec } from '../activite-config.js';
+import { accord, activiteCourante, estUniteFaite, motUnite, motifsEchec } from '../activite-config.js';
 import { capturerPhoto, supprimerPhotoLocale } from '../livraison/photo.js';
 import { genererUuid } from '../livraison/blocs/commun.js';
 import { chargerUnites, colisConcerne, unitesDeLArret } from '../livraison/unites.js';
@@ -116,7 +116,7 @@ export function renderFailure(root, state) {
 function encadre(echec, tour, stop) {
   const detail = el('div', { className: 'ph-encadre__detail' });
   void chargerUnites(tour).then(() => {
-    const n = unitesDeLArret(tour, stop).filter((u) => colisConcerne(u, stop.id) && u.statut !== 'manquant' && u.statut !== 'livre').length;
+    const n = unitesDeLArret(tour, stop).filter((u) => colisConcerne(u, stop.id) && u.statut !== 'manquant' && !estUniteFaite(u)).length;
     if (!n) return;
     detail.textContent = n > 1
       ? `Les ${n} ${motUnite(n)} restent dans le camion et reviennent au dépôt.`

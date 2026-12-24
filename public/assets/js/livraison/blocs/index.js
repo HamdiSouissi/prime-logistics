@@ -3,6 +3,7 @@
 import { el } from '../../ui/dom.js';
 import { actionApplicable } from '../regles.js';
 import attente from './attente.js';
+import bordereau from './bordereau.js';
 import caseACocher from './case.js';
 import choix from './choix.js';
 import compteurListe from './compteur_liste.js';
@@ -22,7 +23,7 @@ import signature from './signature.js';
 import texte from './texte.js';
 
 const BLOCS = new Map([photo, compteurParPoint, saisieProduits, listeBl, resume, texte, signature, choix, scanUnites, mesure, compteurListe,
-  caseACocher, scelles, remiseSurveillee, reprises, attente, quai, reserves]
+  caseACocher, scelles, remiseSurveillee, reprises, attente, quai, reserves, bordereau]
   .map((b) => [b.type, b]));
 
 /** Bloc d'une version plus récente : on le dit, sans rien effacer. */

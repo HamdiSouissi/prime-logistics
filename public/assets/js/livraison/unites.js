@@ -2,6 +2,7 @@
 import { apiRequest } from '../api.js';
 import { estEnLigne } from '../connectivite.js';
 import { activiteCourante, etatModule, uniteActivite } from '../activite-config.js';
+import { normaliserCodeCollecte } from './code-collecte.js';
 import { normaliserPalette } from './sscc.js';
 import { ecrireMeta, lireMeta, listerOperations } from './stockage.js';
 
@@ -11,7 +12,7 @@ const lues = new Set(); // cles lues au moins une fois sur le serveur
 const DELAI_PROTECTION_MS = 60000;
 
 export const MOTIFS_AVEC_RAISON = ['refuse', 'avarie'];
-const STATUTS_FINAUX = ['livre', 'refuse', 'avarie', 'retour'];
+const STATUTS_FINAUX = ['livre', 'refuse', 'avarie', 'retour', 'collecte'];
 
 export const LIBELLES_STATUT = {
   attendu: { texte: 'À charger', ton: 't-n' },
@@ -71,15 +72,21 @@ export function unitesDeLArret(tour, stop) {
  */
 export function colisConcerne(unite, arretId) {
   if (unite.autre_camion) return false;
-  return !(['livre', 'refuse', 'avarie'].includes(unite.statut) && unite.arret_id && unite.arret_id !== arretId);
+  return !(['livre', 'refuse', 'avarie', 'collecte'].includes(unite.statut) && unite.arret_id && unite.arret_id !== arretId);
 }
 
 export function chercherParCode(tour, code) {
   return unitesTour(tour).find((u) => u.code === code) ?? null;
 }
 
-/** Code lu ou saisi : forme SSCC des palettes, et 8 derniers chiffres s'ils n'en désignent qu'une. */
+/** Code lu ou saisi : forme EN- en collecte, forme SSCC des palettes et 8 derniers chiffres. */
 export function resoudreCode(tour, brut) {
+  if (uniteActivite().sens === 'collecte') {
+    const code = normaliserCodeCollecte(brut).slice(0, 64);
+    if (!code) return '';
+    const trouvee = unitesTour(tour).find((u) => String(u.code).toUpperCase() === code.toUpperCase());
+    return trouvee ? trouvee.code : code;
+  }
   if (uniteActivite().nature !== 'palette') return brut;
   const code = normaliserPalette(brut).slice(0, 64);
   if (!/^\d{8}$/.test(code) || chercherParCode(tour, code)) return code;
@@ -109,7 +116,7 @@ async function envoisNonConfirmes() {
 }
 
 const SCELLES = ['scelle_depart', 'scelle_arrivee'];
-const memeSaisie = (a, b) => ['statut', 'motif', 'note'].every((c) => (a[c] ?? null) === (b[c] ?? null));
+const memeSaisie = (a, b) => ['statut', 'motif', 'note', 'depot_etat', 'depot_note'].every((c) => (a[c] ?? null) === (b[c] ?? null));
 
 /** La lecture du serveur ne remplace jamais une saisie d'ici pas encore confirmée. */
 async function fusionner(cle, serveur, avant) {
@@ -227,24 +234,41 @@ export async function rendreUnites(tour, unites) {
   await enregistrerOperation({ action: 'unites.rendre', payload: { tournee_id: tour.id, ids: unites.map((u) => u.id), codes: unites.map((u) => u.code) } });
 }
 
-/** Colis inconnu scanné : ajouté à l'arrêt ; le serveur le crée à l'envoi. */
-export async function ajouterUnite(tour, { code, lieuId, statut, motif = null, arretId = null, zone = null, surveille = false }) {
+/** Colis inconnu scanné ou unité imprévue ajoutée : le serveur le crée à l'envoi. */
+export async function ajouterUnite(tour, { code, lieuId, statut, motif = null, arretId = null, zone = null, surveille = false, libelle = null, poids_g = null, sens = null }) {
   const cle = cleTournee(tour);
   if (!cle) return null;
   const unite = {
-    id: identifiant(), code: String(code).slice(0, 64), lieu_id: lieuId, libelle: null, poids_g: null,
+    id: identifiant(), code: String(code).slice(0, 64), lieu_id: lieuId, libelle: libelle || null,
+    poids_g: poids_g === null || poids_g === undefined ? null : Math.max(0, Math.round(Number(poids_g))),
     statut, arret_id: arretId, motif, note: null, source: 'scan', local: true, statut_le: new Date().toISOString(),
+    ...(sens ? { sens } : {}),
     ...(zone ? { zone, surveille } : {}),
   };
   await enregistrer(cle, [...unitesTour(tour), unite]);
   return unite;
 }
 
+/** Retire une unité imprévue ajoutée localement avant la signature. */
+export async function retirerUniteLocale(tour, uniteId) {
+  const cle = cleTournee(tour);
+  if (!cle || !uniteId) return;
+  const suivante = unitesTour(tour).filter((u) => !(u.id === uniteId && u.source === 'scan'));
+  await enregistrer(cle, suivante);
+}
+
 /**
  * Colis à joindre à un envoi : ceux modifiés sur le téléphone.
- * @param {{chargement?: boolean, lieuId?: string, arretId?: string}} filtre
+ * @param {{chargement?: boolean, depot?: boolean, lieuId?: string, arretId?: string}} filtre
  */
-export function unitesPourEnvoi(tour, { chargement = false, lieuId = null, arretId = null } = {}) {
+export function unitesPourEnvoi(tour, { chargement = false, depot = false, lieuId = null, arretId = null } = {}) {
+  if (depot) {
+    return unitesTour(tour)
+      .filter((u) => u.statut === 'collecte' && u.depot_etat)
+      .map((u) => ({
+        id: u.id, code: u.code, depot_etat: u.depot_etat, depot_le: u.depot_le ?? null, depot_note: u.depot_note ?? null,
+      }));
+  }
   const candidats = chargement
     ? unitesTour(tour).filter((u) => ['attendu', 'charge', 'manquant'].includes(u.statut))
     : unitesDeLArret(tour, { placeId: lieuId, id: arretId }).filter((u) => colisConcerne(u, arretId));
@@ -253,6 +277,7 @@ export function unitesPourEnvoi(tour, { chargement = false, lieuId = null, arret
     .map((u) => ({
       id: u.id, code: u.code, statut: u.statut, motif: u.motif ?? null, note: u.note ?? null,
       source: u.source ?? 'scan', statut_le: u.statut_le ?? null,
+      ...(u.source === 'scan' ? { libelle: u.libelle ?? null, poids_g: u.poids_g ?? null } : {}),
       ...(u.zone ? {
         zone: u.zone, surveille: Boolean(u.surveille),
         scelle_depart: u.scelle_depart ?? null, scelle_arrivee: u.scelle_arrivee ?? null,

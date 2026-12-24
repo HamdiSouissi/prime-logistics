@@ -25,13 +25,14 @@ final class Registre
         'attente' => Attente::class,
         'quai' => Quai::class,
         'reserves' => Reserves::class,
+        'bordereau' => Bordereau::class,
     ];
 
     public const TYPES = [
         'photo', 'compteur_par_point', 'saisie_produits', 'liste_bl_modifiable',
         'resume', 'texte', 'signature', 'choix', 'scan_unites', 'mesure', 'compteur_liste',
         'case', 'scelles', 'remise_surveillee', 'reprises',
-        'attente', 'quai', 'reserves',
+        'attente', 'quai', 'reserves', 'bordereau',
     ];
 
     /** @return class-string<Bloc>|null */

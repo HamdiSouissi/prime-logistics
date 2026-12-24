@@ -12,7 +12,7 @@ import { setHomeRoute } from '../map.js';
 import { createStats } from '../ui/stats.js';
 import { dayLabel, houseTile, primaryButton, secondaryButton, sectionTitle, sheetHeader } from '../ui/clarte.js';
 import { nomArret } from '../v11.js';
-import { accord, estOuvert, motUnite, titreUnite, uniteActivite } from '../activite-config.js';
+import { accord, estOuvert, estUniteFaite, motUnite, titreUnite, uniteActivite } from '../activite-config.js';
 import { codeCourt } from '../livraison/sscc.js';
 import { etatStatut } from '../livraison/unites.js';
 
@@ -252,8 +252,8 @@ async function afficherBilanPesees(zone, tour, unites) {
   const stopDe = (u) => stops.find((s) => s.placeId && s.placeId === u.lieu_id) ?? stops.find((s) => s.id === u.arret_id) ?? null;
   // Refusées, à ramener, ou restées à bord après un arrêt en échec.
   const retours = unites.filter((u) => ['retour', 'refuse', 'avarie'].includes(u.statut)
-    || (u.statut !== 'livre' && u.statut !== 'manquant' && stopDe(u)?.status === 'failed'));
-  const remis = unites.filter((u) => u.statut === 'livre').length;
+    || (!estUniteFaite(u) && u.statut !== 'manquant' && stopDe(u)?.status === 'failed'));
+  const remis = unites.filter((u) => estUniteFaite(u)).length;
   const chiffre = (libelle, valeur, classe = '') => el('div', {}, [
     el('small', { text: libelle }),
     el('b', { className: classe, text: valeur }),
@@ -322,7 +322,7 @@ async function afficherRetours(zone, tour) {
     await afficherBilanPesees(zone, tour, unites);
     return;
   }
-  const remis = unites.filter((u) => u.statut === 'livre').length;
+  const remis = unites.filter((u) => estUniteFaite(u)).length;
   const faits = stops.filter((s) => s.status === 'done').length;
   const chiffre = (libelle, valeur, classe = '') => el('div', {}, [
     el('small', { text: libelle }),

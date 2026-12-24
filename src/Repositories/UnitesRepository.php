@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace PrimeLogistics\Repositories;
 
 use PrimeLogistics\Services\Livraison\Activites;
+use PrimeLogistics\Services\Livraison\CodeCollecte;
 use PrimeLogistics\Services\Livraison\CodePalette;
 
 /**
@@ -15,7 +16,8 @@ final class UnitesRepository extends Repository
     public const STATUTS = ['attendu', 'charge', 'manquant', 'livre', 'refuse', 'avarie', 'retour', 'collecte'];
     private const STATUTS_DEPART = ['attendu', 'charge', 'manquant'];
 
-    private const COLONNES = 'id, lieu_id, tournee_id, arret_id, date, sens, nature, code, libelle, poids_g, statut, motif, note, source, statut_le, zone, surveille, scelle_depart, scelle_arrivee, rendu_le';
+    private const COLONNES = 'id, lieu_id, tournee_id, arret_id, demande_id, date, sens, nature, code, libelle, poids_g, statut, motif, note, source, statut_le, zone, surveille, scelle_depart, scelle_arrivee, rendu_le, depot_etat, depot_le, depot_note';
+    private const DEPOT_ETATS = ['decharge', 'remis_tiers', 'introuvable'];
     private const SCELLES = ['intact', 'rompu', 'absent'];
     /** Motifs d'un refus décidé à l'arrivée : le seul statut final qu'une correction peut reprendre. */
     public const MOTIFS_SIGNALEMENT = ['Température hors plage', 'Scellé rompu ou absent'];
@@ -36,6 +38,15 @@ final class UnitesRepository extends Repository
         );
     }
 
+    /** Vrai si une unité de même code existe déjà à une date ultérieure (déjà replanifiée). */
+    public function dejaReplanifiee(string $code, string $apresDate): bool
+    {
+        return $this->fetchOne(
+            'SELECT 1 AS n FROM unites WHERE entreprise_id = ? AND code = ? AND date > ? LIMIT 1',
+            [$this->entreprise(), $code, $apresDate]
+        ) !== null;
+    }
+
     /**
      * Crée une unité « attendu » (ou dans le statut donné pour un scan de terrain).
      *
@@ -44,12 +55,13 @@ final class UnitesRepository extends Repository
     public function creer(array $u): string
     {
         $id = isset($u['id']) && !$this->idPris((string) $u['id']) ? (string) $u['id'] : self::uuid();
+        $sens = ($u['sens'] ?? 'livraison') === 'collecte' ? 'collecte' : 'livraison';
         $this->run(
-            'INSERT INTO unites (id, entreprise_id, lieu_id, tournee_id, arret_id, date, nature, code, libelle, poids_g, statut, motif, note, source, statut_le, zone, surveille, scelle_depart, scelle_arrivee)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO unites (id, entreprise_id, lieu_id, tournee_id, arret_id, demande_id, date, sens, nature, code, libelle, poids_g, statut, motif, note, source, statut_le, zone, surveille, scelle_depart, scelle_arrivee)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [
-                $id, $this->entreprise(), $u['lieu_id'] ?? null, $u['tournee_id'] ?? null, $u['arret_id'] ?? null,
-                $u['date'], $u['nature'] ?? 'colis', $u['code'], $u['libelle'] ?? null, $u['poids_g'] ?? null,
+                $id, $this->entreprise(), $u['lieu_id'] ?? null, $u['tournee_id'] ?? null, $u['arret_id'] ?? null, $u['demande_id'] ?? null,
+                $u['date'], $sens, $u['nature'] ?? 'colis', $u['code'], $u['libelle'] ?? null, $u['poids_g'] ?? null,
                 $u['statut'] ?? 'attendu', $u['motif'] ?? null, $u['note'] ?? null, $u['source'] ?? 'saisie', $u['statut_le'] ?? null,
                 $u['zone'] ?? null, empty($u['surveille']) ? 0 : 1, $u['scelle_depart'] ?? null, $u['scelle_arrivee'] ?? null,
             ]
@@ -76,6 +88,14 @@ final class UnitesRepository extends Repository
         return in_array($nature, ['colis', 'bac', 'palette', 'contenant'], true) ? $nature : 'colis';
     }
 
+    /** Sens des unités de la tournée (« collecte » ou « livraison »). */
+    public function sensDeTournee(string $tourneeId): string
+    {
+        $ligne = $this->fetchOne('SELECT activite FROM tournees WHERE entreprise_id = ? AND id = ?', [$this->entreprise(), $tourneeId]);
+
+        return Activites::sens($ligne['activite'] ?? null);
+    }
+
     /**
      * Bacs non remis rendus au dépôt en fin de tournée, retrouvés par identifiant ou par code.
      *
@@ -95,7 +115,7 @@ final class UnitesRepository extends Repository
         }
 
         return $this->run(
-            "UPDATE unites SET rendu_le = NOW() WHERE entreprise_id = ? AND tournee_id = ? AND rendu_le IS NULL AND statut <> 'livre'
+            "UPDATE unites SET rendu_le = NOW() WHERE entreprise_id = ? AND tournee_id = ? AND rendu_le IS NULL AND statut <> 'livre' AND sens <> 'collecte'
              AND (" . implode(' OR ', $criteres) . ')',
             [$this->entreprise(), $tourneeId, ...$ids, ...$codes]
         )->rowCount();
@@ -147,8 +167,9 @@ final class UnitesRepository extends Repository
      */
     private function lignesAvecPoint(string $condition, array $params, ?string $statut = null, string $recherche = ''): array
     {
-        $sql = 'SELECT u.id, u.lieu_id, u.tournee_id, u.arret_id, u.date, u.nature, u.code, u.libelle, u.poids_g,
+        $sql = 'SELECT u.id, u.lieu_id, u.tournee_id, u.arret_id, u.demande_id, u.date, u.sens, u.nature, u.code, u.libelle, u.poids_g,
                        u.statut, u.motif, u.note, u.source, u.statut_le, u.zone, u.surveille, u.scelle_depart, u.scelle_arrivee, u.rendu_le,
+                       u.depot_etat, u.depot_le, u.depot_note,
                        l.nom AS point_nom, l.adresse AS point_adresse, l.numero AS point_numero, l.type AS point_type,
                        l.lat AS point_lat, l.lng AS point_lng,
                        IF(t.id IS NULL, NULL, ' . TourneesRepository::SQL_NOM . ') AS tournee_nom, us.nom AS chauffeur_nom
@@ -239,26 +260,30 @@ final class UnitesRepository extends Repository
         $chargement = $arretId === null;
         $ignorees = [];
         $nature = $this->natureDeTournee($tourneeId);
+        $estCollecte = $this->sensDeTournee($tourneeId) === 'collecte';
         foreach (array_slice($lignes, 0, 1500) as $brute) {
             if (!is_array($brute)) {
                 $ignorees[] = 'ligne illisible';
                 continue;
             }
             $code = is_string($brute['code'] ?? null) ? mb_substr(trim((string) preg_replace('/[\x00-\x1F\x7F]+/', '', $brute['code'])), 0, 64) : '';
-            $code = mb_substr(CodePalette::normaliser($code, $nature), 0, 64);
+            $code = $estCollecte ? mb_substr(CodeCollecte::normaliser($code), 0, 64) : mb_substr(CodePalette::normaliser($code, $nature), 0, 64);
             $statut = is_string($brute['statut'] ?? null) ? $brute['statut'] : '';
             $id = is_string($brute['id'] ?? null) && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $brute['id']) === 1
                 ? strtolower($brute['id']) : null;
-            if ($code === '' || !in_array($statut, self::STATUTS, true) || $statut === 'collecte'
+            if ($code === '' || !in_array($statut, self::STATUTS, true)
+                || ($statut === 'collecte' && (!$estCollecte || $chargement))
                 || ($chargement && !in_array($statut, self::STATUTS_DEPART, true))) {
                 $ignorees[] = 'donnée invalide : ' . $code;
-                if ($statut === 'livre' && $code !== '') {
+                if (($statut === 'livre' || ($estCollecte && $statut === 'collecte')) && $code !== '') {
                     $livreesIgnorees[] = $code;
                 }
                 continue;
             }
             $motif = is_string($brute['motif'] ?? null) && trim($brute['motif']) !== '' ? mb_substr(trim($brute['motif']), 0, 60) : null;
             $note = is_string($brute['note'] ?? null) && trim($brute['note']) !== '' ? mb_substr(trim($brute['note']), 0, 200) : null;
+            $libelle = is_string($brute['libelle'] ?? null) && trim($brute['libelle']) !== '' ? mb_substr(trim($brute['libelle']), 0, 160) : null;
+            $poidsG = is_numeric($brute['poids_g'] ?? null) && (int) $brute['poids_g'] >= 0 ? min(100000000, (int) $brute['poids_g']) : null;
             $instant = is_string($brute['statut_le'] ?? null) ? strtotime($brute['statut_le']) : false;
             $statutLe = $instant === false ? date('Y-m-d H:i:s') : date('Y-m-d H:i:s', $instant);
 
@@ -271,19 +296,34 @@ final class UnitesRepository extends Repository
             try {
                 $existante = $id !== null ? $this->trouver($id) : null;
                 if ($existante === null || (string) $existante['code'] !== $code) {
-                    $existante = $this->parCode($date, $code);
+                    $parCode = $this->parCode($date, $code);
+                    if ($estCollecte && !$chargement && $parCode !== null && $id !== null && (string) $parCode['id'] !== $id
+                        && (($parCode['arret_id'] !== null && (string) $parCode['arret_id'] !== $arretId)
+                            || ($parCode['lieu_id'] !== null && (string) $parCode['lieu_id'] !== $lieuArret))) {
+                        // Deux téléphones hors ligne ont tiré le même code EN- sur deux arrêts différents.
+                        $nouveauCode = $code;
+                        for ($n = 2; $this->parCode($date, $nouveauCode) !== null; $n++) {
+                            $nouveauCode = mb_substr($code, 0, 58) . '-' . $n;
+                        }
+                        $ignorees[] = 'code en double renommé : ' . $code . ' → ' . $nouveauCode;
+                        $code = $nouveauCode;
+                        $existante = null;
+                    } else {
+                        $existante = $parCode;
+                    }
                 }
                 if ($existante === null) {
                     if ($lieuArret === null) {
                         $ignorees[] = 'colis inconnu sans point : ' . $code;
-                        if ($statut === 'livre') {
+                        if ($statut === 'livre' || ($estCollecte && $statut === 'collecte')) {
                             $livreesIgnorees[] = $code;
                         }
                         continue;
                     }
                     $this->creer([
                         'id' => $id, 'lieu_id' => $lieuArret, 'tournee_id' => $tourneeId, 'arret_id' => $arretId,
-                        'date' => $date, 'code' => $code, 'statut' => $statut, 'motif' => $motif, 'note' => $note,
+                        'date' => $date, 'sens' => $estCollecte ? 'collecte' : 'livraison', 'code' => $code,
+                        'libelle' => $libelle, 'poids_g' => $poidsG, 'statut' => $statut, 'motif' => $motif, 'note' => $note,
                         'source' => 'scan', 'statut_le' => $statutLe, 'nature' => $nature, 'zone' => $zone,
                         'surveille' => $surveille, 'scelle_depart' => $scelleDepart, 'scelle_arrivee' => $scelleArrivee,
                     ]);
@@ -292,11 +332,12 @@ final class UnitesRepository extends Repository
                 $lieu = $existante['lieu_id'] !== null ? (string) $existante['lieu_id'] : null;
                 $autrePoint = $lieu !== null && !isset($lieuxAutorises[$lieu]);
                 // En livraison, un colis d'un autre point du même jour est accepté (remis à un autre point).
-                $dejaRemisAilleurs = !$chargement && (string) $existante['statut'] === 'livre'
+                $statutFait = $estCollecte ? 'collecte' : 'livre';
+                $dejaRemisAilleurs = !$chargement && (string) $existante['statut'] === $statutFait
                     && $existante['arret_id'] !== null && (string) $existante['arret_id'] !== $arretId;
                 if ((string) $existante['date'] !== $date || ($chargement && $autrePoint) || $dejaRemisAilleurs) {
                     $ignorees[] = 'colis d’un autre point ou d’un autre jour : ' . $code;
-                    if ($statut === 'livre') {
+                    if ($statut === $statutFait) {
                         $livreesIgnorees[] = $code;
                     }
                     continue;
@@ -318,8 +359,13 @@ final class UnitesRepository extends Repository
                 $absente = $echecAnnulable && $nature === 'palette' && $statut === 'manquant'
                     && in_array((string) $existante['statut'], ['livre', 'refuse', 'avarie', 'retour'], true)
                     && $existante['arret_id'] !== null && (string) $existante['arret_id'] === $arretId;
+                // Collecte en cours (ou verrouillage en cours) : collecte <-> manquant au même arrêt.
+                $correctionCollecte = $estCollecte && !$chargement
+                    && in_array((string) $existante['statut'], ['collecte', 'manquant', 'attendu'], true)
+                    && in_array($statut, ['collecte', 'manquant', 'attendu'], true)
+                    && ($existante['arret_id'] === null || (string) $existante['arret_id'] === $arretId);
                 // Un statut final ne recule jamais (envois reçus dans le désordre).
-                if (!$recharge && !$annulation && !$retabli && !$absente && !$depart && ($chargement || in_array($statut, self::STATUTS_DEPART, true))) {
+                if (!$recharge && !$annulation && !$retabli && !$absente && !$correctionCollecte && !$depart && ($chargement || in_array($statut, self::STATUTS_DEPART, true))) {
                     continue;
                 }
                 $this->run(
@@ -366,42 +412,58 @@ final class UnitesRepository extends Repository
         return $origine !== null && (string) $origine !== $tourneeId;
     }
 
-    /** Échec d'un arrêt : ses colis encore à remettre repartent au dépôt. */
-    public function retournerArret(string $date, string $lieuId, string $arretId, string $tourneeId): void
+    /** Échec d'un arrêt : ses colis encore à remettre repartent au dépôt ; en collecte, les attendues deviennent « manquant ». */
+    public function retournerArret(string $date, string $lieuId, string $arretId, string $tourneeId, ?string $motif = null): void
     {
+        if ($this->sensDeTournee($tourneeId) === 'collecte') {
+            $motifPropre = $motif !== null && trim($motif) !== '' ? mb_substr(trim($motif), 0, 60) : null;
+            $this->run(
+                "UPDATE unites SET statut = 'manquant', motif = COALESCE(?, motif), arret_id = ?, tournee_id = COALESCE(tournee_id, ?), statut_le = NOW()
+                 WHERE entreprise_id = ? AND date = ? AND lieu_id = ? AND sens = 'collecte' AND statut = 'attendu'
+                   AND (tournee_id IS NULL OR tournee_id = ?)",
+                [$motifPropre, $arretId, $tourneeId, $this->entreprise(), $date, $lieuId, $tourneeId]
+            );
+
+            return;
+        }
         $this->run(
             "UPDATE unites SET statut = 'retour', arret_id = ?, statut_le = NOW()
-             WHERE entreprise_id = ? AND date = ? AND lieu_id = ? AND statut IN ('attendu', 'charge')
+             WHERE entreprise_id = ? AND date = ? AND lieu_id = ? AND sens <> 'collecte' AND statut IN ('attendu', 'charge')
                AND (tournee_id IS NULL OR tournee_id = ?)",
             [$arretId, $this->entreprise(), $date, $lieuId, $tourneeId]
         );
     }
 
-    /** Annulation d'un échec : les colis reviennent « chargé » ou « attendu ». */
+    /** Annulation d'un échec : les colis reviennent « chargé » ou « attendu » ; en collecte, « attendu ». */
     public function annulerRetourArret(string $arretId): void
     {
         $this->run(
+            "UPDATE unites SET statut = 'attendu', motif = NULL, statut_le = NOW()
+             WHERE entreprise_id = ? AND arret_id = ? AND sens = 'collecte' AND statut = 'manquant'",
+            [$this->entreprise(), $arretId]
+        );
+        $this->run(
             "UPDATE unites SET statut = IF(tournee_id IS NULL, 'attendu', 'charge'), statut_le = NOW()
-             WHERE entreprise_id = ? AND arret_id = ? AND statut = 'retour'",
+             WHERE entreprise_id = ? AND arret_id = ? AND sens <> 'collecte' AND statut = 'retour'",
             [$this->entreprise(), $arretId]
         );
     }
 
-    /** Fin de tournée : les colis chargés et non remis repartent au dépôt. */
+    /** Fin de tournée : les colis chargés et non remis repartent au dépôt (aucun effet en collecte). */
     public function ramenerNonRemis(string $tourneeId): void
     {
         $this->run(
-            "UPDATE unites SET statut = 'retour', statut_le = NOW() WHERE entreprise_id = ? AND tournee_id = ? AND statut = 'charge'",
+            "UPDATE unites SET statut = 'retour', statut_le = NOW() WHERE entreprise_id = ? AND tournee_id = ? AND statut = 'charge' AND sens <> 'collecte'",
             [$this->entreprise(), $tourneeId]
         );
     }
 
-    /** Réouverture : les retours sans arrêt (hors échec) redeviennent « chargé ». */
+    /** Réouverture : les retours sans arrêt (hors échec) redeviennent « chargé » (aucun effet en collecte). */
     public function reprendreNonRemis(string $tourneeId): void
     {
         $this->run(
             "UPDATE unites SET statut = 'charge', statut_le = NOW()
-             WHERE entreprise_id = ? AND tournee_id = ? AND statut = 'retour' AND arret_id IS NULL",
+             WHERE entreprise_id = ? AND tournee_id = ? AND statut = 'retour' AND arret_id IS NULL AND sens <> 'collecte'",
             [$this->entreprise(), $tourneeId]
         );
     }

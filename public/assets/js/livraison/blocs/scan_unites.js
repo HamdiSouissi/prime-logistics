@@ -1,7 +1,7 @@
 // Bloc « scan_unites » : colis à charger ou à remettre.
 
 import { el } from '../../ui/dom.js';
-import { accord, activiteCourante, majuscule, motUnite, uniteActivite } from '../../activite-config.js';
+import { accord, activiteCourante, estUniteFaite, majuscule, motUnite, statutFait, uniteActivite } from '../../activite-config.js';
 import {
   bacSaisi, etiquettePlage, motifRefus, noterRefusAutomatiques, oublierRefusAutomatique, refusAutomatiques,
   tagZone, texteRefus, zonesDe,
@@ -40,7 +40,7 @@ function poidsTotal(liste) {
 
 /** « 5 remis sur 6 » ; avec les poids : « 5 sur 6 · 2 345 kg ». */
 function bilanRemis(liste) {
-  const remis = liste.filter((u) => u.statut === 'livre');
+  const remis = liste.filter((u) => estUniteFaite(u));
   if (!uniteActivite().poids) return `${remis.length} remis sur ${liste.length}`;
   return [`${remis.length} sur ${liste.length}`, poidsTotal(remis)].filter(Boolean).join(' · ');
 }
@@ -407,7 +407,13 @@ export default {
   satisfait(action, reponse, contexte) {
     const liste = contexte?.unites || [];
     if (action.mode === 'chargement') return liste.every((u) => u.statut !== 'attendu');
-    if (!liste.some((u) => u.statut === 'livre')) return false;
+    if (action.mode === 'depot') {
+      return liste.filter((u) => u.statut === 'collecte').every((u) => ['decharge', 'remis_tiers', 'introuvable'].includes(u.depot_etat));
+    }
+    if (action.mode === 'enlevement') {
+      return liste.some((u) => u.statut === 'collecte') && liste.every((u) => u.statut === 'collecte' || u.statut === 'manquant');
+    }
+    if (!liste.some((u) => estUniteFaite(u))) return false;
     return liste.every((u) => {
       if (u.statut === 'manquant') return true;
       if (!STATUTS_FINAUX.has(u.statut)) return false;
@@ -432,10 +438,13 @@ export default {
 
   /** Aucun colis remis et plus rien à traiter : le pied propose de déclarer un échec. */
   echecPropose(action, contexte) {
+    if (action.mode === 'chargement' || action.mode === 'depot') return null;
     const colis = contexte.colisDuPoint();
-    const aucun = colis.length > 0 && !colis.some((u) => u.statut === 'livre')
+    const aucun = colis.length > 0 && !colis.some((u) => estUniteFaite(u))
       && colis.every((u) => u.statut !== 'attendu' && u.statut !== 'charge');
-    return aucun ? `${accord('Aucun', 'Aucune')} ${mot()} ${accord('remis', 'livrée')} · déclarer un échec` : null;
+    if (!aucun) return null;
+    if (action.mode === 'enlevement') return 'Aucune unité enlevée · déclarer un échec';
+    return `${accord('Aucun', 'Aucune')} ${mot()} ${accord('remis', 'livrée')} · déclarer un échec`;
   },
 
   /** Libellé du bouton tant que des colis restent à traiter. */
@@ -806,9 +815,9 @@ export default {
     }
     // Unités pesées : code entier, poids et statut, « Avec réserve » compris.
     if (uniteActivite(activite).poids && support !== 'telephone') {
-      const texteStatut = (u) => (u.statut === 'livre' && donnees.reservees?.has(u.code)
+      const texteStatut = (u) => (estUniteFaite(u, activite) && donnees.reservees?.has(u.code)
         ? 'Avec réserve' : etatStatut(u.statut, activite).texte);
-      const ton = (u) => (u.statut === 'livre' && donnees.reservees?.has(u.code) ? 't-o' : etatStatut(u.statut, activite).ton);
+      const ton = (u) => (estUniteFaite(u, activite) && donnees.reservees?.has(u.code) ? 't-o' : etatStatut(u.statut, activite).ton);
       const kilos = (u) => (u.poids_g ? `${Math.round(u.poids_g / 1000).toLocaleString('fr-FR')} kg` : '—');
       const entete = ['Palette (SSCC)', 'Poids', 'Statut', ...(support === 'pdf' ? ['Motif'] : [])];
       const table = el('table', { className: support === 'pdf' ? 'imp-tbl' : null }, [

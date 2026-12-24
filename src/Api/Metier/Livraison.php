@@ -168,7 +168,7 @@ $router->register('activite.choisir', static function (Request $request) use ($s
     ]]);
 });
 
-/** Protocoles de l'activité courante, dans l'ordre chargement, magasin, boutique, avec leur titre. */
+/** Protocoles de l'activité courante, dans l'ordre chargement, magasin, boutique, retour, avec leur titre. */
 $livraisonProtocolesActivite = static function (LivraisonsRepository $repo, ?string $activite): array {
     $def = Activites::definition($activite);
     $actifs = $repo->protocolesActifs();
@@ -176,6 +176,7 @@ $livraisonProtocolesActivite = static function (LivraisonsRepository $repo, ?str
         'chargement' => 'Chargement au dépôt',
         'magasin' => $def['types']['magasin']['nom'],
         'boutique' => $def['types']['boutique']['nom'],
+        'retour' => 'Déchargement au dépôt',
     ];
     $liste = [];
     foreach ($titres as $cle => $titre) {
@@ -259,6 +260,12 @@ $router->register('protocoles.parametres', static function (Request $request) us
     }
     $activite = $entreprise['activite'] ?? null;
     $definition = Activites::definition($activite);
+    if (is_string($activite) && $activite !== '') {
+        $motifsEchec = ConfigurationLivraison::motifsEchecPersonnalises($pdo, $entrepriseId, $activite);
+        if ($motifsEchec !== null) {
+            $definition['motifs_echec'] = $motifsEchec;
+        }
+    }
     $repo = new LivraisonsRepository($pdo, $entrepriseId);
 
     Response::success([
@@ -457,9 +464,64 @@ $router->register('protocoles.parametres.save', static function (Request $reques
         ];
     }
 
+    // Collecte : réglages d'enlèvement, bordereau, déchargement au dépôt et motifs d'échec par activité.
+    $collecte = is_array($payload['collecte'] ?? null) ? $payload['collecte'] : null;
+    $motifsEchec = null;
+    if (array_key_exists('motifs_echec', $payload)) {
+        if (!is_array($payload['motifs_echec'])) {
+            Response::error('INVALID_MOTIFS', 'Liste de motifs d’échec invalide.', 400);
+        }
+        $actuels = ConfigurationLivraison::motifsEchecPersonnalises($pdo, $entrepriseId, (string) $entreprise['activite'])
+            ?? ($definitionActivite['motifs_echec'] ?? []);
+        $parLabel = [];
+        $parId = [];
+        foreach ($actuels as $m) {
+            if (is_string($m['id'] ?? null) && is_string($m['label'] ?? null)) {
+                $parLabel[mb_strtolower(trim($m['label']), 'UTF-8')] = $m['id'];
+                $parId[$m['id']] = true;
+            }
+        }
+        $propresEchec = [];
+        $vusEchec = [];
+        $codesEchec = [];
+        foreach ($payload['motifs_echec'] as $brut) {
+            $lib = is_array($brut) && is_string($brut['label'] ?? null)
+                ? trim((string) preg_replace('/[\r\n\t\x00-\x1F\x7F]+/', ' ', $brut['label']))
+                : (is_string($brut) ? trim((string) preg_replace('/[\r\n\t\x00-\x1F\x7F]+/', ' ', $brut)) : '');
+            if ($lib === '' || mb_strlen($lib, 'UTF-8') > 40) {
+                Response::error('INVALID_MOTIFS', 'Chaque motif d’échec doit faire entre 1 et 40 caractères.', 400);
+            }
+            $cle = mb_strtolower($lib, 'UTF-8');
+            if (isset($vusEchec[$cle])) {
+                Response::error('DUPLICATE_MOTIF', 'Motif d’échec en double : ' . $lib, 400);
+            }
+            $vusEchec[$cle] = true;
+            if ($cle === 'autre') {
+                continue;
+            }
+            $id = is_array($brut) && is_string($brut['id'] ?? null) && preg_match('/^[a-z0-9_]{1,40}$/', $brut['id']) === 1
+                ? $brut['id'] : ($parLabel[$cle] ?? '');
+            if ($id === '' || $id === 'other' || isset($codesEchec[$id])) {
+                $base = trim((string) preg_replace('/[^a-z0-9]+/', '_', strtolower((string) iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $lib))), '_');
+                $base = substr($base !== '' ? $base : 'motif', 0, 34);
+                $id = $base;
+                for ($n = 2; $id === 'other' || isset($codesEchec[$id]) || isset($parId[$id]); $n++) {
+                    $id = $base . '_' . $n;
+                }
+            }
+            $codesEchec[$id] = true;
+            $propresEchec[] = ['id' => $id, 'label' => $lib];
+        }
+        $propresEchec[] = ['id' => 'other', 'label' => 'Autre'];
+        if (count($propresEchec) < 1 || count($propresEchec) > 10) {
+            Response::error('INVALID_MOTIFS', 'Nombre de motifs d’échec autorisé : 1 à 10.', 400);
+        }
+        $motifsEchec = $propresEchec;
+    }
+
     // 5. Mise à jour des protocoles modifiés (nouvelle version v + 1)
     $codesActivite = Activites::codesProtocoles((string) $entreprise['activite']);
-    Repository::enTransaction($pdo, static function () use ($pdo, $entrepriseId, $repo, $payload, $motifs, $conservation, $seuils, $contenants, $codesActivite, $zones, $controles, $fiches, $attente, $reserves): void {
+    Repository::enTransaction($pdo, static function () use ($pdo, $entrepriseId, $entreprise, $repo, $payload, $motifs, $conservation, $seuils, $contenants, $codesActivite, $zones, $controles, $fiches, $attente, $reserves, $collecte, $motifsEchec): void {
         $repo->verrouillerEntreprise();
         // Relus après le verrou : une version créée entre-temps est prise en compte.
         $actifs = $repo->protocolesActifs(true);
@@ -520,6 +582,34 @@ $router->register('protocoles.parametres.save', static function (Request $reques
                             }
                         }
                     }
+                    if ($courant && $collecte !== null) {
+                        if ($bloc === 'scan_unites' && ($action['mode'] ?? '') === 'enlevement') {
+                            foreach (['scan_unites_attendues', 'imprevues'] as $cle) {
+                                if (array_key_exists($cle, $collecte) && (bool) $collecte[$cle] !== !empty($action[$cle])) {
+                                    $def['etapes'][$eIdx]['actions'][$aIdx][$cle] = (bool) $collecte[$cle];
+                                    $modifie = true;
+                                }
+                            }
+                        }
+                        if ($bloc === 'scan_unites' && ($action['mode'] ?? '') === 'depot') {
+                            if (array_key_exists('depot_obligatoire', $collecte) && (bool) $collecte['depot_obligatoire'] !== !empty($action['obligatoire'])) {
+                                $def['etapes'][$eIdx]['actions'][$aIdx]['obligatoire'] = (bool) $collecte['depot_obligatoire'];
+                                $modifie = true;
+                            }
+                            if (array_key_exists('prevenir_bureau', $collecte) && (bool) $collecte['prevenir_bureau'] !== !empty($action['prevenir_bureau'])) {
+                                $def['etapes'][$eIdx]['actions'][$aIdx]['prevenir_bureau'] = (bool) $collecte['prevenir_bureau'];
+                                $modifie = true;
+                            }
+                        }
+                        if ($bloc === 'bordereau') {
+                            foreach (['envoi_email', 'photos_pdf'] as $cle) {
+                                if (array_key_exists($cle, $collecte) && (bool) $collecte[$cle] !== !empty($action[$cle])) {
+                                    $def['etapes'][$eIdx]['actions'][$aIdx][$cle] = (bool) $collecte[$cle];
+                                    $modifie = true;
+                                }
+                            }
+                        }
+                    }
                     if (!in_array($bloc, Protocoles::BLOCS_MODIFIABLES_OBLIGATOIRE, true)) {
                         continue;
                     }
@@ -540,11 +630,24 @@ $router->register('protocoles.parametres.save', static function (Request $reques
         }
 
         (new EntreprisesRepository($pdo, $entrepriseId))->saveParametresLivraison($motifs, $conservation, $fiches);
+        if ($motifsEchec !== null) {
+            $jsonEchec = json_encode($motifsEchec, JSON_UNESCAPED_UNICODE);
+            $pdo->prepare(
+                'INSERT INTO activites_reglages (entreprise_id, activite, motifs_echec) VALUES (?, ?, ?)
+                 ON DUPLICATE KEY UPDATE motifs_echec = VALUES(motifs_echec)'
+            )->execute([$entrepriseId, (string) $entreprise['activite'], $jsonEchec]);
+        }
     });
+
+    $defRetour = Activites::definition($entreprise['activite']);
+    $motifsEchecActifs = ConfigurationLivraison::motifsEchecPersonnalises($pdo, $entrepriseId, (string) $entreprise['activite']);
+    if ($motifsEchecActifs !== null) {
+        $defRetour['motifs_echec'] = $motifsEchecActifs;
+    }
 
     Response::success([
         'activite' => $entreprise['activite'],
-        'activite_def' => Activites::definition($entreprise['activite']),
+        'activite_def' => $defRetour,
         'protocoles' => $livraisonProtocolesActivite($repo, $entreprise['activite']),
         'motifs_bl' => $motifs,
         'photos_conservation_j' => $conservation,

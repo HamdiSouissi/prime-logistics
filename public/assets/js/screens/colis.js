@@ -8,7 +8,7 @@ import { ouvrirAlerte } from '../ui/lg-alert.js';
 import { enteteFeuille, fermerFeuille, iconeLv, ouvrirFeuille } from '../livraison/ui.js';
 import { ouvrirScanner } from '../livraison/scan.js';
 import { etatStatut } from '../livraison/unites.js';
-import { accord, estOuvert, libelleTypePoint, motUnite, titreUnite, uniteActivite } from '../activite-config.js';
+import { accord, estOuvert, estUniteFaite, libelleTypePoint, motUnite, titreUnite, uniteActivite } from '../activite-config.js';
 import { etiquettePlage, tagZone, zonesDe } from '../livraison/zones.js';
 import { blocsSignalements, encadreNouveau, ouvrirSignalement } from './signalements.js';
 import { encadreAttente, vueReserves } from './palettes-bureau.js';
@@ -165,7 +165,7 @@ function correspondFiltre(unite) {
   if (!filtre) return true;
   if (filtre === 'ramener') return A_RAMENER.includes(unite.statut);
   if (filtre === 'surveille') return Boolean(unite.surveille);
-  if (filtre === 'nonremis') return unite.statut !== 'livre';
+  if (filtre === 'nonremis') return !estUniteFaite(unite);
   if (filtre === 'reserve') return codesReserves().has(unite.code);
   if (filtre.startsWith('zone:')) return unite.zone === filtre.slice(5);
   return unite.statut === filtre;
@@ -203,7 +203,7 @@ function codeEtDetail(unite, detail) {
 /** Ligne d'une palette : client, code court et poids, « Avec réserve » s'il y en a une. */
 function lignePalette(unite) {
   const tournee = unite.tournee_nom;
-  const reservee = unite.statut === 'livre' && codesReserves().has(unite.code);
+  const reservee = estUniteFaite(unite) && codesReserves().has(unite.code);
   return el('button', { type: 'button', className: 'lv-row co-ligne-bureau', on: { click: () => void ouvrirColisChoisi(unite) } }, [
     el('span', { className: 'lv-grow' }, [
       el('span', { className: 'co-nom', text: unite.point?.nom || unite.point?.adresse || 'Point supprimé' }),

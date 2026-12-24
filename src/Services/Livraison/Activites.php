@@ -30,7 +30,7 @@ final class Activites
             self::restauration(),
             self::pharmacie(),
             self::palettes(),
-            self::aVenir('collecte', 'Collecte & enlèvement', 'Ramassage chez le client', 'Professionnel', 'Particulier'),
+            self::collecte(),
             self::depose(),
             self::aVenir('personnalise', 'Personnalisé', 'Votre propre déroulé', 'Magasin', 'Boutique'),
         ];
@@ -68,18 +68,37 @@ final class Activites
             $protocoles['chargement'] ?? null,
             $protocoles['magasin'] ?? null,
             $protocoles['boutique'] ?? null,
+            $protocoles['retour'] ?? null,
         ])));
     }
 
     public static function estProtocoleChargement(string $codeProtocole): bool
     {
         foreach (self::toutes() as $activite) {
-            if (($activite['protocoles']['chargement'] ?? null) === $codeProtocole) {
+            if (($activite['protocoles']['chargement'] ?? null) === $codeProtocole
+                || ($activite['protocoles']['retour'] ?? null) === $codeProtocole) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    public static function estProtocoleRetour(string $codeProtocole): bool
+    {
+        foreach (self::toutes() as $activite) {
+            if (($activite['protocoles']['retour'] ?? null) === $codeProtocole) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Sens des unités de l'activité : « collecte » ou « livraison ». */
+    public static function sens(?string $code): string
+    {
+        return (string) (self::definition($code)['unite']['sens'] ?? 'livraison');
     }
 
     /** @return array<string,mixed> */
@@ -107,7 +126,7 @@ final class Activites
             'motifs_bl' => Protocoles::MOTIFS_BL_DEFAUT,
             'motifs_echec' => self::MOTIFS_ECHEC,
             'motifs_proteges' => [],
-            'modules' => ['produits' => true, 'perimes' => true, 'preparation' => true, 'unites' => false, 'consignes' => false, 'signalements' => false, 'reserves' => false],
+            'modules' => ['produits' => true, 'perimes' => true, 'preparation' => true, 'unites' => false, 'consignes' => false, 'signalements' => false, 'reserves' => false, 'demandes' => false],
             'unite' => self::CAGETTE,
             'type_defaut' => 'magasin',
             'inclus' => [
@@ -150,7 +169,7 @@ final class Activites
             ],
             'variantes' => [],
             'motifs_proteges' => [],
-            'modules' => ['produits' => false, 'perimes' => false, 'preparation' => false, 'unites' => true, 'consignes' => false, 'signalements' => false, 'reserves' => false],
+            'modules' => ['produits' => false, 'perimes' => false, 'preparation' => false, 'unites' => true, 'consignes' => false, 'signalements' => false, 'reserves' => false, 'demandes' => false],
             'unite' => ['nature' => 'colis', 'singulier' => 'colis', 'pluriel' => 'colis', 'colonne' => 'Colis'],
             'type_defaut' => 'boutique',
             'inclus' => [
@@ -196,7 +215,7 @@ final class Activites
                 ['id' => 'refused', 'label' => 'Refusé'],
                 ['id' => 'other', 'label' => 'Autre'],
             ],
-            'modules' => ['produits' => true, 'perimes' => false, 'preparation' => true, 'unites' => false, 'consignes' => true, 'signalements' => false, 'reserves' => false],
+            'modules' => ['produits' => true, 'perimes' => false, 'preparation' => true, 'unites' => false, 'consignes' => true, 'signalements' => false, 'reserves' => false, 'demandes' => false],
             'unite' => self::CAGETTE,
             'type_defaut' => 'magasin',
             'inclus' => [
@@ -241,7 +260,7 @@ final class Activites
             ],
             'echec' => ['titre' => 'Livraison impossible', 'encadre' => 'Aucun dépôt sans réceptionnaire', 'photo' => 'Photo de la devanture'],
             'conservation_longue' => true,
-            'modules' => ['produits' => false, 'perimes' => false, 'preparation' => false, 'unites' => true, 'consignes' => false, 'signalements' => true, 'reserves' => false],
+            'modules' => ['produits' => false, 'perimes' => false, 'preparation' => false, 'unites' => true, 'consignes' => false, 'signalements' => true, 'reserves' => false, 'demandes' => false],
             'unite' => ['nature' => 'bac', 'singulier' => 'bac', 'pluriel' => 'bacs', 'colonne' => 'Bacs'],
             'type_defaut' => 'magasin',
             'inclus' => [
@@ -284,7 +303,7 @@ final class Activites
                 ['id' => 'address', 'label' => 'Adresse introuvable'],
                 ['id' => 'other', 'label' => 'Autre'],
             ],
-            'modules' => ['produits' => false, 'perimes' => false, 'preparation' => false, 'unites' => true, 'consignes' => true, 'signalements' => false, 'reserves' => true],
+            'modules' => ['produits' => false, 'perimes' => false, 'preparation' => false, 'unites' => true, 'consignes' => true, 'signalements' => false, 'reserves' => true, 'demandes' => false],
             // Les supports s'affichent dans la fenêtre des palettes : pas de fenêtre « Consignes » à part.
             'consignes_dans_unites' => true,
             'unite' => [
@@ -304,6 +323,79 @@ final class Activites
                 'Réserves reportées sur la lettre de voiture',
             ],
             'inclus_fonctions' => ['preuves', 'preuves', 'preuves', 'preuves', 'lettre_voiture'],
+        ];
+    }
+
+    /** V1.7.0.5 — Collecte & enlèvement : demandes, enlèvement, bordereau, retour au dépôt. @return array<string,mixed> */
+    private static function collecte(): array
+    {
+        return [
+            'code' => 'collecte',
+            'nom' => 'Collecte & enlèvement',
+            'nom_court' => 'Collectes',
+            'sous' => 'Ramassage chez le client',
+            'disponible' => true,
+            'types' => [
+                'magasin' => ['nom' => 'Professionnel', 'duree' => 15],
+                'boutique' => ['nom' => 'Particulier', 'duree' => 10],
+            ],
+            'enseigne' => false,
+            'type_defaut' => 'magasin',
+            'protocoles' => [
+                'chargement' => null,
+                'magasin' => 'collecte_enlevement',
+                'boutique' => 'collecte_enlevement',
+                'retour' => 'collecte_depot',
+            ],
+            'variantes' => [],
+            'motifs_bl' => [],
+            'motifs_proteges' => [],
+            'motifs_echec' => [
+                ['id' => 'nothing', 'label' => 'Rien à enlever'],
+                ['id' => 'not_ready', 'label' => 'Pas prêt'],
+                ['id' => 'closed', 'label' => 'Fermé'],
+                ['id' => 'packaging', 'label' => 'Emballage non conforme'],
+                ['id' => 'absent', 'label' => 'Absent'],
+                ['id' => 'other', 'label' => 'Autre'],
+            ],
+            'modules' => [
+                'produits' => false,
+                'perimes' => false,
+                'preparation' => false,
+                'unites' => true,
+                'consignes' => false,
+                'signalements' => false,
+                'reserves' => false,
+                'demandes' => true,
+            ],
+            'unite' => [
+                'nature' => 'colis',
+                'singulier' => 'unité',
+                'pluriel' => 'unités',
+                'colonne' => 'Un.',
+                'genre' => 'f',
+                'poids' => true,
+                'sens' => 'collecte',
+                'statut_fait' => 'collecte',
+                'statuts' => [
+                    'attendu' => 'À enlever',
+                    'collecte' => 'Enlevée',
+                    'manquant' => 'Pas prête',
+                ],
+            ],
+            'echec' => [
+                'titre' => 'Enlèvement impossible',
+                'photo' => 'Photo facultative',
+                'sans_camion' => true,
+            ],
+            'inclus' => [
+                'Demandes avec créneau, répétées chaque semaine',
+                'Unités scannées ou pointées à l’enlèvement',
+                'Photo, état de l’emballage et signature',
+                'Bordereau PDF envoyé à l’expéditeur',
+                'Déchargement contrôlé au dépôt, écarts suivis',
+            ],
+            'inclus_fonctions' => ['preuves', 'preuves', 'preuves', 'preuves', 'preuves'],
         ];
     }
 
@@ -332,7 +424,7 @@ final class Activites
             'motifs_bl' => Protocoles::MOTIFS_BL_DEFAUT,
             'motifs_echec' => self::MOTIFS_ECHEC,
             'motifs_proteges' => [],
-            'modules' => ['produits' => true, 'perimes' => false, 'preparation' => false, 'unites' => false, 'consignes' => false, 'signalements' => false, 'reserves' => false],
+            'modules' => ['produits' => true, 'perimes' => false, 'preparation' => false, 'unites' => false, 'consignes' => false, 'signalements' => false, 'reserves' => false, 'demandes' => false],
             'unite' => self::CAGETTE,
             'type_defaut' => 'magasin',
             'inclus' => ['Photo du dépôt', 'Bon de livraison modifiable avec motif', 'Signature du client'],
@@ -358,7 +450,7 @@ final class Activites
             'motifs_echec' => [],
             'motifs_proteges' => [],
             'variantes' => [],
-            'modules' => ['produits' => false, 'perimes' => false, 'preparation' => false, 'unites' => false, 'consignes' => false, 'signalements' => false, 'reserves' => false],
+            'modules' => ['produits' => false, 'perimes' => false, 'preparation' => false, 'unites' => false, 'consignes' => false, 'signalements' => false, 'reserves' => false, 'demandes' => false],
             'unite' => ['nature' => 'colis', 'singulier' => 'colis', 'pluriel' => 'colis', 'colonne' => 'Colis'],
             'type_defaut' => 'magasin',
             'inclus' => [],

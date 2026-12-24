@@ -12,11 +12,12 @@ final class ScanUnites implements Bloc
 
     public static function satisfait(array $action, array $reponse, Contexte $contexte): bool
     {
-        // Remise : un colis remis mais ignoré par le serveur ne bloque jamais la preuve.
-        if (($action['mode'] ?? '') !== 'chargement' && !empty($reponse['ignorees'])) {
+        $mode = (string) ($action['mode'] ?? '');
+        // Remise / enlèvement : une unité ignorée par le serveur ne bloque jamais la preuve.
+        if (!in_array($mode, ['chargement', 'depot'], true) && !empty($reponse['ignorees'])) {
             return true;
         }
-        if (($action['mode'] ?? '') === 'chargement') {
+        if ($mode === 'chargement') {
             foreach ($contexte->unites as $unite) {
                 if (($unite['statut'] ?? null) === 'attendu') {
                     return false;
@@ -24,6 +25,33 @@ final class ScanUnites implements Bloc
             }
 
             return true;
+        }
+        if ($mode === 'depot') {
+            foreach ($contexte->unites as $unite) {
+                if (($unite['statut'] ?? null) !== 'collecte') {
+                    continue;
+                }
+                if (!in_array($unite['depot_etat'] ?? null, ['decharge', 'remis_tiers', 'introuvable'], true)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+        if ($mode === 'enlevement') {
+            $enlevees = 0;
+            foreach ($contexte->unites as $unite) {
+                $statut = (string) ($unite['statut'] ?? '');
+                if ($statut === 'manquant') {
+                    continue;
+                }
+                if ($statut !== 'collecte') {
+                    return false;
+                }
+                $enlevees++;
+            }
+
+            return $enlevees > 0;
         }
         $remises = 0;
         foreach ($contexte->unites as $unite) {

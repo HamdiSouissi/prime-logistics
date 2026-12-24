@@ -10,6 +10,7 @@ use PrimeLogistics\Repositories\PointsAffectationRepository;
 use PrimeLogistics\Repositories\Repository;
 use PrimeLogistics\Repositories\SignalementsRepository;
 use PrimeLogistics\Repositories\UnitesRepository;
+use PrimeLogistics\Services\Livraison\CodeCollecte;
 use PrimeLogistics\Services\Livraison\CodePalette;
 use PrimeLogistics\Services\Livraison\ConfigurationLivraison;
 
@@ -37,7 +38,9 @@ $uniteVue = static fn (array $u): array => [
     'lieu_id' => $u['lieu_id'],
     'arret_id' => $u['arret_id'],
     'tournee_id' => $u['tournee_id'],
+    'demande_id' => $u['demande_id'] ?? null,
     'date' => (string) $u['date'],
+    'sens' => (string) ($u['sens'] ?? 'livraison'),
     'nature' => (string) $u['nature'],
     'code' => (string) $u['code'],
     'libelle' => $u['libelle'],
@@ -52,6 +55,9 @@ $uniteVue = static fn (array $u): array => [
     'scelle_depart' => $u['scelle_depart'] ?? null,
     'scelle_arrivee' => $u['scelle_arrivee'] ?? null,
     'rendu_le' => $u['rendu_le'] ?? null,
+    'depot_etat' => $u['depot_etat'] ?? null,
+    'depot_le' => $u['depot_le'] ?? null,
+    'depot_note' => $u['depot_note'] ?? null,
 ];
 
 /** Lieu (non archivé ou non) de l'entreprise : sinon 404. */
@@ -164,12 +170,15 @@ $router->register('unites.save', static function (Request $request) use ($sessio
     $lieuId = $uniteLieu($pdo, $entrepriseId, $uniteUuid($payload['lieu_id'] ?? null));
     $code = is_string($payload['code'] ?? null) ? trim((string) preg_replace('/[\x00-\x1F\x7F]+/', '', $payload['code'])) : '';
     $activiteDef = ConfigurationLivraison::definition((new EntreprisesRepository($pdo, $entrepriseId))->find()['activite'] ?? null);
-    $code = CodePalette::normaliser($code, (string) $activiteDef['unite']['nature']);
+    $estCollecte = ($activiteDef['unite']['sens'] ?? 'livraison') === 'collecte';
+    $code = $estCollecte ? CodeCollecte::normaliser($code) : CodePalette::normaliser($code, (string) $activiteDef['unite']['nature']);
     if (mb_strlen($code) > 64) {
         Response::error('INVALID_CODE', 'Le code ne doit pas dépasser 64 caractères.', 400);
     }
     if ($code === '') {
-        $code = $repo->codeSuivant($date);
+        $code = $estCollecte
+            ? CodeCollecte::genererUnique(static fn (string $c): bool => $repo->parCode($date, $c) !== null)
+            : $repo->codeSuivant($date);
     }
     $libelle = is_string($payload['libelle'] ?? null) && trim($payload['libelle']) !== '' ? mb_substr(trim($payload['libelle']), 0, 160) : null;
     $poids = is_numeric($payload['poids_g'] ?? null) ? max(0, min(100000000, (int) $payload['poids_g'])) : null;
@@ -194,7 +203,7 @@ $router->register('unites.save', static function (Request $request) use ($sessio
     $nature = (string) $definition['unite']['nature'];
     try {
         if ($id === null) {
-            $id = $repo->creer(['lieu_id' => $lieuId, 'date' => $date, 'code' => $code, 'libelle' => $libelle, 'poids_g' => $poids, 'source' => 'saisie',
+            $id = $repo->creer(['lieu_id' => $lieuId, 'date' => $date, 'sens' => $estCollecte ? 'collecte' : 'livraison', 'code' => $code, 'libelle' => $libelle, 'poids_g' => $poids, 'source' => 'saisie',
                 'nature' => in_array($nature, ['colis', 'bac', 'palette', 'contenant'], true) ? $nature : 'colis', 'zone' => $zone, 'surveille' => $surveille]);
         } else {
             $repo->corriger($id, $lieuId, $code, $libelle, $poids, $zone, $surveille);
@@ -257,12 +266,12 @@ $router->register('unites.replanifier', static function (Request $request) use (
             // « attendu » : seulement un colis jamais chargé d'un jour passé.
             $nonRemis = in_array($u['statut'], ['retour', 'manquant'], true)
                 || ($u['statut'] === 'attendu' && $u['date'] < $aujourdhui);
-            if (!$nonRemis || $date <= $u['date'] || $repo->parCode($date, (string) $u['code']) !== null) {
+            if (!$nonRemis || $date <= $u['date'] || $repo->parCode($date, (string) $u['code']) !== null || $repo->dejaReplanifiee((string) $u['code'], (string) $u['date'])) {
                 $refus[] = (string) $u['code'];
                 continue;
             }
             $repo->creer([
-                'lieu_id' => $u['lieu_id'], 'date' => $date, 'nature' => $u['nature'], 'code' => $u['code'],
+                'lieu_id' => $u['lieu_id'], 'date' => $date, 'sens' => $u['sens'] ?? 'livraison', 'nature' => $u['nature'], 'code' => $u['code'],
                 'libelle' => $u['libelle'], 'poids_g' => $u['poids_g'], 'source' => 'saisie',
                 'zone' => $u['zone'] ?? null, 'surveille' => !empty($u['surveille']),
             ]);
@@ -338,7 +347,8 @@ $router->register('unites.tournee', static function (Request $request) use ($ses
         'charge_utile_kg' => $chargeUtile,
         'date' => $date,
         'unites' => array_map(static fn (array $u): array => $uniteVue($u) + [
-            'autre_camion' => $u['statut'] === 'charge' && $u['tournee_id'] !== null && $u['tournee_id'] !== $tourneeId,
+            'autre_camion' => (($u['sens'] ?? 'livraison') === 'collecte' ? $u['statut'] === 'collecte' : $u['statut'] === 'charge')
+                && $u['tournee_id'] !== null && $u['tournee_id'] !== $tourneeId,
         ], $lignes),
     ]);
 });
