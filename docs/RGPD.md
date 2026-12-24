@@ -124,3 +124,9 @@ ses actions est journalisée et signalée par e-mail aux personnes concernées.
 - Aucun nom de médicament ni de patient n'est demandé.
 - Conservation : les fiches (bacs, noms, signatures de réception) et les signalements sont gardés 5 ans (réglable : 5, 6, 8 ou 10 ans), à fixer avec le pharmacien responsable ; les photos suivent la durée de conservation des photos. `php scripts/purge.php` et `php scripts/purge-medias.php` appliquent ces durées.
 - Accès : signalements réservés à l'administrateur et au dispatcher ; le chauffeur voit ceux de ses livraisons sur la fiche.
+
+## Messagerie palettes (V1.7.0.4)
+
+- Données : palettes (code, poids, statut) ; heures d’arrivée, de mise à quai et de début du déchargement ; numéro de quai ; réserves (type, description, photo de la marchandise, chauffeur, suite donnée, nom de la personne qui clôt) ; supports livrés et repris par client ; nom et fonction de la personne qui signe, signature.
+- Les photos de réserves montrent la marchandise : ne pas y cadrer de personne. Une photo liée à une réserve non close n’est pas purgée ; les autres suivent la durée de conservation des photos.
+- Accès : réserves et soldes réservés à l’administrateur et au dispatcher ; le chauffeur voit les réserves de ses livraisons sur la fiche.

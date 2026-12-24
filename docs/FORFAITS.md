@@ -24,9 +24,10 @@ cadenas qui ouvre « Mon forfait ». Sinon : disponible. Table dans
 
 | Module | Fonction du forfait | Activités qui l'utilisent |
 |---|---|---|
-| `unites` (colis, bacs) | `preuves` | Colis, Pharmacie & santé |
+| `unites` (colis, bacs, palettes) | `preuves` | Colis, Pharmacie & santé, Messagerie palettes |
 | `signalements` | `preuves` | Pharmacie & santé |
-| `consignes` | `preuves` | Restauration / CHR |
+| `reserves` | `preuves` | Messagerie palettes |
+| `consignes` | `preuves` | Restauration / CHR, Messagerie palettes |
 | `produits` | `produits_saisie` | Produits frais, Dépose, Restauration / CHR |
 | `preparation` | `preparation` | Produits frais, Restauration / CHR |
 | `perimes` | `magasin` | Produits frais |

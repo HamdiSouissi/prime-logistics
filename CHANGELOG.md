@@ -2,9 +2,14 @@
 
 ## [1.7.0.4] — 2026-12-24
 
-**Migration `030_palettes` à appliquer.** Non testée.
+Assets en `v275`. **Migration `030_palettes` à appliquer.** Non testée.
 
-### Nouveau : activité Messagerie palettes (en cours de développement)
+### Nouveau : activité Messagerie palettes
+- Unité : la palette (étiquette SSCC au scan, 8 derniers chiffres à l'écran), avec son poids. Import Excel avec la colonne « Code » au format Texte.
+- Chargement : scan, poids chargé comparé à la charge utile, photo de l'arrimage.
+- Livraison : mise à quai avec attente mesurée (ou sans quai : moyen de déchargement et photo), réserves par palette avec photo, supports consignés (bon d'échange), nom, fonction et signature.
+- Bureau : écran « Palettes » (jour, réserves, supports), alerte d'attente à quai, clôture des réserves, export Excel, fiche, PDF, En direct, paramètres de livraison.
+- Lettre de voiture : les réserves signées figurent en case 7.
 
 ## [1.7.0.3] — 2026-12-24
 
