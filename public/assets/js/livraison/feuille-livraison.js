@@ -271,7 +271,8 @@ function lignesInitialesDepuisPreparation(stop) {
 }
 
 function formaterCoords(lat, lng) {
-  if (!Number.isFinite(Number(lat)) || !Number.isFinite(Number(lng))) return '';
+  // Sans position, `Number(null)` vaudrait 0 : on n'affiche rien.
+  if (lat === null || lng === null || !Number.isFinite(Number(lat)) || !Number.isFinite(Number(lng))) return '';
   const f = (v) => Math.abs(Number(v)).toFixed(4).replace('.', ',');
   const ns = Number(lat) >= 0 ? 'N' : 'S';
   const ew = Number(lng) >= 0 ? 'E' : 'O';
