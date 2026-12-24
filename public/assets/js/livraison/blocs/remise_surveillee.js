@@ -6,7 +6,7 @@ import { show } from '../../ui/island.js';
 import { enteteFeuille, fermerFeuille, ouvrirFeuille } from '../ui.js';
 import { construireVueSignature } from '../signature.js';
 import { majUnite } from '../unites.js';
-import { bacSaisi, sansBac } from '../zones.js';
+import { bacSaisi, motifRefus, sansBac, texteRefus } from '../zones.js';
 import { genererUuid, mediasUrls, moduleStockage, modulePhoto, titreSection } from './commun.js';
 
 const complet = (action, bac) => Boolean(bac
@@ -118,6 +118,11 @@ function ouvrirSignature(contexte, action, unite, fiche, surFini) {
 export function ouvrirBacSurveille(contexte, unite) {
   const action = actionSurveillee(contexte.etape);
   if (!action) return;
+  const refus = motifRefus(contexte.def, contexte.liv.reponses, unite);
+  if (refus) {
+    show({ icon: 'warning', title: `Bac refusé. ${texteRefus(refus)}`, duration: 4000 });
+    return;
+  }
   const connu = bacSaisi(contexte.reponseEtape(contexte.etape.code)[action.code]?.bacs, unite) ?? {};
   const options = qualites(contexte.def);
   const fiche = { scelle: connu.scelle === true, main_propre: connu.main_propre === true, nom: connu.nom ?? '', qualite: connu.qualite ?? '' };

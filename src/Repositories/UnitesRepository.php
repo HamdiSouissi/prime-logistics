@@ -76,20 +76,27 @@ final class UnitesRepository extends Repository
     }
 
     /**
-     * Bacs non remis rendus au dépôt en fin de tournée.
+     * Bacs non remis rendus au dépôt en fin de tournée, retrouvés par identifiant ou par code.
      *
      * @param list<string> $ids
+     * @param list<string> $codes
      */
-    public function rendre(string $tourneeId, array $ids): int
+    public function rendre(string $tourneeId, array $ids, array $codes = []): int
     {
-        if ($ids === []) {
+        $criteres = [];
+        foreach (['id' => $ids, 'code' => $codes] as $colonne => $valeurs) {
+            if ($valeurs !== []) {
+                $criteres[] = $colonne . ' IN (' . implode(', ', array_fill(0, count($valeurs), '?')) . ')';
+            }
+        }
+        if ($criteres === []) {
             return 0;
         }
 
         return $this->run(
             "UPDATE unites SET rendu_le = NOW() WHERE entreprise_id = ? AND tournee_id = ? AND rendu_le IS NULL AND statut <> 'livre'
-             AND id IN (" . implode(', ', array_fill(0, count($ids), '?')) . ')',
-            [$this->entreprise(), $tourneeId, ...$ids]
+             AND (" . implode(' OR ', $criteres) . ')',
+            [$this->entreprise(), $tourneeId, ...$ids, ...$codes]
         )->rowCount();
     }
 

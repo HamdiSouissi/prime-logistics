@@ -279,10 +279,15 @@ $router->register('unites.rendre', static function (Request $request) use ($sess
     $entrepriseId = (string) $session['entreprise_id'];
     $tourneeId = $signalUuid($p['tournee_id'] ?? null);
     $ids = is_array($p['ids'] ?? null) ? array_slice(array_values(array_unique(array_filter(array_map($signalUuid, $p['ids'])))), 0, 500) : [];
+    // Absents des anciens envois encore en file sur un téléphone.
+    $codes = is_array($p['codes'] ?? null) ? array_slice(array_values(array_unique(array_filter(array_map(
+        static fn (mixed $v): string => is_string($v) ? mb_substr(trim((string) preg_replace('/[\x00-\x1F\x7F]+/', '', $v)), 0, 64) : '',
+        $p['codes']
+    ), static fn (string $code): bool => $code !== ''))), 0, 500) : [];
     $st = $pdo->prepare('SELECT 1 FROM tournees WHERE entreprise_id = ? AND id = ? AND chauffeur_id = ?');
     $st->execute([$entrepriseId, $tourneeId, (string) $session['utilisateur']['id']]);
     if ($tourneeId === null || $st->fetchColumn() === false) {
         Response::error('TOUR_NOT_FOUND', 'Tournée introuvable.', 404);
     }
-    Response::success(['rendus' => (new UnitesRepository($pdo, $entrepriseId))->rendre($tourneeId, $ids)]);
+    Response::success(['rendus' => (new UnitesRepository($pdo, $entrepriseId))->rendre($tourneeId, $ids, $codes)]);
 });

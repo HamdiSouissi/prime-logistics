@@ -67,8 +67,8 @@ export function titreSection(libelle, precision = '') {
 }
 
 /** Ligne à choix unique : rond coché à droite. */
-export function ligneRadio(libelle, detail, coche, surClic) {
-  return el('button', {
+export function ligneRadio(libelle, detail, coche, surClic, desactive = false) {
+  const ligne = el('button', {
     type: 'button',
     className: `lv-row co-radio${coche ? ' is-choisi' : ''}`,
     attrs: { role: 'radio', 'aria-checked': String(coche) },
@@ -82,4 +82,6 @@ export function ligneRadio(libelle, detail, coche, surClic) {
       coche ? iconeLv('coche', { taille: 13, couleur: '#fff', epaisseur: 3.5 }) : null,
     ].filter(Boolean)),
   ]);
+  ligne.disabled = desactive;
+  return ligne;
 }

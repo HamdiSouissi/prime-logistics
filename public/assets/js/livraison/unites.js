@@ -165,16 +165,17 @@ export async function rendreUnites(tour, unites) {
   for (const unite of unites) unite.rendu_le = rendu_le;
   await enregistrer(cle, unitesTour(tour));
   const { enregistrerOperation } = await import('./envoi.js');
-  await enregistrerOperation({ action: 'unites.rendre', payload: { tournee_id: tour.id, ids: unites.map((u) => u.id) } });
+  // Les codes retrouvent un bac dont l'identifiant du téléphone diffère de celui du serveur.
+  await enregistrerOperation({ action: 'unites.rendre', payload: { tournee_id: tour.id, ids: unites.map((u) => u.id), codes: unites.map((u) => u.code) } });
 }
 
 /** Colis inconnu scanné : ajouté à l'arrêt ; le serveur le crée à l'envoi. */
-export async function ajouterUnite(tour, { code, lieuId, statut, arretId = null, zone = null, surveille = false }) {
+export async function ajouterUnite(tour, { code, lieuId, statut, motif = null, arretId = null, zone = null, surveille = false }) {
   const cle = cleTournee(tour);
   if (!cle) return null;
   const unite = {
     id: identifiant(), code: String(code).slice(0, 64), lieu_id: lieuId, libelle: null, poids_g: null,
-    statut, arret_id: arretId, motif: null, note: null, source: 'scan', local: true, statut_le: new Date().toISOString(),
+    statut, arret_id: arretId, motif, note: null, source: 'scan', local: true, statut_le: new Date().toISOString(),
     ...(zone ? { zone, surveille } : {}),
   };
   await enregistrer(cle, [...unitesTour(tour), unite]);

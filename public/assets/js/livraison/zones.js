@@ -63,8 +63,12 @@ export function scellesSaisis(definition, reponses) {
   return bacs;
 }
 
-/** Motif de refus d'un bac d'après les décisions saisies, ou null. */
-function motifRefus(definition, reponses, unite) {
+/** Pourquoi un bac refusé à l'étape A ne se remet pas. */
+export const texteRefus = (motif) => `${motif}. Corrigez le contrôle pour le remettre`;
+
+/** Motif de refus d'un bac d'après les décisions saisies, ou null (toujours null sans zones). */
+export function motifRefus(definition, reponses, unite) {
+  if (!zonesDe(definition).length) return null;
   for (const etape of definition?.etapes || []) {
     for (const action of etape.actions || []) {
       if (action.bloc !== 'mesure' || action.zone !== unite.zone) continue;

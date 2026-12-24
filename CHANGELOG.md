@@ -2,7 +2,7 @@
 
 ## [1.7.0.3] — 2026-12-24
 
-Assets en `v273`. **Migration `029_pharmacie` à appliquer.** Non testée.
+Assets en `v274`. **Migration `029_pharmacie` à appliquer.** Non testée.
 
 ### Nouveau : activité Pharmacie & santé
 - Deux types de point : officine et établissement de soins. Unité : le bac, rangé par zone de température.
@@ -18,6 +18,9 @@ Assets en `v273`. **Migration `029_pharmacie` à appliquer.** Non testée.
 - Température à chaque arrêt facultative : la mesure peut rester vide, mais une valeur hors plage exige note, décision et photo, et le signalement part. Le bouton dit ce qui manque.
 - Un bac surveillé refusé après sa signature perd sa remise et sa signature ; la fiche ne montre que les bacs remis.
 - Un bac rechargé n'est plus noté « rendu au dépôt ».
+- Un bac refusé à l'arrivée (température ou scellé) ne se remet plus : scan, feuille du bac, bac surveillé et bac inconnu ajouté dans une zone refusée. Corriger le contrôle le rend de nouveau remettable.
+- Scellé au chargement : un double appui n'envoie qu'un signalement.
+- Bacs rendus au dépôt : retrouvés aussi par leur code (bac d'une autre tournée ajouté hors ligne).
 - Un bac laissé au dépôt pour son scellé ne se charge qu'après une nouvelle décision.
 - Corriger un signalement ne rétablit plus un bac refusé à la main.
 - Lettre de voiture : seule la signature du réceptionnaire y figure.

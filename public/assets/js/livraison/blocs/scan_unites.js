@@ -2,7 +2,11 @@
 
 import { el } from '../../ui/dom.js';
 import { activiteCourante, majuscule, motUnite } from '../../activite-config.js';
-import { bacSaisi, etiquettePlage, oublierRefusAutomatique, tagZone, zonesDe } from '../zones.js';
+import {
+  bacSaisi, etiquettePlage, motifRefus, noterRefusAutomatiques, oublierRefusAutomatique, refusAutomatiques,
+  tagZone, texteRefus, zonesDe,
+} from '../zones.js';
+import { show } from '../../ui/island.js';
 import { signalerUn } from '../signalements.js';
 import { actionSurveillee, oublierSurveille, ouvrirBacSurveille } from './remise_surveillee.js';
 import { confirmerAction, enteteFeuille, fermerFeuille, iconeLv, ouvrirFeuille } from '../ui.js';
@@ -25,8 +29,12 @@ const sauverColis = (contexte) => contexte.sauverColis();
 /** Un bac surveillé ne devient « Remis » que par sa propre remise signée. */
 const aSigner = (contexte, unite) => Boolean(unite.surveille && actionSurveillee(contexte.etape));
 
+/** Décision de l'étape A qui interdit la remise de ce bac, ou null. */
+const refusDe = (contexte, unite) => motifRefus(contexte.def, contexte.liv.reponses, unite);
+
 async function changerColis(contexte, unite, champs) {
   const { tour, arret, redessiner: dessiner } = contexte;
+  if (champs.statut === 'livre' && refusDe(contexte, unite)) return;
   if (champs.statut === 'livre' && unite.statut !== 'livre' && aSigner(contexte, unite)) {
     ouvrirBacSurveille(contexte, unite);
     return;
@@ -53,6 +61,8 @@ async function surCodeColis(contexte, code) {
   const unite = chercherParCode(tour, code);
   if (unite && (unite.lieu_id === arret.placeId || unite.arret_id === arret.id)) {
     if (unite.statut === 'livre') return { ton: 'alerte', titre: 'Déjà remis', detail: lieuArret(), pastille: 'deja' };
+    const refus = refusDe(contexte, unite);
+    if (refus) return { ton: 'erreur', titre: `${Mot()} refusé`, detail: texteRefus(refus) };
     // La série se ferme et la remise du bac surveillé s'ouvre.
     if (aSigner(contexte, unite)) {
       contexte.etat.surveilleAOuvrir = unite;
@@ -85,10 +95,15 @@ async function surCodeColis(contexte, code) {
         onClick: async () => {
           const zones = zonesDe(contexte.def).filter((z) => z.actif);
           const ajouter = async (zone, surveille) => {
+            // Zone refusée à l'étape A : le bac entre refusé, et se rétablit avec la correction.
+            const refus = refusDe(contexte, { code, zone });
             // Un bac surveillé ajouté reste « à remettre » jusqu'à sa signature.
-            await ajouterUnite(tour, { code, lieuId: arret.placeId, statut: surveille ? 'charge' : 'livre', arretId: arret.id, zone, surveille });
+            const statut = refus ? 'refuse' : surveille ? 'charge' : 'livre';
+            await ajouterUnite(tour, { code, lieuId: arret.placeId, statut, motif: refus, arretId: arret.id, zone, surveille });
+            if (refus) noterRefusAutomatiques(contexte.liv, [...refusAutomatiques(contexte.liv.reponses), code]);
             await sauverColis(contexte);
             contexte.redessiner();
+            if (refus) return { ton: 'erreur', titre: `${Mot()} refusé`, detail: texteRefus(refus) };
             return { ton: 'ok', titre: surveille ? 'Ajouté · à signer' : 'Ajouté et remis', detail: lieuArret() };
           };
           if (!zones.length) return ajouter(null, false);
@@ -127,7 +142,8 @@ function ouvrirFeuilleColis(contexte, unite) {
   const corps = el('div', { className: 'lv-body' });
   const pied = el('div', { className: 'lv-foot' });
   let modale = null;
-  let choisi = statuts.some(([s]) => s === unite.statut) ? unite.statut : null;
+  const refus = refusDe(contexte, unite);
+  let choisi = statuts.some(([s]) => s === unite.statut && !(refus && s === 'livre')) ? unite.statut : null;
   let motif = unite.motif ?? null;
   let note = unite.note ?? '';
 
@@ -160,10 +176,11 @@ function ouvrirFeuilleColis(contexte, unite) {
   const rendre = () => {
     const carte = el('div', { className: 'lv-card co-carte', attrs: { role: 'radiogroup', 'aria-label': 'Statut' } });
     for (const [statut, libelle, detail] of statuts) {
-      carte.append(ligneRadio(libelle, detail, choisi === statut, () => {
+      const bloque = Boolean(refus) && statut === 'livre';
+      carte.append(ligneRadio(libelle, bloque ? texteRefus(refus) : detail, choisi === statut, () => {
         choisi = statut;
         rendre();
-      }));
+      }, bloque));
     }
     const resume = [detailColis(unite), nomDuPoint].filter(Boolean).join(' · ');
     const blocs = [el('div', { className: 'lv-sub co-resume', text: resume }), carte];
@@ -405,9 +422,9 @@ export default {
       let etat = unite.scelle_depart && unite.scelle_depart !== 'intact' ? unite.scelle_depart : 'rompu';
       let note = porteurDe(unite)?.note ?? '';
       let modale = null;
+      let enCours = false; // un seul signalement, même au double appui
       const corps = el('div', { className: 'lv-body' });
-      const decider = async (decision) => {
-        if (!note.trim()) return;
+      const enregistrerDecision = async (decision) => {
         ch.scelles = { ...(ch.scelles || {}) };
         const porteur = porteurDe(unite) ?? {};
         ch.scelles[unite.id] = porteur;
@@ -420,11 +437,23 @@ export default {
           bacs: [unite.code], decision, note: porteur.note,
         }, liveTour.id);
         await sauverColis();
-        fermerFeuille(modale);
+      };
+      const decider = async (decision) => {
+        if (enCours || !note.trim()) return;
+        enCours = true;
+        majBoutons();
+        try {
+          await enregistrerDecision(decision);
+          fermerFeuille(modale);
+        } catch {
+          enCours = false;
+          majBoutons();
+          show({ icon: 'warning', title: 'Décision non enregistrée, recommencez.', duration: 4000 });
+        }
       };
       const boutons = [['laisse', 'Laisser au dépôt', 'w'], ['accepte', 'Charger avec signalement', 'k']].map(([code, libelle, ton]) =>
         el('button', { type: 'button', className: `lv-pill ${ton} co-pill`, text: libelle, on: { click: () => void decider(code) } }));
-      const majBoutons = () => boutons.forEach((b) => { b.disabled = !note.trim(); });
+      const majBoutons = () => boutons.forEach((b) => { b.disabled = enCours || !note.trim(); });
       const rendre = () => {
         const champ = el('input', { className: 'co-champ', attrs: { type: 'text', maxlength: '200' } });
         champ.value = note;

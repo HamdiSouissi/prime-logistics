@@ -458,6 +458,8 @@ button.lv-row.co-radio{min-height:49px}
 button.lv-row.co-radio.is-choisi{background:rgba(255,255,255,.7);font-weight:600}
 .co-radio__lib,.co-radio__detail{display:block}
 .co-radio__detail{font-weight:400}
+button.lv-row.co-radio:disabled{cursor:default}
+.co-radio:disabled .co-radio__lib,.co-radio:disabled .co-rondchoix{opacity:.4}
 .co-rondchoix{width:24px;height:24px;border-radius:12px;flex:none;display:flex;align-items:center;justify-content:center;box-shadow:inset 0 0 0 1.5px rgba(60,60,67,.45)}
 .co-radio.is-choisi .co-rondchoix{background:#1C1C1E;box-shadow:none}
 .lv-card.co-carte{overflow:hidden;flex:none}
