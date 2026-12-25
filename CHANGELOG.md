@@ -1,5 +1,15 @@
 # Changelog — Prime Logistics
 
+## [1.7.0.6] — correctifs après contrôle navigateur — 2026-12-25
+
+Assets en `v284`. Aucune migration nouvelle.
+
+- Bureau (« Mon déroulé ») : fenêtre affichée dans `ECRANS_BUREAU` et `personnalise.css` (1440×900, 1280×800), état d'enregistrement et version dans `.tb-title`, modales centrées `.pe-dialog` et styles inline corrigés (S5), bascule automatique S2 ↔ S9 sur redimensionnement, choix de modèle et puces de condition corrigés.
+- Enregistrement et publication : modifications hors ligne conservées et renvoyées au retour du réseau, publication bloquée tant que l'enregistrement n'a pas réussi, comparateur de versions sans faux changements, contrôles serveur/client des options, lignes et types de réserve, vérification de conflit de révision sur création/reprise.
+- Aperçu et essai : contexte complet sans erreur console sur les 11 blocs, essai indépendant jusqu'à la signature sans écriture dans le stockage du téléphone.
+- Chauffeur, fiches et PDF : livraison sans signature verrouillée avec conservation des textes de clôture, choix « Terminer sans signature » quand facultative, impression PDF des fiches par étapes avec titre et attente des images, écarts BL (`qte_finale` / `qte_initiale`) et détails des produits/unités non livrées sur les fiches, encadré d'échec mobile, tag « Verrouillée », signature « Signé à HH:MM », cases groupées en clôture, barre d'étapes pleine largeur (2 à 6 étapes), reprise des unités sur livraison déjà ouverte.
+- Isolation des autres activités : Paramètres d'un déroulé personnalisé avant Palettes/Collecte, « Attente du jour » lié au bloc `attente`, onglet « Supports » lié à `consignes`, « Code SSCC » et « Palette entière absente » liés à `nature === 'palette'`, filtres chargement liés à `protocoles.chargement`, accords `unite.statuts` selon le genre (dont `unité` au féminin sur Collecte).
+
 ## [1.7.0.6] — 2026-12-25
 
 Assets en `v283`. **Migration `032_personnalise` à appliquer.** Non testée.
