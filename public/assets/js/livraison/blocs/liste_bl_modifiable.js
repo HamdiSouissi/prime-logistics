@@ -165,7 +165,8 @@ export default {
     const frag = document.createDocumentFragment();
     const lignes = liv.lignes.filter((l) => l.type === 'bl');
     const nbEcarts = lignes.filter((l) => l.qte_initiale !== null && Number(l.qte_finale) !== Number(l.qte_initiale)).length;
-    const capGauche = nomPreparateur ? `BL · PRÉPARÉ PAR ${String(nomPreparateur).toUpperCase()}` : 'BL';
+    const titreBl = contexte.def?.fiche === 'etapes' && action.libelle ? action.libelle.toLocaleUpperCase('fr-FR') : 'BL';
+    const capGauche = nomPreparateur ? `${titreBl} · PRÉPARÉ PAR ${String(nomPreparateur).toUpperCase()}` : titreBl;
     const capDroite = aPrepare
       ? `${lignes.length} LIGNE${lignes.length > 1 ? 'S' : ''} · ${nbEcarts} ÉCART${nbEcarts > 1 ? 'S' : ''}`
       : `${lignes.length} LIGNE${lignes.length > 1 ? 'S' : ''}`;

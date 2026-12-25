@@ -260,8 +260,9 @@ function activerEcouteBarre() {
 
 export function barreEtapes(definition, etats, etapeAffichee, surClic) {
   const etapes = definition?.etapes || [];
+  const nb = Math.max(2, Math.min(6, etapes.length || 4));
   const barre = el('div', {
-    className: `lv-steps${etapes.length === 3 ? ' s3' : ''}`,
+    className: `lv-steps s${nb}`,
     attrs: { role: 'list' },
   });
 

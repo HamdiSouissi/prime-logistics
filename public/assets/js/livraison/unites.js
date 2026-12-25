@@ -159,9 +159,9 @@ async function fusionner(cle, serveur, avant) {
  * @param {object} tour tournée active ou prête
  * @param {{attendre?: boolean}} [options]
  */
-export async function chargerUnites(tour, { attendre = false } = {}) {
+export async function chargerUnites(tour, { attendre = false, forcer = false } = {}) {
   const cle = cleTournee(tour);
-  if (!cle || etatModule('unites') === 'absent') return [];
+  if (!cle || (!forcer && etatModule('unites') === 'absent')) return [];
   if (!memoire.has(cle)) {
     const garde = await lireMeta(cle).catch(() => null);
     if (Array.isArray(garde?.unites)) memoire.set(cle, garde.unites);

@@ -40,7 +40,7 @@ export default {
     const nomSaisi = actNom ? String(reponseEtape(etapeDef.code)[actNom.code]?.texte ?? '') : '';
     etat.vueSignature?.detruire?.();
     etat.vueSignature = construireVueSignature({
-      libelleResponsable: nomSaisi || actTexte?.libelle || 'Responsable',
+      libelleResponsable: nomSaisi || actTexte?.libelle || (contexte.def?.fiche === 'etapes' ? 'Destinataire' : 'Responsable'),
       nomInitial: nomSaisi || liv.responsable_nom || nomRespInitial || '',
       sansNom: Boolean(actNom && nomSaisi.trim() !== ''),
       surChangementNom: (nom) => {
@@ -98,6 +98,8 @@ async function carteSignature(donnees) {
 
   const sousTxt = fonction
     ? `${fonction}${heureSig ? ` · signé à ${heureSig}` : ''}`
+    : liv?.definition?.fiche === 'etapes'
+    ? (heureSig ? `Signé à ${heureSig}` : '')
     : complet
     ? `${qualite}${heureSig ? ` · signé à ${heureSig}` : ''}`
     : `${qualite}${heureSig ? ` · ${heureSig}` : ''}`;

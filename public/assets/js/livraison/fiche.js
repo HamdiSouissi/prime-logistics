@@ -518,15 +518,40 @@ async function construireSectionsEtapes(fiche, blobsLocaux, { pourPdf = false } 
             el('span', { className: 'lv-grow pa-fort', text: `${plur.charAt(0).toLocaleUpperCase('fr-FR')}${plur.slice(1)}` }),
             el('b', { text: `${livrees} sur ${unites.length}` }),
           ]));
+          // D2 : lister les unités non livrées (code, statut, motif).
+          const nonLivrees = unites.filter((u) => u.statut !== 'livre' && u.statut !== 'collecte');
+          const libStatut = { refuse: 'Refusé', avarie: 'Endommagé', retour: 'Retour dépôt', manquant: 'Manquant', attendu: 'Attendu', charge: 'Chargé' };
+          for (const u of nonLivrees) {
+            const detail = [libStatut[u.statut] || u.statut, u.motif, u.note].filter(Boolean).join(' · ');
+            lignesNoeuds.push(el('div', { className: 'lv-row pe-res-row' }, [
+              el('span', { className: 'lv-grow' }, [
+                el('span', { className: 'mono', text: u.code }),
+                detail ? el('span', { className: 'lv-sub co-bloc', text: detail }) : null,
+              ]),
+              el('span', { className: 'lv-tag t-o', text: libStatut[u.statut] || u.statut }),
+            ]));
+          }
         }
       } else if (a.bloc === 'liste_bl_modifiable') {
         const bl = (liv.lignes || []).filter((l) => l.type === 'bl');
         if (bl.length) {
-          const ecarts = bl.filter((l) => l.qte_finale !== l.qte_initiale).length;
+          const estEcart = (l) => l.qte_initiale === null || l.qte_initiale === undefined || Number(l.qte_finale) !== Number(l.qte_initiale);
+          const ecarts = bl.filter(estEcart);
           lignesNoeuds.push(el('div', { className: 'lv-row pe-res-row' }, [
             el('span', { className: 'lv-grow pa-fort', text: a.libelle || 'Bon de livraison' }),
-            el('b', { text: ecarts ? `${ecarts} écart${ecarts > 1 ? 's' : ''}` : `${bl.length} ligne${bl.length > 1 ? 's' : ''}` }),
+            el('b', { text: ecarts.length ? `${ecarts.length} écart${ecarts.length > 1 ? 's' : ''}` : `${bl.length} ligne${bl.length > 1 ? 's' : ''}` }),
           ]));
+          // D2 : lister les produits en écart (prévu, livré, motif).
+          for (const l of ecarts) {
+            const qInit = l.qte_initiale !== null && l.qte_initiale !== undefined ? `${l.qte_initiale} prévu → ` : 'Ajouté : ';
+            const sous = [`${qInit}${l.qte_finale} livré`, l.motif, l.note].filter(Boolean).join(' · ');
+            lignesNoeuds.push(el('div', { className: 'lv-row pe-res-row' }, [
+              el('span', { className: 'lv-grow' }, [
+                el('span', { text: l.libelle }),
+                el('span', { className: 'lv-sub co-bloc', text: sous }),
+              ]),
+            ]));
+          }
         }
       } else if (a.bloc === 'reserves') {
         for (const r of listeReserves(rep)) {
@@ -611,12 +636,21 @@ async function ouvrirFicheMobileEtapes(fiche, blobsLocaux, surFermer) {
   const sousPoint = [jour, hArr && hFin ? `${hArr} → ${hFin}` : (hArr || hFin)].filter(Boolean).join(' · ');
 
   const sections = await construireSectionsEtapes(fiche, blobsLocaux, { pourPdf: false });
-  const badgeVerrou = liv?.statut === 'verrouillee'
+  const estEchec = arret.statut === 'echec' || liv?.statut === 'echec';
+  const carteEchec = estEchec ? el('div', { className: 'lv-card' }, [
+    el('div', { className: 'lv-row' }, [
+      el('div', { className: 'lv-grow' }, [
+        el('div', { className: 'lv-ttl', text: `Motif : ${arret.motif_echec || liv?.reponses?._echec?.motif || 'Échec'}` }),
+        (arret.note || liv?.reponses?._echec?.note) ? el('div', { className: 'lv-sub', text: arret.note || liv?.reponses?._echec?.note }) : null,
+      ]),
+    ]),
+  ]) : null;
+  const tagVerrou = liv?.statut === 'verrouillee'
     ? el('span', { className: 'lv-tag t-g' }, [iconeLv('cadenas', { taille: 12 }), document.createTextNode('Verrouillée')])
-    : null;
+    : (estEchec ? el('span', { className: 'lv-tag t-r', text: 'Échec' }) : null);
 
   feuille = ouvrirFeuille([
-    enteteFeuille(`Livraison · arrêt ${numeroArret(arret)}`, { badge: badgeVerrou, fermer: () => fermerFeuille(feuille) }),
+    enteteFeuille(`Livraison · arrêt ${numeroArret(arret)}`, { tag: tagVerrou, fermer: () => fermerFeuille(feuille) }),
     el('div', { className: 'lv-body' }, [
       enteteColis({
         numero: numeroArret(arret),
@@ -624,6 +658,7 @@ async function ouvrirFicheMobileEtapes(fiche, blobsLocaux, surFermer) {
         sous: sousPoint,
         pastille: dur !== null ? `${dur} min` : false,
       }),
+      carteEchec,
       sections,
     ]),
     el('div', { className: 'lv-foot' }, [

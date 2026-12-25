@@ -428,7 +428,7 @@ export default {
   },
 
   async charger(action, contexte) {
-    await chargerUnites(contexte.tour, { attendre: contexte.attendre === true });
+    await chargerUnites(contexte.tour, { attendre: contexte.attendre === true, forcer: true });
   },
 
   rendre(action, contexte) {

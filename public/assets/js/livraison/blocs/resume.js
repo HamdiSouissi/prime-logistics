@@ -129,7 +129,7 @@ function resumeReponses(contexte) {
       } else if (a.bloc === 'liste_bl_modifiable') {
         const bl = (liv.lignes || []).filter((l) => l.type === 'bl');
         if (bl.length) {
-          const ecarts = bl.filter((l) => l.quantite_livree !== l.quantite_prevue).length;
+          const ecarts = bl.filter((l) => l.qte_initiale === null || l.qte_initiale === undefined || Number(l.qte_finale) !== Number(l.qte_initiale)).length;
           lignes.push(el('div', { className: 'lv-row pe-res-row' }, [
             el('span', { className: 'lv-grow pa-fort', text: a.libelle || 'Bon de livraison' }),
             el('b', { text: ecarts ? `${ecarts} écart${ecarts > 1 ? 's' : ''}` : `${bl.length} ligne${bl.length > 1 ? 's' : ''}` }),
@@ -318,7 +318,9 @@ export function rendreCommentaire(contexte) {
       maxlength: '500',
       placeholder: estSensCollecte()
         ? 'Ex. : accès difficile, unité supplémentaire, consigne particulière…'
-        : 'Ex. : quai encombré, responsable absent à l’arrivée, produit abîmé…',
+        : (contexte.def?.fiche === 'etapes'
+          ? 'Ex. : accès difficile, précision particulière…'
+          : 'Ex. : quai encombré, responsable absent à l’arrivée, produit abîmé…'),
       'aria-label': estSensCollecte() ? 'Commentaire sur la collecte (facultatif)' : 'Commentaire sur la livraison (facultatif)',
     },
   });

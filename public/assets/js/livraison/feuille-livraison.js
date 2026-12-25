@@ -195,7 +195,7 @@ export async function marquerLivraisonEchec(stop, motif, note, { livraisonId = n
   if (liv?.statut === 'verrouillee') return;
   // V1.7.0.1 / V1.7.0.5 : livraison -> retour ; collecte -> attendu devient manquant (motif de l'échec).
   const tour = getState().liveTour;
-  await chargerUnites(tour);
+  await chargerUnites(tour, { forcer: utiliseBloc(liv?.definition ?? protocolePourArret(stop), 'scan_unites') });
   const anciens = {};
   const collecte = estSensCollecte();
   for (const unite of unitesDeLArret(tour, stop).filter((u) => colisConcerne(u, stop.id))) {
@@ -248,14 +248,14 @@ export async function retablirColisEchec(stop) {
   const anciens = await stock?.lireMeta?.(cle).catch(() => null);
   if (!anciens) return;
   const tour = getState().liveTour;
-  await chargerUnites(tour);
+  const liv = await lireLivraisonLocale(stop.id);
+  await chargerUnites(tour, { forcer: utiliseBloc(liv?.definition ?? protocolePourArret(stop), 'scan_unites') });
   for (const unite of unitesDeLArret(tour, stop)) {
     if (anciens[unite.id] && (unite.statut === 'retour' || (estSensCollecte() && unite.statut === 'manquant'))) {
       await majUnite(tour, unite, { statut: anciens[unite.id], motif: null });
     }
   }
   await stock.ecrireMeta(cle, null).catch(() => {});
-  const liv = await lireLivraisonLocale(stop.id);
   if (liv?.statut !== 'echec') return;
   // L'envoi encore en attente ne doit pas renvoyer « à ramener ».
   liv.unites = unitesPourEnvoi(tour, { lieuId: stop.placeId, arretId: stop.id });
@@ -767,6 +767,18 @@ export async function ouvrirFeuilleLivraison(stop) {
         if (btnSecondaireCloture) {
           btnSecondaireCloture.disabled = !pret;
         }
+        if (def.fiche === 'etapes') {
+          const restant = !pret && demanderAuxBlocs(etapeDef, 'libelleRestant');
+          if (restant) {
+            btnPrincipalPied.textContent = restant;
+          } else {
+            const actSig = (etapeDef.actions || []).find((a) => a.bloc === 'signature');
+            const avecSig = Boolean(actSig) && actionApplicable(actSig, liv.reponses);
+            btnPrincipalPied.replaceChildren(...(avecSig
+              ? [document.createTextNode('Passer à la signature'), iconeLv('chevron-droit', { taille: 14, couleur: '#fff' })]
+              : [document.createTextNode(libelleActivite('terminer', 'Terminer la livraison'))]));
+          }
+        }
       }
       return;
     }
@@ -1053,7 +1065,11 @@ export async function ouvrirFeuilleLivraison(stop) {
       if (type === 'resume' && !resumeDabord) for (const action of autresDeCloture(etapeDef)) corps.append(bloc(action.bloc).rendre(action, contexte));
       corps.append(bloc(type).rendre((etapeDef.actions || []).find((a) => a.bloc === type), contexte));
       if (resumeDabord) {
-        for (const action of autresDeCloture(etapeDef)) corps.append(bloc(action.bloc).rendre(action, contexte));
+        if (def.fiche === 'etapes') {
+          corps.append(rendreEtape({ ...contexte, etape: { ...etapeDef, actions: autresDeCloture(etapeDef) }, presentation: 'blocs' }));
+        } else {
+          for (const action of autresDeCloture(etapeDef)) corps.append(bloc(action.bloc).rendre(action, contexte));
+        }
         corps.append(rendreCommentaire(contexte));
       }
       for (const action of etapeDef.actions || []) {
