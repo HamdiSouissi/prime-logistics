@@ -5,7 +5,7 @@ import { apiRequest, formaterErreurApi } from '../api.js';
 import { chargerConfigLivraison, setConfigLivraison } from '../auth.js';
 import { barreTitre, notifierBureau } from '../liquid-glass.js';
 import { ouvrirAlerte } from '../ui/lg-alert.js';
-import { enteteFeuille, fermerFeuille, iconeLv, ouvrirFeuille } from '../livraison/ui.js';
+import { barreEtapes, enteteColis, enteteFeuille, fermerFeuille, iconeLv, ouvrirFeuille } from '../livraison/ui.js';
 import { bloc, rendreEtape } from '../livraison/blocs/index.js';
 import { rendreCommentaire } from '../livraison/blocs/resume.js';
 import { actionApplicable } from '../livraison/regles.js';
@@ -235,7 +235,7 @@ function creerLivEssai(def, etapeCode) {
     etapes_validees: [],
     reponses: {},
     lignes: [
-      { id: 'bl1', type: 'bl', libelle: 'Article exemple 1', qte_initiale: 2, qte_finale: 2, quantite_prevue: 2, quantite_livree: 2, motif: null },
+      { id: 'bl1', type: 'bl', libelle: 'Article exemple 1', qte_initiale: 2, qte_finale: 2, motif: null },
     ],
     medias: [],
     responsable_nom: '',
@@ -243,7 +243,16 @@ function creerLivEssai(def, etapeCode) {
   };
 }
 
-function construireApercuTelephone(contenu, type, etapeIndex, { interactif = true, blocFocusId = null } = {}) {
+function construireApercuTelephone(contenu, type, etapeIndex, {
+  interactif = true,
+  blocFocusId = null,
+  livExterne = null,
+  sousVue = 'resume',
+  surChangerEtape = null,
+  surChangerSousVue = null,
+  surTerminer = null,
+  exigerObligations = false,
+} = {}) {
   const def = compilerPourApercu(contenu, type);
   const etapes = def.etapes || [];
   const idx = Math.max(0, Math.min(etapes.length - 1, etapeIndex));
@@ -252,26 +261,69 @@ function construireApercuTelephone(contenu, type, etapeIndex, { interactif = tru
     return el('div', { className: 'lv-sub', text: 'Ajoutez une étape pour voir l’aperçu.' });
   }
 
-  if (!etat.livEssai || etat.livEssai.definition?.code !== def.code) {
-    etat.livEssai = creerLivEssai(def, etapeDef.code);
+  let liv = livExterne;
+  if (!liv) {
+    if (!etat.livEssai || etat.livEssai.definition?.code !== def.code) {
+      etat.livEssai = creerLivEssai(def, etapeDef.code);
+    }
+    liv = etat.livEssai;
   }
-  const liv = etat.livEssai;
   liv.definition = def;
   liv.etape_courante = etapeDef.code;
 
-  const unitesTest = [
+  const unitesTest = liv._unitesEssai ?? (liv._unitesEssai = [
     { id: 'u1', code: 'EX-0001', libelle: 'Unité exemple 1', statut: 'attendu', poids_g: 1500 },
     { id: 'u2', code: 'EX-0002', libelle: 'Unité exemple 2', statut: 'attendu', poids_g: 2200 },
-  ];
+  ]);
 
   const corps = el('div', { className: 'pe-tel-corps' });
-  const redessinerApercu = () => {
-    remplirCorps();
-  };
+  const etatVue = {};
+  let btnPied = null;
+  let btnPiedSec = null;
 
   const reponseEtape = (code) => {
     if (!liv.reponses[code]) liv.reponses[code] = {};
     return liv.reponses[code];
+  };
+
+  const etapeEstSatisfaite = (eDef) => {
+    const repE = liv.reponses?.[eDef.code] ?? {};
+    return (eDef.actions || []).every((a) => {
+      if (!a.obligatoire || !actionApplicable(a, liv.reponses)) return true;
+      if (eDef.regle === 'cloture' && (a.bloc === 'signature' || a.bloc === 'resume')) return true;
+      return bloc(a.bloc).satisfait(a, repE[a.code] ?? {}, { lignes: liv.lignes, reponses: liv.reponses, unites: unitesTest });
+    });
+  };
+
+  const majPied = () => {
+    if (!btnPied || !exigerObligations) return;
+    if (etapeDef.regle === 'cloture' && sousVue === 'signature') {
+      const pret = Boolean(etatVue.vueSignature?.obtenirNom()) && Boolean(etatVue.vueSignature?.aSignature());
+      btnPied.disabled = !pret;
+      btnPied.className = `lv-pill ${pret ? 'k' : 'off'}`;
+      return;
+    }
+    const ok = etapeEstSatisfaite(etapeDef);
+    btnPied.disabled = !ok;
+    btnPied.className = `lv-pill ${ok ? 'k' : 'off'}`;
+    if (btnPiedSec) btnPiedSec.disabled = !ok;
+    if (etapeDef.regle !== 'cloture') {
+      const restant = !ok && (etapeDef.actions || []).map((a) => bloc(a.bloc).libelleRestant?.(a, ctx)).find(Boolean);
+      btnPied.textContent = restant || 'Valider l’étape';
+    }
+  };
+
+  const redessinerApercu = () => {
+    remplirCorps();
+    majPied();
+  };
+
+  const changerVers = (nouvelIdx) => {
+    if (surChangerEtape) surChangerEtape(nouvelIdx);
+    else {
+      etat.etapeIndex = nouvelIdx;
+      dessiner();
+    }
   };
 
   const ctx = {
@@ -283,20 +335,17 @@ function construireApercuTelephone(contenu, type, etapeIndex, { interactif = tru
     nomDuPoint: 'Camille Roche',
     cartes: true,
     presentation: 'blocs',
-    etat: {},
+    etat: etatVue,
     reponseEtape,
     trouverMedia: (id) => (liv.medias || []).find((m) => m.id === id) ?? null,
     mediaEnAttente: () => false,
     invaliderSiModifiee: () => {},
     sauverLivraisonLocale: async () => {},
     redessiner: redessinerApercu,
-    majBoutonsPied: () => {},
+    majBoutonsPied: majPied,
     aller: (code) => {
       const i = etapes.findIndex((e) => e.code === code);
-      if (i >= 0) {
-        etat.etapeIndex = i;
-        dessiner();
-      }
+      if (i >= 0) changerVers(i);
     },
     colisDuPoint: () => unitesTest,
     colisAutreCamion: () => [],
@@ -336,54 +385,48 @@ function construireApercuTelephone(contenu, type, etapeIndex, { interactif = tru
 
   const remplirCorps = () => {
     corps.replaceChildren();
-    // En-tête client exemple
     const aScan = etapes.some((e) => (e.actions || []).some((a) => a.bloc === 'scan_unites'));
     const aBl = etapes.some((e) => (e.actions || []).some((a) => a.bloc === 'liste_bl_modifiable'));
     const pastille = aScan
       ? `2 ${contenu.mots?.unite?.pluriel || 'colis'}`
-      : (aBl ? '1 produit' : null);
+      : (aBl ? '1 produit' : false);
 
-    corps.append(el('div', { style: { display: 'flex', gap: '10px', alignItems: 'center', padding: '0 2px', flex: 'none' } }, [
-      el('span', { className: 'lv-num', text: '3' }),
-      el('div', { className: 'lv-grow' }, [
-        el('div', { style: { fontSize: '18px', fontWeight: '700' }, text: 'Camille Roche' }),
-        el('div', { className: 'lv-sub', text: '18 rue des Tilleuls' }),
-      ]),
-      pastille ? el('span', { className: 'lv-tag', style: { background: '#DCEBFF', color: '#0A4A9E' }, text: pastille }) : null,
+    // C4 : vrais composants chauffeur enteteColis, barreEtapes et rendreEtape.
+    corps.append(enteteColis({
+      numero: 3,
+      nom: 'Camille Roche',
+      sous: '18 rue des Tilleuls',
+      pastille,
+    }));
+
+    const etatsBarre = Object.fromEntries(etapes.map((e, i) => [
+      e.code,
+      i < idx ? 'validee' : (i === idx ? 'ouverte' : (interactif && !exigerObligations ? 'ouverte' : 'verrouillee')),
     ]));
-
-    // Barre des étapes
-    corps.append(el('div', {
-      style: { display: 'grid', gridTemplateColumns: `repeat(${etapes.length}, minmax(0, 1fr))`, gap: '6px', flex: 'none' },
-    }, etapes.map((e, i) => el('button', {
-      type: 'button',
-      className: `lv-st${i === idx ? ' on' : ''}`,
-      on: {
-        click: () => {
-          if (!interactif) return;
-          etat.etapeIndex = i;
-          dessiner();
-        },
-      },
-    }, [el('b', { text: e.code }), document.createTextNode(e.nom)]))));
+    const barre = barreEtapes(def, etatsBarre, etapeDef.code, (code) => {
+      if (!interactif) return;
+      const i = etapes.findIndex((e) => e.code === code);
+      if (i >= 0 && (!exigerObligations || i <= idx || liv.etapes_validees.includes(code))) {
+        surChangerSousVue?.('resume');
+        changerVers(i);
+      }
+    });
+    barre.classList.add('co-steps');
+    corps.append(barre);
 
     if (etapeDef.regle === 'cloture') {
-      const actRes = (etapeDef.actions || []).find((a) => a.bloc === 'resume');
-      if (actRes) corps.append(bloc('resume').rendre(actRes, { ...ctx, commentaireApresCloture: true }));
-      for (const a of etapeDef.actions || []) {
-        if (a.bloc === 'resume' || a.bloc === 'signature') continue;
-        if (!actionApplicable(a, liv.reponses)) continue;
-        const wrap = el('div', { attrs: { 'data-pe-bloc': a.bloc_id || '' } }, [bloc(a.bloc).rendre(a, ctx)]);
-        corps.append(wrap);
+      if (sousVue === 'signature') {
+        const actSig = (etapeDef.actions || []).find((a) => a.bloc === 'signature');
+        corps.append(bloc('signature').rendre(actSig, ctx));
+      } else {
+        const actRes = (etapeDef.actions || []).find((a) => a.bloc === 'resume');
+        if (actRes) corps.append(bloc('resume').rendre(actRes, { ...ctx, commentaireApresCloture: true }));
+        const autres = (etapeDef.actions || []).filter((a) => !['resume', 'signature'].includes(a.bloc) && actionApplicable(a, liv.reponses));
+        corps.append(rendreEtape({ ...ctx, etape: { ...etapeDef, actions: autres } }));
+        corps.append(rendreCommentaire(ctx));
       }
-      corps.append(rendreCommentaire(ctx));
     } else {
-      // Rendu bloc par bloc avec repère data-pe-bloc pour faire défiler le bloc sélectionné
-      for (const a of etapeDef.actions || []) {
-        if (!actionApplicable(a, liv.reponses)) continue;
-        const wrap = el('div', { attrs: { 'data-pe-bloc': a.bloc_id || '' } }, [bloc(a.bloc).rendre(a, ctx)]);
-        corps.append(wrap);
-      }
+      corps.append(rendreEtape(ctx));
     }
 
     if (blocFocusId) {
@@ -396,48 +439,84 @@ function construireApercuTelephone(contenu, type, etapeIndex, { interactif = tru
   remplirCorps();
 
   const actSig = (etapeDef.actions || []).find((a) => a.bloc === 'signature');
-  const txtPied = etapeDef.regle === 'cloture'
-    ? (actSig ? 'Passer à la signature' : 'Terminer la livraison')
-    : 'Valider l’étape';
+  const avecSignature = Boolean(actSig) && actionApplicable(actSig, liv.reponses);
+  const piedBoutons = [];
+  if (etapeDef.regle === 'cloture' && sousVue === 'signature') {
+    btnPied = el('button', {
+      type: 'button',
+      className: 'lv-pill off',
+      text: 'Valider et terminer la livraison',
+      on: { click: () => { if (!btnPied.disabled) surTerminer?.(); } },
+    });
+    btnPied.disabled = exigerObligations;
+    piedBoutons.push(btnPied);
+  } else {
+    if (etapeDef.regle !== 'cloture') {
+      piedBoutons.push(el('button', { type: 'button', className: 'lv-pill w', style: { flex: 'none', padding: '0 18px', color: '#A4262C' }, text: 'Échec' }));
+    } else if (avecSignature && !actSig.obligatoire) {
+      btnPiedSec = el('button', {
+        type: 'button',
+        className: 'lv-pill w',
+        text: 'Terminer sans signature',
+        on: { click: () => { if (!btnPiedSec.disabled) surTerminer?.(); } },
+      });
+      piedBoutons.push(btnPiedSec);
+    }
+    const txtPied = etapeDef.regle === 'cloture'
+      ? (avecSignature ? 'Passer à la signature' : 'Terminer la livraison')
+      : 'Valider l’étape';
+    btnPied = el('button', {
+      type: 'button',
+      className: 'lv-pill k',
+      text: txtPied,
+      on: {
+        click: () => {
+          if (!interactif || btnPied.disabled) return;
+          if (idx < etapes.length - 1) {
+            if (!liv.etapes_validees.includes(etapeDef.code)) liv.etapes_validees.push(etapeDef.code);
+            changerVers(idx + 1);
+          } else if (avecSignature && surChangerSousVue) {
+            surChangerSousVue('signature');
+          } else {
+            surTerminer?.();
+          }
+        },
+      },
+    });
+    piedBoutons.push(btnPied);
+  }
+  majPied();
 
   return el('section', { className: 'pe-tel-feuille', attrs: { 'aria-label': 'Aperçu chauffeur' } }, [
     el('div', { className: 'lv-tb' }, [
       el('strong', { className: 'lv-grow', text: 'Livraison · arrêt 3 sur 6' }),
-      el('span', { className: 'lv-tag t-n', text: 'Aperçu' }),
+      el('span', { className: 'lv-tag t-n', text: exigerObligations ? 'Essai' : 'Aperçu' }),
     ]),
     corps,
-    el('div', { className: 'lv-foot' }, [
-      el('button', { type: 'button', className: 'lv-pill w', style: { flex: 'none', padding: '0 18px', color: '#A4262C' }, text: 'Échec' }),
-      el('button', {
-        type: 'button',
-        className: 'lv-pill k',
-        text: txtPied,
-        on: {
-          click: () => {
-            if (!interactif) return;
-            if (idx < etapes.length - 1) {
-              etat.etapeIndex = idx + 1;
-              dessiner();
-            } else {
-              notifierBureau('Fin de l’essai : aucune donnée enregistrée.');
-            }
-          },
-        },
-      }),
-    ]),
+    el('div', { className: 'lv-foot' }, piedBoutons),
   ]);
 }
 
 function ouvrirEssaiModale(contenu, type) {
   let etapeIdx = 0;
+  let sousVue = 'resume';
+  const defInit = compilerPourApercu(contenu, type);
+  const livEssaiIndep = creerLivEssai(defInit, defInit.etapes?.[0]?.code ?? 'A');
   let modale = null;
   const conteneur = el('div', { style: { height: '620px', display: 'flex', flexDirection: 'column' } });
   const maj = () => {
-    const prevIdx = etat.etapeIndex;
-    etat.etapeIndex = etapeIdx;
-    const feuille = construireApercuTelephone(contenu, type, etapeIdx, { interactif: true });
-    etapeIdx = etat.etapeIndex;
-    etat.etapeIndex = prevIdx;
+    const feuille = construireApercuTelephone(contenu, type, etapeIdx, {
+      interactif: true,
+      livExterne: livEssaiIndep,
+      sousVue,
+      exigerObligations: true,
+      surChangerEtape: (nv) => { etapeIdx = nv; sousVue = 'resume'; maj(); },
+      surChangerSousVue: (sv) => { sousVue = sv; maj(); },
+      surTerminer: () => {
+        fermerFeuille(modale);
+        notifierBureau('Fin de l’essai : aucune donnée enregistrée.');
+      },
+    });
     conteneur.replaceChildren(feuille);
   };
   maj();
@@ -445,6 +524,7 @@ function ouvrirEssaiModale(contenu, type) {
     enteteFeuille('Essai comme un chauffeur', { fermer: () => fermerFeuille(modale) }),
     el('div', { className: 'lv-body', style: { padding: '10px' } }, [conteneur]),
   ], { label: 'Essai comme un chauffeur', fermable: true });
+  modale.sheet.classList.add('pe-dialog');
   modale.sheet.style.maxWidth = '420px';
   modale.sheet.style.width = 'min(420px, calc(100vw - 24px))';
 }
@@ -719,7 +799,7 @@ function dessinerMobile(root) {
   const v = etat.versionUtilisee;
   const tb = barreTitre({ titre: 'Mon déroulé' });
   if (v) {
-    tb.querySelector('.win-title')?.append(el('span', { className: 'lv-tag t-g', style: { marginLeft: '8px' }, text: `Version ${v.numero}` }));
+    tb.querySelector('.tb-title')?.append(el('span', { className: 'lv-tag t-g', style: { marginLeft: '8px' }, text: `Version ${v.numero}` }));
   }
 
   const corps = el('div', { className: 'pe-s9-corps' });
@@ -846,12 +926,12 @@ function dessinerBureau(root) {
     },
   });
 
-  const titleEl = tb.querySelector('.win-title');
+  const titleEl = tb.querySelector('.tb-title');
   if (titleEl) {
     titleEl.append(statutBtn);
   }
   const actionsBar = el('div', { className: 'pe-tb-actions' }, [btnApercuMob, btnVerifier, btnPublier]);
-  tb.insertBefore(actionsBar, tb.querySelector('.win-controls') ?? null);
+  tb.insertBefore(actionsBar, tb.querySelector('.lg-tl') ?? null);
 
   if (!c) {
     root.append(tb, el('div', { className: 'lv-body', style: { padding: '24px' } }, [

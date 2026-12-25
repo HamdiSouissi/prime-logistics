@@ -548,6 +548,27 @@
   opacity: 0.72;
 }
 
+/* S4 / S5 / S6 / S7 / S8 : fenêtres centrées dont la hauteur suit le contenu (C2) */
+.lv-sheet.pe-dialog {
+  left: 50% !important;
+  right: auto !important;
+  top: 50% !important;
+  bottom: auto !important;
+  margin-left: 0 !important;
+  transform: translate(-50%, -50%) !important;
+  height: auto !important;
+  max-height: calc(100vh - 72px) !important;
+}
+.lv-sheet.pe-dialog .lv-body {
+  flex: 0 1 auto;
+  overflow-y: auto;
+}
+.pe-si-ligne {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 /* S4 / S5 / S6 / S7 / S8 : formulaires dans ouvrirFeuille */
 .pe-champ {
   width: 100%;

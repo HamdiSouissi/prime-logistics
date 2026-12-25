@@ -67,7 +67,7 @@ async function choisirOption(contexte, etapeDef, action, code) {
     if (!oui) return;
   }
   rep[action.code] = { valeur: code };
-  const modPhoto = perimees.length ? await modulePhoto() : null;
+  const modPhoto = perimees.length && !contexte.modeEssai ? await modulePhoto() : null;
   for (const perimee of perimees) {
     if (liv.reponses?.[perimee.etape]) {
       delete liv.reponses[perimee.etape][perimee.action.code];

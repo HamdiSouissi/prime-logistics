@@ -171,6 +171,7 @@ export function ouvrirChoixModele({ surChoisir, surAnnuler }) {
       btnOk,
     ]),
   ], { label: 'Créer mon déroulé', fermable: true, surFermer: notifierAnnulation });
+  modale.sheet.classList.add('pe-dialog');
   modale.sheet.style.maxWidth = '960px';
   modale.sheet.style.width = 'min(960px, calc(100vw - 32px))';
 }
@@ -215,6 +216,7 @@ export function ouvrirBibliotheque({ etapeNom, estDerniere, typesExistants, surC
     enteteFeuille(`Ajouter un bloc à « ${etapeNom} »`, { fermer: () => fermerFeuille(modale) }),
     corps,
   ], { label: 'Bibliothèque de blocs', fermable: true });
+  modale.sheet.classList.add('pe-dialog');
   modale.sheet.style.maxWidth = '620px';
   modale.sheet.style.width = 'min(620px, calc(100vw - 32px))';
 }
@@ -499,8 +501,8 @@ export function ouvrirReglageBloc({ bloc, etapes, mots, surValider }) {
           });
         }));
         corps.append(el('div', { className: 'lv-card', style: { padding: '12px', display: 'flex', flexDirection: 'column', gap: '10px' } }, [
-          el('label', { className: 'pe-liste-ligne' }, [el('span', { className: 'lv-sub', text: 'Si' }), sel]),
-          el('div', {}, [el('div', { className: 'lv-sub', style: { marginBottom: '6px' }, text: 'Réponse choisie (au moins une, jamais toutes) :' }), chips]),
+          el('label', { className: 'pe-si-ligne' }, [el('span', { className: 'lv-sub', text: 'Si' }), sel]),
+          el('div', { className: 'pe-si-ligne' }, [el('span', { className: 'lv-sub', text: 'vaut' }), chips]),
         ]));
       }
     }
@@ -523,6 +525,7 @@ export function ouvrirReglageBloc({ bloc, etapes, mots, surValider }) {
       }),
     ]),
   ], { label: `Bloc ${meta.nom}`, fermable: true });
+  modale.sheet.classList.add('pe-dialog');
   modale.sheet.style.maxWidth = '500px';
   modale.sheet.style.width = 'min(500px, calc(100vw - 32px))';
 }
@@ -580,6 +583,7 @@ export function ouvrirTypesPoints({ contenu, surEnregistrer }) {
       }),
     ]),
   ], { label: 'Types de points', fermable: true });
+  modale.sheet.classList.add('pe-dialog');
   modale.sheet.style.maxWidth = '500px';
   modale.sheet.style.width = 'min(500px, calc(100vw - 32px))';
 }
@@ -635,6 +639,7 @@ export function ouvrirMotifsEchec({ motifs, surEnregistrer }) {
       }),
     ]),
   ], { label: 'Motifs d’échec', fermable: true });
+  modale.sheet.classList.add('pe-dialog');
   modale.sheet.style.maxWidth = '500px';
   modale.sheet.style.width = 'min(500px, calc(100vw - 32px))';
 }
@@ -704,6 +709,7 @@ export function ouvrirVerification({ contenu, erreurs, surAction, surPublier }) 
       btnPub,
     ]),
   ], { label: titre, fermable: true });
+  modale.sheet.classList.add('pe-dialog');
   modale.sheet.style.maxWidth = '560px';
   modale.sheet.style.width = 'min(560px, calc(100vw - 32px))';
 }
@@ -786,6 +792,7 @@ export function ouvrirPublication({ contenu, contenuPublie, versionCourante, sur
       btnPub,
     ]),
   ], { label: titre, fermable: true });
+  modale.sheet.classList.add('pe-dialog');
   modale.sheet.style.maxWidth = '500px';
   modale.sheet.style.width = 'min(500px, calc(100vw - 32px))';
 }
@@ -848,6 +855,7 @@ export function ouvrirVersions({ versions, versionUtilisee, nbChangements, majLe
       el('div', { className: 'lv-sub', text: 'Reprendre une version la copie dans le brouillon. Les anciennes livraisons gardent leur version sur leur fiche.' }),
     ]),
   ], { label: 'Versions', fermable: true });
+  modale.sheet.classList.add('pe-dialog');
   modale.sheet.style.maxWidth = '500px';
   modale.sheet.style.width = 'min(500px, calc(100vw - 32px))';
 }

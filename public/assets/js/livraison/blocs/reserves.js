@@ -38,10 +38,11 @@ export function reservesDe(definition, liv) {
   return [];
 }
 
-async function oublierPhoto(liv, mediaId) {
+async function oublierPhoto(liv, mediaId, modeEssai = false) {
   if (!mediaId) return;
   liv.medias = (liv.medias ?? []).filter((m) => m.id !== mediaId);
   mediasUrls.delete(mediaId);
+  if (modeEssai) return;
   const modPhoto = await modulePhoto();
   await modPhoto?.supprimerPhotoLocale?.(mediaId);
 }
@@ -178,7 +179,7 @@ export function ouvrirReserve(contexte, unite, { absente = false } = {}) {
       surFermer: () => {
         // Photos prises ici et non retenues : supprimées.
         const gardee = enregistree && avecPhoto ? media?.id : null;
-        for (const prise of prises) if (prise.id !== gardee) void oublierPhoto(liv, prise.id);
+        for (const prise of prises) if (prise.id !== gardee) void oublierPhoto(liv, prise.id, contexte.modeEssai);
         resolve(enregistree);
       },
     });
@@ -291,7 +292,7 @@ function ouvrirReserveEnsemble(contexte, action, existante = null) {
         le: existante?.le ?? new Date().toISOString(),
       };
       rep[action.code] = { palettes };
-      if (existante?.media_id && existante.media_id !== media?.id) await oublierPhoto(liv, existante.media_id);
+      if (existante?.media_id && existante.media_id !== media?.id) await oublierPhoto(liv, existante.media_id, contexte.modeEssai);
       if (media && !(liv.medias ?? []).some((m) => m.id === media.id)) liv.medias = [...(liv.medias ?? []), media];
       contexte.invaliderSiModifiee(etape.code);
       await contexte.sauverLivraisonLocale(liv);
@@ -319,7 +320,7 @@ function ouvrirReserveEnsemble(contexte, action, existante = null) {
       fermable: true,
       surFermer: () => {
         const gardee = enregistree ? media?.id : null;
-        for (const prise of prises) if (prise.id !== gardee) void oublierPhoto(liv, prise.id);
+        for (const prise of prises) if (prise.id !== gardee) void oublierPhoto(liv, prise.id, contexte.modeEssai);
         resolve(enregistree);
       },
     });
@@ -379,7 +380,7 @@ export default {
               const palettes = { ...(rep[action.code]?.palettes ?? {}) };
               delete palettes[r.id];
               rep[action.code] = { palettes };
-              await oublierPhoto(liv, r.media_id);
+              await oublierPhoto(liv, r.media_id, contexte.modeEssai);
               invaliderSiModifiee(etape.code);
               await sauverLivraisonLocale(liv);
               redessiner();

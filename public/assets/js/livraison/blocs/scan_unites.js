@@ -61,7 +61,8 @@ async function changerColis(contexte, unite, champs) {
   }
   if (champs.statut !== 'livre' && unite.surveille) await oublierSurveille(contexte, unite);
   if (champs.statut !== unite.statut || (champs.motif ?? null) !== (unite.motif ?? null)) oublierRefusAutomatique(contexte.liv, unite.code);
-  await majUnite(tour, unite, { ...champs, arret_id: arret.id });
+  if (contexte.modeEssai) Object.assign(unite, champs, { arret_id: arret.id });
+  else await majUnite(tour, unite, { ...champs, arret_id: arret.id });
   await sauverColis(contexte);
   dessiner();
 }
@@ -94,7 +95,8 @@ async function surCodeColis(contexte, brut) {
       return { ton: 'ok', titre: 'Bac surveillé', fermer: true };
     }
     oublierRefusAutomatique(contexte.liv, unite.code);
-    await majUnite(tour, unite, { statut: 'livre', arret_id: arret.id });
+    if (contexte.modeEssai) Object.assign(unite, { statut: 'livre', arret_id: arret.id });
+    else await majUnite(tour, unite, { statut: 'livre', arret_id: arret.id });
     // Rescannée après « Manquante » : la réserve d'absence n'a plus d'objet.
     if (reserveDe(contexte, unite)?.absente) await retirerReserve(contexte, unite);
     await sauverColis(contexte);
