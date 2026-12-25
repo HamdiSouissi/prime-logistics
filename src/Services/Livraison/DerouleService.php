@@ -187,34 +187,64 @@ final class DerouleService
                         $vusOpt = [];
                         $okOpts = 0;
                         $doublon = false;
+                        $videOpt = false;
                         foreach ($opts as $o) {
                             $lbl = is_array($o) ? trim((string) ($o['label'] ?? '')) : '';
-                            if ($lbl !== '') {
-                                $cle = mb_strtolower($lbl, 'UTF-8');
-                                if (isset($vusOpt[$cle])) {
-                                    $doublon = true;
-                                }
-                                $vusOpt[$cle] = true;
-                                $okOpts++;
+                            if ($lbl === '') {
+                                $videOpt = true;
+                                continue;
                             }
+                            $cle = mb_strtolower($lbl, 'UTF-8');
+                            if (isset($vusOpt[$cle])) {
+                                $doublon = true;
+                            }
+                            $vusOpt[$cle] = true;
+                            $okOpts++;
                         }
-                        if ($okOpts < 2 || $okOpts > 8 || $doublon) {
-                            $ajouter('CHOIX_OPTIONS', $type, $eId, $bId, $nomType . ' · « ' . ($bLib ?: 'Choix') . ' » : saisissez 2 à 8 réponses distinctes.', 'ouvrir_bloc');
+                        if ($videOpt || $okOpts < 2 || $okOpts > 8 || $doublon) {
+                            $ajouter('CHOIX_OPTIONS', $type, $eId, $bId, $nomType . ' · « ' . ($bLib ?: 'Choix') . ' » : saisissez 2 à 8 réponses non vides et distinctes.', 'ouvrir_bloc');
                         }
                     }
 
                     if ($bType === 'compteur') {
                         $lignes = is_array($reglages['lignes'] ?? null) ? $reglages['lignes'] : [];
                         $cols = is_array($reglages['colonnes'] ?? null) ? $reglages['colonnes'] : [];
-                        if (count($lignes) < 1 || count($lignes) > 12 || count($cols) < 1 || count($cols) > 2) {
-                            $ajouter('COMPTEUR_LIGNES', $type, $eId, $bId, $nomType . ' · « ' . ($bLib ?: 'Compteur') . ' » : 1 à 12 lignes et 1 ou 2 colonnes.', 'ouvrir_bloc');
+                        $maxC = (int) ($reglages['max'] ?? 0);
+                        $vusL = [];
+                        $ligneInvalide = false;
+                        foreach ($lignes as $l) {
+                            $lbl = is_array($l) ? trim((string) ($l['label'] ?? '')) : '';
+                            $cle = mb_strtolower($lbl, 'UTF-8');
+                            if ($lbl === '' || mb_strlen($lbl, 'UTF-8') > 40 || isset($vusL[$cle])) {
+                                $ligneInvalide = true;
+                            }
+                            $vusL[$cle] = true;
+                        }
+                        $colInvalide = false;
+                        foreach ($cols as $col) {
+                            if (!is_string($col) || trim($col) === '' || mb_strlen(trim($col), 'UTF-8') > 24) {
+                                $colInvalide = true;
+                            }
+                        }
+                        if (count($lignes) < 1 || count($lignes) > 12 || $ligneInvalide || count($cols) < 1 || count($cols) > 2 || $colInvalide || $maxC < 1 || $maxC > 999) {
+                            $ajouter('COMPTEUR_LIGNES', $type, $eId, $bId, $nomType . ' · « ' . ($bLib ?: 'Compteur') . ' » : 1 à 12 lignes non vides et distinctes, 1 ou 2 colonnes nommées.', 'ouvrir_bloc');
                         }
                     }
 
                     if ($bType === 'reserves') {
                         $typesRes = is_array($reglages['types'] ?? null) ? $reglages['types'] : [];
-                        if (count($typesRes) < 1 || count($typesRes) > 12) {
-                            $ajouter('RESERVES_TYPES', $type, $eId, $bId, $nomType . ' · « ' . ($bLib ?: 'Réserves') . ' » : indiquez 1 à 12 types de réserve.', 'ouvrir_bloc');
+                        $vusR = [];
+                        $resInvalide = false;
+                        foreach ($typesRes as $tRes) {
+                            $lbl = is_string($tRes) ? trim($tRes) : '';
+                            $cle = mb_strtolower($lbl, 'UTF-8');
+                            if ($lbl === '' || mb_strlen($lbl, 'UTF-8') > 40 || isset($vusR[$cle])) {
+                                $resInvalide = true;
+                            }
+                            $vusR[$cle] = true;
+                        }
+                        if (count($typesRes) < 1 || count($typesRes) > 12 || $resInvalide) {
+                            $ajouter('RESERVES_TYPES', $type, $eId, $bId, $nomType . ' · « ' . ($bLib ?: 'Réserves') . ' » : indiquez 1 à 12 types de réserve non vides et distincts.', 'ouvrir_bloc');
                         }
                     }
 

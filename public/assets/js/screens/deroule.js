@@ -41,6 +41,8 @@ const PHOTO_EXEMPLE_URL = 'data:image/svg+xml;charset=utf-8,' + encodeURICompone
 
 const etat = {
   charge: false,
+  ecranActif: false,
+  ecouteurReseau: false,
   chargementEnCours: false,
   brouillon: null,
   revision: null,
@@ -159,6 +161,9 @@ async function envoyerSauvegarde() {
       etat.revision = res.revision;
       etat.majLe = res.maj_le;
       etat.majParNom = res.maj_par_nom;
+      if (!etat.replanifierEnvoi && !etat.minuterieSave && res.brouillon) {
+        etat.brouillon = res.brouillon;
+      }
       etat.statutSave = 'ok';
       majBadgeStatut();
     } catch (err) {
@@ -480,14 +485,67 @@ function supprimerBlocAvecVerification(etapes, etape, bIdx) {
   }
 }
 
+function supprimerEtapeAvecVerification(etapes, idx) {
+  const etape = etapes[idx];
+  if (!etape || etapes.length <= 2 || idx === etapes.length - 1) return;
+  const choixIds = new Set((etape.blocs || []).filter((b) => b.type === 'choix').map((b) => b.id));
+  const dependants = [];
+  if (choixIds.size) {
+    for (let i = 0; i < etapes.length; i++) {
+      if (i === idx) continue;
+      for (const autre of etapes[i].blocs || []) {
+        if (autre.si?.bloc_id && choixIds.has(autre.si.bloc_id)) dependants.push(autre);
+      }
+    }
+  }
+  const executer = () => {
+    etapes.splice(idx, 1);
+    for (const dep of dependants) dep.si = null;
+    etat.etapeIndex = Math.max(0, Math.min(etat.etapeIndex, etapes.length - 1));
+    etat.blocSelectionneId = null;
+    planifierSauvegarde();
+    dessiner();
+  };
+  if (dependants.length) {
+    const noms = dependants.map((d) => `« ${d.libelle || d.type} »`).join(', ');
+    ouvrirAlerte({
+      icone: 'aucune',
+      titre: `Supprimer l’étape « ${etape.nom || LETTRES[idx]} » ?`,
+      message: `${dependants.length > 1 ? 'Ces blocs dépendent' : 'Ce bloc dépend'} d’une question de cette étape : ${noms}. ${dependants.length > 1 ? 'Ils passeront' : 'Il passera'} à « Toujours affiché ».`,
+      corps: [],
+      largeur: 420,
+      boutons: [
+        { libelle: 'Annuler', role: 'cancel' },
+        { libelle: 'Supprimer', role: 'destructive', onClick: executer },
+      ],
+    });
+  } else {
+    executer();
+  }
+}
+
 async function lancerPublication(note) {
-  // Attendre la fin d'un éventuel enregistrement auto avant de publier.
-  if (etat.minuterieSave) {
-    window.clearTimeout(etat.minuterieSave);
-    etat.minuterieSave = 0;
-    await envoyerSauvegarde();
-  } else if (etat.enEnvoi && etat.promesseEnvoi) {
-    await etat.promesseEnvoi;
+  // B2 : tant que tout n'est pas enregistré (y compris un envoi replanifié), rien n'est publié.
+  let tentatives = 0;
+  while (etat.minuterieSave || etat.enEnvoi || etat.replanifierEnvoi || etat.statutSave !== 'ok') {
+    if (etat.minuterieSave) {
+      window.clearTimeout(etat.minuterieSave);
+      etat.minuterieSave = 0;
+      await envoyerSauvegarde();
+    } else if (etat.enEnvoi && etat.promesseEnvoi) {
+      await etat.promesseEnvoi;
+    } else if (etat.statutSave !== 'ok') {
+      if (tentatives >= 1) {
+        notifierBureau('Enregistrez d’abord vos modifications avant de publier.', { ton: 'danger' });
+        return false;
+      }
+      tentatives++;
+      await envoyerSauvegarde();
+    }
+    if (etat.statutSave === 'erreur' && !etat.enEnvoi && !etat.replanifierEnvoi) {
+      notifierBureau('Enregistrez d’abord vos modifications avant de publier.', { ton: 'danger' });
+      return false;
+    }
   }
 
   try {
@@ -499,6 +557,9 @@ async function lancerPublication(note) {
     etat.baseVersion = res.base_version;
     etat.versions = res.versions || [];
     etat.contenuPublie = res.contenu_publie;
+    if (!etat.replanifierEnvoi && !etat.minuterieSave && res.contenu_publie) {
+      etat.brouillon = structuredClone(res.contenu_publie);
+    }
     etat.versionUtilisee = etat.versions.find((v) => v.numero === res.numero) ?? { numero: res.numero };
     etat.activiteCourante = res.activite_courante;
     await chargerConfigLivraison().catch(() => {});
@@ -884,12 +945,7 @@ function dessinerBureau(root) {
                 label: 'Supprimer',
                 danger: true,
                 disabled: etapes.length <= 2 || estDerniere,
-                action: () => {
-                  etapes.splice(idx, 1);
-                  etat.etapeIndex = Math.max(0, Math.min(etat.etapeIndex, etapes.length - 1));
-                  planifierSauvegarde();
-                  dessiner();
-                },
+                action: () => supprimerEtapeAvecVerification(etapes, idx),
               },
             ]),
           },
@@ -980,7 +1036,7 @@ function dessinerBureau(root) {
           surReprendre: (numero) => {
             const faire = async () => {
               try {
-                const res = await apiRequest('deroule.reprendre', { numero });
+                const res = await apiRequest('deroule.reprendre', { numero, revision: etat.revision });
                 etat.brouillon = res.brouillon;
                 etat.revision = res.revision;
                 etat.baseVersion = res.base_version;
@@ -990,6 +1046,10 @@ function dessinerBureau(root) {
                 notifierBureau(`Version ${numero} copiée dans le brouillon.`);
                 dessiner();
               } catch (err) {
+                if (err?.code === 'BROUILLON_MODIFIE' && err?.details) {
+                  gererConflit(err.details);
+                  return;
+                }
                 notifierBureau(formaterErreurApi(err, 'Impossible de reprendre cette version.'), { ton: 'danger' });
               }
             };
@@ -1237,12 +1297,28 @@ async function charger() {
 
 export function renderDeroule(root) {
   racine = root;
-  dessiner();
-  void charger();
+  if (!etat.ecouteurReseau) {
+    etat.ecouteurReseau = true;
+    window.addEventListener('online', () => {
+      if (etat.brouillon && etat.statutSave === 'erreur' && !etat.enEnvoi) {
+        void envoyerSauvegarde();
+      }
+    });
+  }
+  const entree = !etat.ecranActif;
+  etat.ecranActif = true;
+  // B1 : ne pas redessiner pendant une saisie en cours, ni recharger s'il reste des modifications locales.
+  const champActif = root.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+  if (!champActif) dessiner();
+  const aModifLocale = Boolean(etat.minuterieSave || etat.enEnvoi || etat.replanifierEnvoi || etat.statutSave !== 'ok');
+  if ((entree || !etat.charge) && !aModifLocale) {
+    void charger();
+  }
 }
 
 /** Appelé quand on quitte l'écran : attend la fin d'un enregistrement en cours. */
 export async function quitterDeroule() {
+  etat.ecranActif = false;
   fermerMenu();
   if (etat.minuterieSave) {
     window.clearTimeout(etat.minuterieSave);

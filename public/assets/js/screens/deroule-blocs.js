@@ -241,6 +241,14 @@ export function ouvrirReglageBloc({ bloc, etapes, mots, surValider }) {
 
   const corps = el('div', { className: 'lv-body' });
   const motsUnite = { ...(mots?.unite ?? { singulier: 'colis', pluriel: 'colis', genre: 'm' }) };
+  // B6 : compteurs monotones pour ne jamais réutiliser un identifiant retiré (oN / lN).
+  const maxNum = (liste, prefixe) => (liste || []).reduce((m, it) => {
+    const k = String(it?.id ?? '');
+    const n = k.startsWith(prefixe) ? Number(k.slice(prefixe.length)) : 0;
+    return Number.isFinite(n) && n > m ? n : m;
+  }, 0);
+  let prochainOpt = maxNum(copie.reglages.options, 'o') + 1;
+  let prochaineLigne = maxNum(copie.reglages.lignes, 'l') + 1;
 
   const dessiner = () => {
     corps.replaceChildren();
@@ -301,9 +309,7 @@ export function ouvrirReglageBloc({ bloc, etapes, mots, surValider }) {
           type: 'button', className: 'lv-pill w', text: 'Ajouter une réponse',
           on: {
             click: () => {
-              let n = 1;
-              while (copie.reglages.options.some((o) => o.id === `o${n}`)) n++;
-              copie.reglages.options.push({ id: `o${n}`, label: '' });
+              copie.reglages.options.push({ id: `o${prochainOpt++}`, label: '' });
               dessiner();
             },
           },
@@ -345,9 +351,7 @@ export function ouvrirReglageBloc({ bloc, etapes, mots, surValider }) {
           type: 'button', className: 'lv-pill w', text: 'Ajouter une ligne',
           on: {
             click: () => {
-              let n = 1;
-              while (copie.reglages.lignes.some((l) => l.id === `l${n}`)) n++;
-              copie.reglages.lignes.push({ id: `l${n}`, label: '' });
+              copie.reglages.lignes.push({ id: `l${prochaineLigne++}`, label: '' });
               dessiner();
             },
           },

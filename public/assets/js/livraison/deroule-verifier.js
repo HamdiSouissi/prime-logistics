@@ -112,32 +112,53 @@ export function verifierDeroule(contenu) {
           const vus = new Set();
           let okOpts = 0;
           let doublon = false;
+          let videOpt = false;
           for (const o of opts) {
             const lbl = String(o?.label ?? '').trim();
-            if (lbl) {
-              const cle = lbl.toLocaleLowerCase('fr-FR');
-              if (vus.has(cle)) doublon = true;
-              vus.add(cle);
-              okOpts++;
+            if (!lbl) {
+              videOpt = true;
+              continue;
             }
+            const cle = lbl.toLocaleLowerCase('fr-FR');
+            if (vus.has(cle)) doublon = true;
+            vus.add(cle);
+            okOpts++;
           }
-          if (okOpts < 2 || okOpts > 8 || doublon) {
-            ajouter('CHOIX_OPTIONS', type, eId, bId, `${nomType} · « ${bLib || 'Choix'} » : saisissez 2 à 8 réponses distinctes.`, 'ouvrir_bloc');
+          if (videOpt || okOpts < 2 || okOpts > 8 || doublon) {
+            ajouter('CHOIX_OPTIONS', type, eId, bId, `${nomType} · « ${bLib || 'Choix'} » : saisissez 2 à 8 réponses non vides et distinctes.`, 'ouvrir_bloc');
           }
         }
 
         if (bType === 'compteur') {
           const lignes = Array.isArray(reglages.lignes) ? reglages.lignes : [];
           const cols = Array.isArray(reglages.colonnes) ? reglages.colonnes : [];
-          if (lignes.length < 1 || lignes.length > 12 || cols.length < 1 || cols.length > 2) {
-            ajouter('COMPTEUR_LIGNES', type, eId, bId, `${nomType} · « ${bLib || 'Compteur'} » : 1 à 12 lignes et 1 ou 2 colonnes.`, 'ouvrir_bloc');
+          const maxC = Number(reglages.max ?? 0);
+          const vusL = new Set();
+          let ligneInvalide = false;
+          for (const l of lignes) {
+            const lbl = String(l?.label ?? '').trim();
+            const cle = lbl.toLocaleLowerCase('fr-FR');
+            if (!lbl || lbl.length > 40 || vusL.has(cle)) ligneInvalide = true;
+            vusL.add(cle);
+          }
+          const colInvalide = cols.some((col) => typeof col !== 'string' || !col.trim() || col.trim().length > 24);
+          if (lignes.length < 1 || lignes.length > 12 || ligneInvalide || cols.length < 1 || cols.length > 2 || colInvalide || !Number.isFinite(maxC) || maxC < 1 || maxC > 999) {
+            ajouter('COMPTEUR_LIGNES', type, eId, bId, `${nomType} · « ${bLib || 'Compteur'} » : 1 à 12 lignes non vides et distinctes, 1 ou 2 colonnes nommées.`, 'ouvrir_bloc');
           }
         }
 
         if (bType === 'reserves') {
           const typesRes = Array.isArray(reglages.types) ? reglages.types : [];
-          if (typesRes.length < 1 || typesRes.length > 12) {
-            ajouter('RESERVES_TYPES', type, eId, bId, `${nomType} · « ${bLib || 'Réserves'} » : indiquez 1 à 12 types de réserve.`, 'ouvrir_bloc');
+          const vusR = new Set();
+          let resInvalide = false;
+          for (const tRes of typesRes) {
+            const lbl = String(tRes ?? '').trim();
+            const cle = lbl.toLocaleLowerCase('fr-FR');
+            if (!lbl || lbl.length > 40 || vusR.has(cle)) resInvalide = true;
+            vusR.add(cle);
+          }
+          if (typesRes.length < 1 || typesRes.length > 12 || resInvalide) {
+            ajouter('RESERVES_TYPES', type, eId, bId, `${nomType} · « ${bLib || 'Réserves'} » : indiquez 1 à 12 types de réserve non vides et distincts.`, 'ouvrir_bloc');
           }
         }
 
@@ -396,13 +417,23 @@ export function comparerContenus(ancien, nouveau) {
       if (av.etapeId !== nv.etapeId || av.bIdx !== nv.bIdx) {
         changements.push({ genre: 'deplace', contexte: `${nomType} · ${nv.etapeNom}`, texte: nv.b.libelle || nv.b.type });
       }
+      const trier = (val) => {
+        if (Array.isArray(val)) return val.map(trier);
+        if (val && typeof val === 'object') {
+          const out = {};
+          for (const k of Object.keys(val).sort()) out[k] = trier(val[k]);
+          return out;
+        }
+        return val;
+      };
+      const normReglages = (reg) => (reg && typeof reg === 'object' && !Array.isArray(reg) ? trier(reg) : {});
       const cleComparaison = (b) => JSON.stringify({
         type: b.type,
-        libelle: b.libelle,
+        libelle: String(b.libelle ?? ''),
         obligatoire: Boolean(b.obligatoire),
         visible_fiche: b.visible_fiche !== false,
-        si: b.si ?? null,
-        reglages: b.reglages ?? {},
+        si: b.si?.bloc_id ? { bloc_id: String(b.si.bloc_id), valeurs: [...(b.si.valeurs || [])].map(String).sort() } : null,
+        reglages: normReglages(b.reglages),
       });
       if (cleComparaison(av.b) !== cleComparaison(nv.b)) {
         changements.push({ genre: 'modifie', contexte: `${nomType} · ${nv.etapeNom}`, texte: nv.b.libelle || nv.b.type });

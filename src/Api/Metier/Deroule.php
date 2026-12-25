@@ -71,6 +71,16 @@ $router->register('deroule.creer', static function (Request $request) use ($dero
     if ($existant !== null && !$remplacer) {
         Response::error('BROUILLON_EXISTANT', 'Un brouillon existe déjà.', 409);
     }
+    $revisionAttendue = $payload['revision'] ?? null;
+    if ($existant !== null && $remplacer && (!is_int($revisionAttendue) || $existant['revision'] !== $revisionAttendue)) {
+        Response::error('BROUILLON_MODIFIE', 'Ce brouillon a été modifié entre-temps.', 409, [
+            'brouillon' => $existant['contenu'],
+            'revision' => $existant['revision'],
+            'base_version' => $existant['base_version'],
+            'maj_le' => $existant['maj_le'],
+            'maj_par_nom' => $existant['maj_par_nom'],
+        ]);
+    }
 
     try {
         $contenu = DerouleService::depuisModele($modele);
@@ -302,6 +312,17 @@ $router->register('deroule.reprendre', static function (Request $request) use ($
     $version = $repo->trouverVersion($numero);
     if ($version === null) {
         Response::error('VERSION_NOT_FOUND', 'Version introuvable.', 404);
+    }
+    $existant = $repo->lireBrouillon();
+    $revisionAttendue = $payload['revision'] ?? null;
+    if ($existant !== null && is_int($revisionAttendue) && $existant['revision'] !== $revisionAttendue) {
+        Response::error('BROUILLON_MODIFIE', 'Ce brouillon a été modifié entre-temps.', 409, [
+            'brouillon' => $existant['contenu'],
+            'revision' => $existant['revision'],
+            'base_version' => $existant['base_version'],
+            'maj_le' => $existant['maj_le'],
+            'maj_par_nom' => $existant['maj_par_nom'],
+        ]);
     }
 
     $sauve = $repo->creerOuRemplacerBrouillon($version['contenu'], $numero, $userId !== '' ? $userId : null);
