@@ -50,8 +50,8 @@ final class ConsignesRepository extends Repository
                     (id, entreprise_id, lieu_id, livraison_id, article_code, article_libelle, livre, repris, source, tournee_nom, auteur_nom, fait_le)
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'livraison', ?, ?, ?)",
                 [
-                    self::uuid(), $this->entreprise(), $lieuId, $livraisonId, $code,
-                    mb_substr($libelles[$code] ?? $code, 0, 40), $ligne['livre'], $ligne['repris'],
+                    self::uuid(), $this->entreprise(), $lieuId, $livraisonId, (string) $code,
+                    mb_substr((string) ($libelles[$code] ?? $code), 0, 40), $ligne['livre'], $ligne['repris'],
                     $tourneeNom === null ? null : mb_substr($tourneeNom, 0, 120),
                     $auteurNom === null ? null : mb_substr($auteurNom, 0, 120),
                     $faitLe,

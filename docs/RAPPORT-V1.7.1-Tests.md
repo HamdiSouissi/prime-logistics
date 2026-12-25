@@ -84,10 +84,37 @@ Non suivis :
 Bilans : `ActivitesTest.php` **75/75 OK** · `activites.test.mjs` **16/16 OK**. Aucun défaut de code trouvé dans le lot 2.
 
 ## Lot 3 — Parcours complets des 8 types
-*(À exécuter)*
+
+| Type | Suite PHP | Suite JS (Playwright) | Statut |
+|---|---|---|---|
+| Produits frais | `LivraisonPreuvesTest.php` (63/63) | `produits-frais.test.mjs` (21/21) | **exécuté OK** |
+| Dépose avec BL | `DeposeTest.php` (25/25) | *(fiche partagée testée via `produits-frais.test.mjs`)* | **exécuté OK** |
+| Colis | `ColisTest.php` (28/28) | `colis.test.mjs` (21/21) | **exécuté OK** |
+| Restauration / CHR | `RestaurationTest.php` (18/18) | `restauration.test.mjs` (21/21) | **exécuté OK** |
+| Pharmacie & santé | `PharmacieTest.php` (16/16) | `pharmacie.test.mjs` (21/21) | **exécuté OK** |
+| Palettes | `PalettesTest.php` (13/13) | `palettes.test.mjs` (21/21) | **exécuté OK** |
+| Collecte & enlèvement | `CollecteTest.php` (17/17) | `collecte.test.mjs` (22/22) | **exécuté OK** |
+| Personnalisé | `PersonnaliseTest.php` (18/18) | `personnalise.test.mjs` (21/21) | **exécuté OK** |
+
+*Défaut code trouvé et corrigé au lot 3 :*
+- **Critique (`src/Repositories/ConsignesRepository.php:54`)** : `TypeError` PHP 8.3 (`mb_substr()` recevait un `int`) causant un **HTTP 500** sur `livraison.verrouiller` en CHR si une clé de ligne de consigne est numérique. Corrigé par cast `(string)` sur `$code` et le libellé.
+
+*Points du lot 3 couverts par les suites :* choix d'activité, création données du jour, tournée/arrêt, livraison/verrouillage + signature PNG, échec + annulation, vérification base, fiches téléphone/bureau, écrans propres en 1440×900 et 390×844 (0 erreur console hors `route.legs` 503 sans OSRM, aucun `undefined`/`null`/`NaN`/`[object Object]`/`0/0`, pas de débordement horizontal), hors ligne avec config en cache, double envoi idempotent et désordre (Colis), droits (autre chauffeur, autre entreprise, préparateur, mode « Voir en tant que »).
+
+---
 
 ## Lot 4 — Cas propres à chaque type et annexe
-*(À exécuter)*
+
+| Type | Cas exécutés OK | Non exécutés (à vérifier à la main ou hors périmètre automatique) |
+|---|---|---|
+| Produits frais | Chargement, périmés, BL modifié avec motif, signature, préparateur (`LivraisonPreuvesTest.php`) | — |
+| Dépose | Sans écart, avec écart sans motif (409), avec écart + motif (`DeposeTest.php`) | — |
+| Colis | 6 modes de remise (`main_propre`, `voisin`, `gardien`, `boite`, `lieu_sur`, `relais`), fin sans signature, aller-retour Frais v3, livraison ouverte figée, désordre + double envoi, code `<script>`, même immeuble 2 destinataires (`ColisTest.php`) | Annexe : arrêt unique en échec (« Colis remis 0 sur 1 » / « Livrées 0 ») à l'écran de fin de tournée |
+| Restauration | Pro 3 protocoles CHR (sans dépose), aller-retour Frais motifs, seuil personnalisé, ancienne fiche CHR après retour, seuil figé, `-18,0` vs `-17,9`, double verrouillage = pas de doublon consignes, tournée supprimée solde inchangé, droits soldes, règle « Écarts BL » (0 / 1 / 0) (`RestaurationTest.php`) | Annexe : clic UI sur le lien « Voir ses consignes » de la fiche point |
+| Pharmacie | `2,0`/`8,0` OK vs `1,9`/`8,1` hors plage, froid seul sans ambiant, signalement idempotent avant livraison, corrections `19,4 → 9,4 → 5,4`, export signalements, livraison ouverte figée, `unites.rendre`, droits (`PharmacieTest.php`) | Annexe : appui long scellé, double appui « Laisser au dépôt », température à chaque arrêt coupée + 9,4 °C, signature bac surveillé disparue si refusé |
+| Palettes | SSCC `(00)+18` === 18 chiffres, caractère invisible `\x1D` en tête, « Perdues » toujours présente, calcul supports `12+4-3=13`, LV PDF 0/3/20 réserves, droits, isolation Palettes → Pharmacie (`PalettesTest.php`) | Annexe : >30 réserves sur jour passé, 12 supports visibles, seuil d'attente changé en direct, bouton « Appeler », dépassement charge utile, modèle Excel |
+| Collecte | Lot 1 (`CodeCollecte` + `BordereauService` « Sans précision »), demande 9h–11h point 8h–18h inchangé, répétition sans doublon, poids `12,75 kg` et `400 g` (`13,15 kg` bordereau), double verrouillage = 1 bordereau, PDF bordereau, signature après verrouillage, droits, isolation Collecte → Palettes (`CollecteTest.php`, `collecte.test.mjs`) | Annexe : SMTP réel en panne / renvoi mail réel, motif échec affiché juste après fin de tournée, reprogrammation série, import CSV |
+| Personnalisé | 7 modèles + `zero`, condition vers bloc après refusée (`CONDITION_ORDRE`), conflit de révision (409), brouillon valide (`<b>x</b>` + 80 car, signature facultative), double appui `Publier` = 1 version, droits, isolation, aller-retour Colis → Personnalisé (`PersonnaliseTest.php`), 360 px sans débordement (`personnalise.test.mjs`) | Annexe / Correctifs-2 : renommage étape x3 en UI, 2 boutons empilés en 360 px interactif, essai en mémoire brouillon « caisse » pendant Restauration, lettre de voiture Scan + Réserve |
 
 ## Lot 5 — Purges (copie isolée)
 *(À exécuter)*
