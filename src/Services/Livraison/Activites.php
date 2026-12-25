@@ -21,6 +21,15 @@ final class Activites
         ['id' => 'other', 'label' => 'Autre'],
     ];
 
+    /** @var array<string, array<string, mixed>|null> cache par requête (pdo:entreprise) de la dernière version publiée */
+    private static array $cacheVersion = [];
+
+    /** Vide le cache mémoire (à appeler après une publication dans la même requête). */
+    public static function viderCache(): void
+    {
+        self::$cacheVersion = [];
+    }
+
     /** @return list<array<string,mixed>> toutes les activités, dans l'ordre de l'écran */
     public static function toutes(): array
     {
@@ -32,7 +41,7 @@ final class Activites
             self::palettes(),
             self::collecte(),
             self::depose(),
-            self::aVenir('personnalise', 'Personnalisé', 'Votre propre déroulé', 'Magasin', 'Boutique'),
+            self::personnalise(),
         ];
     }
 
@@ -99,6 +108,77 @@ final class Activites
     public static function sens(?string $code): string
     {
         return (string) (self::definition($code)['unite']['sens'] ?? 'livraison');
+    }
+
+    /**
+     * Définition complétée avec la version publiée de « Personnalisé » pour cette entreprise.
+     * Une lecture en base par requête au plus (mise en cache mémoire par entreprise).
+     *
+     * @return array<string, mixed>
+     */
+    public static function pourEntreprise(\PDO $pdo, string $entrepriseId, ?string $code): array
+    {
+        $base = self::definition($code);
+        if ($base['code'] !== Definitions\Personnalise::CODE_ACTIVITE || $entrepriseId === '') {
+            return $base;
+        }
+
+        $cle = spl_object_id($pdo) . ':' . $entrepriseId;
+        if (!array_key_exists($cle, self::$cacheVersion)) {
+            self::$cacheVersion[$cle] = null;
+            try {
+                $st = $pdo->prepare(
+                    'SELECT numero, contenu FROM deroules_versions WHERE entreprise_id = ? ORDER BY numero DESC LIMIT 1'
+                );
+                $st->execute([$entrepriseId]);
+                $ligne = $st->fetch(\PDO::FETCH_ASSOC);
+                if (is_array($ligne) && is_string($ligne['contenu'] ?? null)) {
+                    $contenu = json_decode($ligne['contenu'], true);
+                    if (is_array($contenu)) {
+                        self::$cacheVersion[$cle] = [
+                            'numero' => (int) $ligne['numero'],
+                            'contenu' => $contenu,
+                        ];
+                    }
+                }
+            } catch (\Throwable) {
+                // Table pas encore créée avant migration 032 : on reste sur les valeurs par défaut.
+            }
+        }
+
+        $version = self::$cacheVersion[$cle];
+        if ($version === null) {
+            return $base;
+        }
+
+        $contenu = $version['contenu'];
+        $mots = Definitions\Personnalise::normaliserMots(is_array($contenu['mots'] ?? null) ? $contenu['mots'] : []);
+        $base['types'] = [
+            'magasin' => $mots['magasin'],
+            'boutique' => $mots['boutique'],
+        ];
+        $base['unite'] = [
+            'nature' => 'colis',
+            'singulier' => $mots['unite']['singulier'],
+            'pluriel' => $mots['unite']['pluriel'],
+            'genre' => $mots['unite']['genre'],
+            'colonne' => mb_strtoupper(mb_substr($mots['unite']['pluriel'], 0, 1, 'UTF-8'), 'UTF-8')
+                . mb_substr($mots['unite']['pluriel'], 1, 10, 'UTF-8'),
+        ];
+        $motifs = Definitions\Personnalise::motifsEchecDepuisContenu($contenu);
+        if ($motifs !== []) {
+            $base['motifs_echec'] = $motifs;
+        }
+        $base['modules'] = Definitions\Personnalise::modulesDepuisContenu($contenu);
+        $base['version_deroule'] = $version['numero'];
+
+        return $base;
+    }
+
+    /** Sens des unités de l'activité pour une entreprise. */
+    public static function sensPourEntreprise(\PDO $pdo, string $entrepriseId, ?string $code): string
+    {
+        return (string) (self::pourEntreprise($pdo, $entrepriseId, $code)['unite']['sens'] ?? 'livraison');
     }
 
     /** @return array<string,mixed> */
@@ -437,6 +517,50 @@ final class Activites
             'type_defaut' => 'magasin',
             'inclus' => ['Photo du dépôt', 'Bon de livraison modifiable avec motif', 'Signature du client'],
             'inclus_fonctions' => ['preuves', 'preuves', 'preuves'],
+        ];
+    }
+
+    /** Activité « Personnalisé » : déroulé libre fabriqué par l'administrateur. @return array<string,mixed> */
+    private static function personnalise(): array
+    {
+        return [
+            'code' => Definitions\Personnalise::CODE_ACTIVITE,
+            'nom' => 'Personnalisé',
+            'sous' => 'Votre propre déroulé',
+            'disponible' => true,
+            'types' => [
+                'magasin' => ['nom' => 'Point principal', 'duree' => 10],
+                'boutique' => ['nom' => 'Point secondaire', 'duree' => 5],
+            ],
+            'enseigne' => false,
+            'protocoles' => [
+                'chargement' => null,
+                'magasin' => Definitions\Personnalise::CODE_MAGASIN,
+                'boutique' => Definitions\Personnalise::CODE_BOUTIQUE,
+            ],
+            'variantes' => [],
+            'motifs_bl' => Protocoles::MOTIFS_BL_DEFAUT,
+            'motifs_echec' => self::MOTIFS_ECHEC,
+            'motifs_proteges' => [],
+            'modules' => [
+                'produits' => false,
+                'perimes' => false,
+                'preparation' => false,
+                'unites' => false,
+                'consignes' => false,
+                'signalements' => false,
+                'reserves' => false,
+                'demandes' => false,
+            ],
+            'unite' => ['nature' => 'colis', 'singulier' => 'colis', 'pluriel' => 'colis', 'genre' => 'm', 'colonne' => 'Colis'],
+            'type_defaut' => 'magasin',
+            'inclus' => [
+                'Étapes et blocs choisis par vos soins',
+                'Questions et conditions selon les réponses',
+                'Vérification guidée avant publication',
+                'Versions archivées et reprises à tout moment',
+            ],
+            'inclus_fonctions' => ['preuves', 'preuves', 'preuves', 'preuves'],
         ];
     }
 

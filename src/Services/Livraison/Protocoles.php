@@ -345,7 +345,7 @@ final class Protocoles
     }
 
     /** @return list<string> */
-    public static function motifsPourEntreprise(array $entreprise): array
+    public static function motifsPourEntreprise(array $entreprise, ?\PDO $pdo = null): array
     {
         $raw = $entreprise['motifs_bl'] ?? null;
         if (is_string($raw) && $raw !== '') {
@@ -358,7 +358,10 @@ final class Protocoles
         }
 
         // Aucun motif enregistré : ceux de l'activité de l'entreprise.
-        $defaut = Activites::definition($entreprise['activite'] ?? null)['motifs_bl'];
+        $def = ($pdo !== null && !empty($entreprise['id']))
+            ? Activites::pourEntreprise($pdo, (string) $entreprise['id'], $entreprise['activite'] ?? null)
+            : Activites::definition($entreprise['activite'] ?? null);
+        $defaut = $def['motifs_bl'];
 
         return $defaut !== [] ? $defaut : self::MOTIFS_BL_DEFAUT;
     }

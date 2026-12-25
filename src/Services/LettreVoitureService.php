@@ -445,7 +445,7 @@ final class LettreVoitureService
         $avecColis = false;
         // Unité comptée : celle de l'activité de la tournée, sinon de l'entreprise.
         $activite = $tournee['activite'] ?? $this->ligne('SELECT activite FROM entreprises WHERE id = ?', [$this->entrepriseId])['activite'] ?? null;
-        $definition = ConfigurationLivraison::definition($activite);
+        $definition = ConfigurationLivraison::definitionPour($this->pdo, $this->entrepriseId, $activite);
         $totalCagettes = 0;
         $totalPoids = 0.0;
         $poidsConnu = true;

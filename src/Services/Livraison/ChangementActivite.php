@@ -18,8 +18,8 @@ final class ChangementActivite
         $ancienneCode = (string) ($entreprise['activite'] ?? '');
         // Sans activité choisie, les valeurs en place sont rangées sous l'activité par défaut.
         $rangement = $ancienneCode !== '' ? $ancienneCode : Activites::DEFAUT;
-        $ancienne = Activites::definition($rangement);
-        $nouvelle = Activites::definition($activite);
+        $ancienne = Activites::pourEntreprise($pdo, $entrepriseId, $rangement);
+        $nouvelle = Activites::pourEntreprise($pdo, $entrepriseId, $activite);
 
         $pdo->prepare(
             'INSERT INTO activites_reglages (entreprise_id, activite, duree_magasin_min, duree_boutique_min, motifs_bl)

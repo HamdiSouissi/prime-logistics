@@ -26,7 +26,7 @@ final class SignalementsRepository extends Repository
     {
         $repo = new self($pdo, $entrepriseId);
         $entreprise = (new EntreprisesRepository($pdo, $entrepriseId))->find();
-        $def = Activites::definition($entreprise['activite'] ?? null);
+        $def = Activites::pourEntreprise($pdo, $entrepriseId, $entreprise['activite'] ?? null);
         if (!empty($def['modules']['reserves'])) {
             $repo->famille = self::FAMILLE_RESERVES;
         } elseif (!empty($def['modules']['demandes'])) {

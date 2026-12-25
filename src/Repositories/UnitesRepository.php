@@ -83,7 +83,7 @@ final class UnitesRepository extends Repository
     public function natureDeTournee(string $tourneeId): string
     {
         $ligne = $this->fetchOne('SELECT activite FROM tournees WHERE entreprise_id = ? AND id = ?', [$this->entreprise(), $tourneeId]);
-        $nature = (string) Activites::definition($ligne['activite'] ?? null)['unite']['nature'];
+        $nature = (string) Activites::pourEntreprise($this->pdo, $this->entreprise(), $ligne['activite'] ?? null)['unite']['nature'];
 
         return in_array($nature, ['colis', 'bac', 'palette', 'contenant'], true) ? $nature : 'colis';
     }
@@ -93,7 +93,7 @@ final class UnitesRepository extends Repository
     {
         $ligne = $this->fetchOne('SELECT activite FROM tournees WHERE entreprise_id = ? AND id = ?', [$this->entreprise(), $tourneeId]);
 
-        return Activites::sens($ligne['activite'] ?? null);
+        return Activites::sensPourEntreprise($this->pdo, $this->entreprise(), $ligne['activite'] ?? null);
     }
 
     /**

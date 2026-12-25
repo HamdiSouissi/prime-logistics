@@ -100,7 +100,7 @@ $router->register('planning.week', static function (Request $request) use ($sess
 
     $entreprise = (new EntreprisesRepository($pdo, $entrepriseId))->find();
     $activiteActive = !empty($entreprise['activite'])
-        && !empty(ConfigurationLivraison::definition((string) $entreprise['activite'])['modules']['preparation']);
+        && !empty(ConfigurationLivraison::definitionPour($pdo, $entrepriseId, (string) $entreprise['activite'])['modules']['preparation']);
     // V1.6 : points réels par affectation (déplacements du jour compris).
     $lieuxParTourneePrep = $rows !== []
         ? (new \PrimeLogistics\Repositories\PointsAffectationRepository($pdo, $entrepriseId))->lieuxEffectifs($rows)

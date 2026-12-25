@@ -84,7 +84,14 @@ final class LivraisonsRepository extends Repository
      */
     public function initialiserProtocoles(string $activite): void
     {
-        $codes = Activites::codesProtocoles($activite);
+        // Les protocoles « Personnalisé » ne sont créés et modifiés que par la publication.
+        $codes = array_values(array_filter(
+            Activites::codesProtocoles($activite),
+            static fn (string $code): bool => !\PrimeLogistics\Services\Livraison\Definitions\Personnalise::estCodeProtocole($code)
+        ));
+        if ($codes === []) {
+            return;
+        }
         // Cas courant : tout existe et tout est à jour, donc aucune transaction ni écriture.
         if (!$this->protocolesAReprendre($codes)) {
             return;
@@ -145,6 +152,9 @@ final class LivraisonsRepository extends Repository
     private function protocolesAReprendre(array $codes): bool
     {
         foreach ($codes as $code) {
+            if (\PrimeLogistics\Services\Livraison\Definitions\Personnalise::estCodeProtocole($code)) {
+                continue;
+            }
             $dernier = $this->dernierProtocole($code);
             if ($dernier === null || $dernier['modele_empreinte'] !== Protocoles::empreinte(Protocoles::defaut($code))) {
                 return true;
@@ -170,7 +180,7 @@ final class LivraisonsRepository extends Repository
     /** Rattache les deux types de points aux protocoles de l'activité. */
     public function rattacherTypesPoints(string $activite): void
     {
-        $protocoles = Activites::definition($activite)['protocoles'];
+        $protocoles = Activites::pourEntreprise($this->pdo, $this->entreprise(), $activite)['protocoles'];
         foreach (['magasin', 'boutique'] as $type) {
             $this->run(
                 'INSERT INTO protocoles_types_points (entreprise_id, type_point, protocole_code)
@@ -185,7 +195,10 @@ final class LivraisonsRepository extends Repository
     public function creerNouvelleVersion(string $code, int $version, array $definition, bool $personnalise = false): string
     {
         $id = self::uuid();
-        self::enTransaction($this->pdo, function () use ($id, $code, $version, $definition, $personnalise): void {
+        $empreinte = \PrimeLogistics\Services\Livraison\Definitions\Personnalise::estCodeProtocole($code)
+            ? null
+            : Protocoles::empreinte(Protocoles::defaut($code));
+        self::enTransaction($this->pdo, function () use ($id, $code, $version, $definition, $personnalise, $empreinte): void {
             $this->run(
                 'UPDATE protocoles SET actif = 0 WHERE entreprise_id = ? AND code = ? AND actif = 1',
                 [$this->entreprise(), $code]
@@ -201,7 +214,7 @@ final class LivraisonsRepository extends Repository
                     $version,
                     json_encode($definition, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                     $personnalise ? 1 : 0,
-                    Protocoles::empreinte(Protocoles::defaut($code)),
+                    $empreinte,
                 ]
             );
         });

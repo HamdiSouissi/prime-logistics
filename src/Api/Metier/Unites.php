@@ -128,7 +128,7 @@ $router->register('unites.liste', static function (Request $request) use ($sessi
     $filtrees = $statut === null && $recherche === '' ? $lignes : $repo->liste($date, $statut, $recherche);
 
     // V1.7.0.3 — Plages des zones, pour les étiquettes et les filtres de l'écran des bacs.
-    $definition = ConfigurationLivraison::definition((new EntreprisesRepository($pdo, $entrepriseId))->find()['activite'] ?? null);
+    $definition = ConfigurationLivraison::definitionPour($pdo, $entrepriseId, (new EntreprisesRepository($pdo, $entrepriseId))->find()['activite'] ?? null);
 
     $reserves = empty($definition['modules']['reserves']) || !SignalementsRepository::reservesPretes($pdo)
         ? [] : ['reserves' => SignalementsRepository::pourTournee($pdo, $entrepriseId, true)->codesReserves($date)];
@@ -169,7 +169,7 @@ $router->register('unites.save', static function (Request $request) use ($sessio
     }
     $lieuId = $uniteLieu($pdo, $entrepriseId, $uniteUuid($payload['lieu_id'] ?? null));
     $code = is_string($payload['code'] ?? null) ? trim((string) preg_replace('/[\x00-\x1F\x7F]+/', '', $payload['code'])) : '';
-    $activiteDef = ConfigurationLivraison::definition((new EntreprisesRepository($pdo, $entrepriseId))->find()['activite'] ?? null);
+    $activiteDef = ConfigurationLivraison::definitionPour($pdo, $entrepriseId, (new EntreprisesRepository($pdo, $entrepriseId))->find()['activite'] ?? null);
     $estCollecte = ($activiteDef['unite']['sens'] ?? 'livraison') === 'collecte';
     $code = $estCollecte ? CodeCollecte::normaliser($code) : CodePalette::normaliser($code, (string) $activiteDef['unite']['nature']);
     if (mb_strlen($code) > 64) {
@@ -189,7 +189,7 @@ $router->register('unites.save', static function (Request $request) use ($sessio
     }
     // Activité à zones de température : la zone est obligatoire, jamais choisie au hasard.
     $entreprise = (new EntreprisesRepository($pdo, $entrepriseId))->find();
-    $definition = ConfigurationLivraison::definition($entreprise['activite'] ?? null);
+    $definition = ConfigurationLivraison::definitionPour($pdo, $entrepriseId, $entreprise['activite'] ?? null);
     $zones = ConfigurationLivraison::zones(new LivraisonsRepository($pdo, $entrepriseId), $definition);
     $zone = null;
     $surveille = null;

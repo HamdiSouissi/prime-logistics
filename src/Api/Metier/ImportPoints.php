@@ -93,7 +93,7 @@ $router->register('places.import', static function (Request $request) use ($sess
     if ($nbColis > 0) {
         $entreprise = (new EntreprisesRepository($pdo, $entrepriseId))->find();
         $forfait = (string) ($session['forfaitLigne']['forfait'] ?? 'interne');
-        if (ConfigurationLivraison::etatModule(ConfigurationLivraison::definition($entreprise['activite'] ?? null), 'unites', $forfait) !== 'ouvert') {
+        if (ConfigurationLivraison::etatModule(ConfigurationLivraison::definitionPour($pdo, $entrepriseId, $entreprise['activite'] ?? null), 'unites', $forfait) !== 'ouvert') {
             Response::error('INVALID_IMPORT', 'Les colis ne sont pas utilisés avec cette activité.', 400);
         }
     }
@@ -102,7 +102,7 @@ $router->register('places.import', static function (Request $request) use ($sess
     $nature = 'colis';
     $zonesActives = [];
     if ($nbColis > 0) {
-        $definition = ConfigurationLivraison::definition($entreprise['activite'] ?? null);
+        $definition = ConfigurationLivraison::definitionPour($pdo, $entrepriseId, $entreprise['activite'] ?? null);
         $nature = in_array($definition['unite']['nature'], ['colis', 'bac', 'palette', 'contenant'], true) ? $definition['unite']['nature'] : 'colis';
         if (!empty($definition['modules']['signalements'])) {
             foreach (ConfigurationLivraison::zones(new LivraisonsRepository($pdo, $entrepriseId), $definition) as $zone) {

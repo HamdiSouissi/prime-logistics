@@ -32,6 +32,12 @@ final class ConfigurationLivraison
         return Activites::definition($code);
     }
 
+    /** @return array<string, mixed> définition complétée pour l'entreprise (ex. Personnalisé publié) */
+    public static function definitionPour(\PDO $pdo, string $entrepriseId, ?string $code): array
+    {
+        return Activites::pourEntreprise($pdo, $entrepriseId, $code);
+    }
+
     /**
      * @param array<string, mixed> $definition
      * @return 'absent'|'verrouille'|'ouvert'
@@ -78,7 +84,7 @@ final class ConfigurationLivraison
         }
         $activite = $entreprise['activite'] ?? null;
         $activite = is_string($activite) && $activite !== '' ? $activite : null;
-        $definition = self::definition($activite);
+        $definition = Activites::pourEntreprise($pdo, $entrepriseId, $activite);
         if ($activite !== null) {
             $motifsRegles = self::motifsEchecPersonnalises($pdo, $entrepriseId, $activite);
             if ($motifsRegles !== null) {
@@ -130,13 +136,13 @@ final class ConfigurationLivraison
                 : (CatalogueForfaits::aFonction($forfait, 'preuves') ? 'preuves' : 'simple'),
             'activite' => $activite,
             'protocoles' => $protocoles,
-            'motifs_bl' => Protocoles::motifsPourEntreprise($entreprise),
+            'motifs_bl' => Protocoles::motifsPourEntreprise($entreprise, $pdo),
             'photos_conservation_j' => (int) ($entreprise['photos_conservation_j'] ?? 90),
             'modules' => $modules,
             'activite_def' => $definition,
         ];
         if ($admin) {
-            $reponse['activites'] = self::liste($repo, $forfait);
+            $reponse['activites'] = self::liste($pdo, $entrepriseId, $repo, $forfait);
             $reponse['activites'] = self::avecClassement($pdo, $entrepriseId, $definition, $reponse['activites']);
         }
 
@@ -161,11 +167,12 @@ final class ConfigurationLivraison
     }
 
     /** @return list<array<string, mixed>> activités de l'écran « Type d'activité », avec ce que le forfait n'ouvre pas */
-    private static function liste(LivraisonsRepository $repo, string $forfait): array
+    private static function liste(\PDO $pdo, string $entrepriseId, LivraisonsRepository $repo, string $forfait): array
     {
         $actifs = $repo->protocolesActifs();
 
-        return array_map(static function (array $def) use ($forfait, $actifs): array {
+        return array_map(static function (array $def) use ($pdo, $entrepriseId, $forfait, $actifs): array {
+            $def = Activites::pourEntreprise($pdo, $entrepriseId, (string) $def['code']);
             // Toute activité disponible se choisit ; champ gardé pour les écrans pas encore à jour.
             $def['autorisee'] = true;
             $def['inclus_forfait'] = array_map(
@@ -181,7 +188,14 @@ final class ConfigurationLivraison
                 if ($code === null) {
                     continue;
                 }
-                $proto = $actifs[$code]['definition'] ?? Protocoles::defaut($code);
+                if (Definitions\Personnalise::estCodeProtocole($code)) {
+                    if (!isset($actifs[$code])) {
+                        continue;
+                    }
+                    $proto = $actifs[$code]['definition'];
+                } else {
+                    $proto = $actifs[$code]['definition'] ?? Protocoles::defaut($code);
+                }
                 $resume[$type] = ['nom' => (string) ($proto['nom'] ?? $code), 'etapes' => count($proto['etapes'] ?? [])];
             }
             $def['resume'] = $resume;

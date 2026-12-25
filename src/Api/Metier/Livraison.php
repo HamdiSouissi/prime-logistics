@@ -133,13 +133,20 @@ $router->register('activite.choisir', static function (Request $request) use ($s
         Response::error('INVALID_ACTIVITY', 'Type d’activité inconnu.', 400);
     }
 
-    $nouvelle = Activites::definition($activite);
     $pdo = $pdoDeSession($session);
     $entrepriseId = (string) $session['entreprise_id'];
+    $nouvelle = Activites::pourEntreprise($pdo, $entrepriseId, $activite);
     $entreprises = new EntreprisesRepository($pdo, $entrepriseId);
     $entreprise = $entreprises->find();
     if ($entreprise === null) {
         Response::error('COMPANY_NOT_FOUND', 'Entreprise introuvable.', 404);
+    }
+    if ($activite === \PrimeLogistics\Services\Livraison\Definitions\Personnalise::CODE_ACTIVITE) {
+        $stVer = $pdo->prepare('SELECT 1 FROM deroules_versions WHERE entreprise_id = ? LIMIT 1');
+        $stVer->execute([$entrepriseId]);
+        if ($stVer->fetchColumn() === false) {
+            Response::error('DEROULE_NON_PUBLIE', 'Publiez d’abord votre déroulé.', 409);
+        }
     }
     $change = (string) ($entreprise['activite'] ?? '') !== $activite;
 
@@ -170,8 +177,8 @@ $router->register('activite.choisir', static function (Request $request) use ($s
 });
 
 /** Protocoles de l'activité courante, dans l'ordre chargement, magasin, boutique, retour, avec leur titre. */
-$livraisonProtocolesActivite = static function (LivraisonsRepository $repo, ?string $activite): array {
-    $def = Activites::definition($activite);
+$livraisonProtocolesActivite = static function (\PDO $pdo, string $entrepriseId, LivraisonsRepository $repo, ?string $activite): array {
+    $def = Activites::pourEntreprise($pdo, $entrepriseId, $activite);
     $actifs = $repo->protocolesActifs();
     $titres = [
         'chargement' => 'Chargement au dépôt',
@@ -260,7 +267,7 @@ $router->register('protocoles.parametres', static function (Request $request) us
         Response::error('COMPANY_NOT_FOUND', 'Entreprise introuvable.', 404);
     }
     $activite = $entreprise['activite'] ?? null;
-    $definition = Activites::definition($activite);
+    $definition = Activites::pourEntreprise($pdo, $entrepriseId, $activite);
     if (is_string($activite) && $activite !== '') {
         $motifsEchec = ConfigurationLivraison::motifsEchecPersonnalises($pdo, $entrepriseId, $activite);
         if ($motifsEchec !== null) {
@@ -272,8 +279,8 @@ $router->register('protocoles.parametres', static function (Request $request) us
     Response::success([
         'activite' => $activite,
         'activite_def' => $definition,
-        'protocoles' => $livraisonProtocolesActivite($repo, $activite),
-        'motifs_bl' => Protocoles::motifsPourEntreprise($entreprise),
+        'protocoles' => $livraisonProtocolesActivite($pdo, $entrepriseId, $repo, $activite),
+        'motifs_bl' => Protocoles::motifsPourEntreprise($entreprise, $pdo),
         'photos_conservation_j' => (int) ($entreprise['photos_conservation_j'] ?? 90),
     ] + (empty($definition['conservation_longue']) ? [] : [
         'zones' => ConfigurationLivraison::zones($repo, $definition),
@@ -331,7 +338,7 @@ $router->register('protocoles.parametres.save', static function (Request $reques
         $motifs[] = $propre;
     }
     // Motifs protégés de l'activité : toujours présents, comme « Autre ».
-    foreach (Activites::definition($entreprise['activite'])['motifs_proteges'] as $protege) {
+    foreach (Activites::pourEntreprise($pdo, $entrepriseId, $entreprise['activite'])['motifs_proteges'] as $protege) {
         if (!isset($vus[mb_strtolower($protege, 'UTF-8')])) {
             $motifs[] = $protege;
         }
@@ -405,7 +412,7 @@ $router->register('protocoles.parametres.save', static function (Request $reques
     }
 
     // 4. Activité à zones : plages, contrôles, bacs surveillés et conservation des fiches.
-    $definitionActivite = Activites::definition($entreprise['activite']);
+    $definitionActivite = Activites::pourEntreprise($pdo, $entrepriseId, $entreprise['activite']);
     $repo = new LivraisonsRepository($pdo, $entrepriseId);
     $zones = array_key_exists('zones', $payload)
         ? $livraisonZones($payload['zones'], ConfigurationLivraison::zones($repo, $definitionActivite)) : null;
@@ -533,6 +540,10 @@ $router->register('protocoles.parametres.save', static function (Request $reques
         $photoThermo = array_key_exists('photo_thermometre', $payload) ? (bool) $payload['photo_thermometre'] : null;
 
         foreach ($actifs as $code => $proto) {
+            // Les protocoles « Personnalisé » ne sont jamais modifiés par protocoles.parametres.save.
+            if (\PrimeLogistics\Services\Livraison\Definitions\Personnalise::estCodeProtocole((string) $code)) {
+                continue;
+            }
             $courant = in_array($code, $codesActivite, true);
             $changements = is_array($obligatoires[$code] ?? null) ? $obligatoires[$code] : [];
             if ($courant && $photoThermo !== null) {
@@ -640,7 +651,7 @@ $router->register('protocoles.parametres.save', static function (Request $reques
         }
     });
 
-    $defRetour = Activites::definition($entreprise['activite']);
+    $defRetour = Activites::pourEntreprise($pdo, $entrepriseId, $entreprise['activite']);
     $motifsEchecActifs = ConfigurationLivraison::motifsEchecPersonnalises($pdo, $entrepriseId, (string) $entreprise['activite']);
     if ($motifsEchecActifs !== null) {
         $defRetour['motifs_echec'] = $motifsEchecActifs;
@@ -649,7 +660,7 @@ $router->register('protocoles.parametres.save', static function (Request $reques
     Response::success([
         'activite' => $entreprise['activite'],
         'activite_def' => $defRetour,
-        'protocoles' => $livraisonProtocolesActivite($repo, $entreprise['activite']),
+        'protocoles' => $livraisonProtocolesActivite($pdo, $entrepriseId, $repo, $entreprise['activite']),
         'motifs_bl' => $motifs,
         'photos_conservation_j' => $conservation,
     ] + (empty($definitionActivite['conservation_longue']) ? [] : [
@@ -1548,7 +1559,7 @@ $router->register('livraison.fiche', static function (Request $request) use ($se
     if (SignalementsRepository::tablePresente($pdo)) {
         $codes = array_column($unites, 'code');
         // La fiche suit l'activité de sa tournée : réserves ou signalements.
-        $famille = !empty(ConfigurationLivraison::definition($row['activite'] !== null ? (string) $row['activite'] : null)['modules']['reserves']);
+        $famille = !empty(ConfigurationLivraison::definitionPour($pdo, $entrepriseId, $row['activite'] !== null ? (string) $row['activite'] : null)['modules']['reserves']);
         foreach (SignalementsRepository::pourTournee($pdo, $entrepriseId, $famille)->pourFiche($arretId, (string) $row['tournee_id']) as $s) {
             $vue = SignalementsRepository::vue($s);
             if ($vue['moment'] !== 'chargement' || array_intersect($vue['bacs'], $codes) !== []) {
@@ -1577,7 +1588,7 @@ $router->register('livraison.fiche', static function (Request $request) use ($se
         ],
         'tournee' => [
             // Les libellés d'une fiche suivent l'activité de sa tournée, jamais l'activité actuelle.
-            'activite_def' => $row['activite'] !== null ? ConfigurationLivraison::definition((string) $row['activite']) : null,
+            'activite_def' => $row['activite'] !== null ? ConfigurationLivraison::definitionPour($pdo, $entrepriseId, (string) $row['activite']) : null,
             'id' => (string) $row['tournee_id'],
             'nom' => $row['tournee_nom'] ?? 'Tournée libre',
             'date' => (string) $row['tournee_date'],

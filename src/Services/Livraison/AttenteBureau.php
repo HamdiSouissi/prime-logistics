@@ -17,7 +17,7 @@ final class AttenteBureau
     public static function seuil(\PDO $pdo, string $entrepriseId): ?int
     {
         $entreprise = (new EntreprisesRepository($pdo, $entrepriseId))->find();
-        $definition = Activites::definition($entreprise['activite'] ?? null);
+        $definition = Activites::pourEntreprise($pdo, $entrepriseId, $entreprise['activite'] ?? null);
         // Seules les activités à réserves ont un bloc d'attente : aucune requête de plus ailleurs.
         if (empty($definition['modules']['reserves'])) {
             return null;

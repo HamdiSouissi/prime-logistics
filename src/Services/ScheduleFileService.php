@@ -47,12 +47,13 @@ final class ScheduleFileService
      *
      * @return array{rows: list<array{tour: ?string, name: string, address: string, type: string, enseigne: string, window_start: ?string, window_end: ?string, telephone: string, email: string, informations: string, lat: ?float, lng: ?float}>, count: int}
      */
-    public function parse(string $filename, string $bytes, ?string $activite = null, array $zones = []): array
+    public function parse(string $filename, string $bytes, ?string $activite = null, array $zones = [], ?array $definition = null): array
     {
+        $def = $definition ?? ConfigurationLivraison::definition($activite);
         $table = $this->parseTable($filename, $bytes, self::MAX_BYTES);
-        $rows = $this->normalize($table, $activite, $zones);
+        $rows = $this->normalize($table, $activite, $zones, $def);
         // Une ligne par colis : la limite suit celle des colis.
-        $maximum = ConfigurationLivraison::definition($activite)['modules']['unites'] ? self::MAX_COLIS : self::MAX_ROWS;
+        $maximum = $def['modules']['unites'] ? self::MAX_COLIS : self::MAX_ROWS;
         if (count($rows) > $maximum) {
             throw new InvalidArgumentException('Le fichier contient plus de ' . $maximum . ' lignes.');
         }
@@ -348,10 +349,11 @@ final class ScheduleFileService
      * @param list<list<string>> $table
      * @return list<array{tour: ?string, name: string, address: string, type: string, enseigne: string, window_start: ?string, window_end: ?string, telephone: string, email: string, informations: string, lat: ?float, lng: ?float}>
      */
-    private function normalize(array $table, ?string $activite = null, array $zones = []): array
+    private function normalize(array $table, ?string $activite = null, array $zones = [], ?array $definition = null): array
     {
+        $def = $definition ?? ConfigurationLivraison::definition($activite);
         // Libellés de l'activité ; « Magasin » et « Boutique » restent toujours compris.
-        $libelleBoutique = mb_strtolower((string) ConfigurationLivraison::definition($activite)['types']['boutique']['nom']);
+        $libelleBoutique = mb_strtolower((string) $def['types']['boutique']['nom']);
 
         // Trouve la ligne d'en-têtes (colonne Adresse obligatoire).
         $headerIndex = -1;
@@ -381,7 +383,7 @@ final class ScheduleFileService
         }
 
         // V1.7.0.4 : palettes (SSCC). La colonne s'appelle aussi « Code ».
-        $palette = (string) (ConfigurationLivraison::definition($activite)['unite']['nature'] ?? '') === 'palette';
+        $palette = (string) ($def['unite']['nature'] ?? '') === 'palette';
         if ($palette && !isset($columns['code_colis'])) {
             foreach ($table[$headerIndex] as $position => $cellule) {
                 if (in_array(mb_strtolower(trim($cellule, " \t\"")), ['code', 'code palette', 'sscc'], true)) {
@@ -592,18 +594,19 @@ final class ScheduleFileService
      * Lignes d'exemple du modèle téléchargeable.
      * @return list<list<string>>
      */
-    public static function modelRows(?string $activite = null, array $zones = []): array
+    public static function modelRows(?string $activite = null, array $zones = [], ?array $definition = null): array
     {
+        $def = $definition ?? ConfigurationLivraison::definition($activite);
         $lignes = [
             self::HEADERS,
             ['Tournée 1', 'Carrefour City Vitton', '1042', '51 cours Vitton, 69006 Lyon', 'Magasin', 'Carrefour City', '07:00', '10:00', '04 78 00 00 00', 'vitton@exemple.fr', 'Code porte 1234', '', ''],
             ['Tournée 1', 'Boutique Bellecour', '', '8 place Bellecour, 69002 Lyon', 'Boutique', '', '', '', '', '', '', '', ''],
         ];
-        if (!ConfigurationLivraison::definition($activite)['modules']['unites']) {
+        if (!$def['modules']['unites']) {
             return $lignes;
         }
 
-        if ((string) (ConfigurationLivraison::definition($activite)['unite']['nature'] ?? '') === 'palette') {
+        if ((string) ($def['unite']['nature'] ?? '') === 'palette') {
             return [
                 [...self::HEADERS, 'Code', 'Contenu', 'Poids (kg)'],
                 ['', 'Entrepôt Exemple', '', '51 cours Vitton, 69006 Lyon', 'Quai', '', '08:00', '12:00', '04 00 00 00 00', 'quai@exemple.fr', 'Porte B', '', '', '376123450000000018', 'Boissons', '420'],
@@ -626,7 +629,7 @@ final class ScheduleFileService
         // Colonnes « Zone » et « Surveillé » des activités à zones.
         foreach ($modele as $i => $ligne) {
             if ($i > 0) {
-                $types = ConfigurationLivraison::definition($activite)['types'];
+                $types = $def['types'];
                 $ligne[4] = (string) $types[$i === 1 ? 'magasin' : 'boutique']['nom'];
             }
             $modele[$i] = [...$ligne, ...($i === 0 ? ['Zone', 'Surveillé'] : [(string) $actives[($i - 1) % count($actives)]['libelle'], $i === 2 ? 'oui' : ''])];
