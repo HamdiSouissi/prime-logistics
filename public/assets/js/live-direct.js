@@ -561,7 +561,7 @@ function encadreCreneauDanger(liste) {
       el('div', { className: 'lv-sub', text: `${arret.nom} · limite ${finH}, prévu ${prevuH}${suite}` }),
     ]),
     tel ? el('a', {
-      className: 'lv-pill lv-pill--w en-btn-prevenir',
+      className: 'lv-pill w en-btn-prevenir',
       attrs: { href: `tel:${tel.replace(/\s+/g, '')}` },
       text: 'Prévenir',
     }) : null,

@@ -113,7 +113,7 @@ export async function ouvrirBordereauCollecte({ liv, arret, tour, unites = [], o
     let b;
     if (bServ?.envoye_le) {
       b = el('div', { className: 'lv-card en-bandeau en-bandeau--ok' }, [
-        el('span', { className: 'en-bandeau__ico' }, [iconeLv('check', { taille: 20, couleur: '#1E6B32' })]),
+        el('span', { className: 'en-bandeau__ico' }, [iconeLv('coche', { taille: 20, couleur: '#1E6B32' })]),
         el('div', {}, [
           el('div', { className: 'en-bandeau__titre', text: 'Bordereau envoyé' }),
           el('div', { className: 'lv-sub', text: `${emailActif || ''} · ${formaterHeure(bServ.envoye_le)}` }),

@@ -648,6 +648,8 @@ async function cartesReserves(liv, unites, blobsLocaux) {
 }
 
 /** « Voir les 6 palettes · 2 955 kg » : la liste s'ouvre sur place. */
+const fmtKg = (g) => `${(Number(g) / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} kg`;
+
 function listeRepliee(liste, nombre, poidsG, unite) {
   const contenu = el('div', { className: 'pa-replie', attrs: { hidden: '' } }, [liste]);
   const libelle = `Voir les ${nombre} ${nombre > 1 ? unite.pluriel : unite.singulier}`;
@@ -701,7 +703,7 @@ async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
   const aDechargement = collecte && remises.some((u) => Boolean(u.depot_etat));
   const chiffres = collecte ? [
     chiffre('Enlevées', String(remises.length), 'is-vert'),
-    chiffre('Poids', poidsCollecteG > 0 ? `${Math.round(poidsCollecteG / 1000).toLocaleString('fr-FR')} kg` : '—'),
+    chiffre('Poids', poidsCollecteG > 0 ? fmtKg(poidsCollecteG) : '—'),
     aDechargement ? chiffre('Au dépôt', `${dechargeesDepot} sur ${remises.length}`, dechargeesDepot === remises.length ? 'is-vert' : 'is-rouge') : null,
   ].filter(Boolean) : (pesees ? [
     chiffre(titreUnite(activite), `${remises.length} sur ${unites.length}`, remises.length === unites.length ? 'is-vert' : 'is-rouge'),
@@ -746,10 +748,10 @@ async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
     for (const u of unites) {
       const res = defauts.par_unite[u.code];
       if (res) aSignaler.push({ u, tag: { txt: 'Réserve', cl: 't-o' }, sous: [u.libelle, res].filter(Boolean).join(' · ') });
-      else if (u.depot_etat === 'introuvable') aSignaler.push({ u, tag: { txt: 'Introuvable', cl: 't-r' }, sous: [u.libelle, u.poids_g ? `${Math.round(u.poids_g / 1000)} kg` : null].filter(Boolean).join(' · ') });
-      else if (u.depot_etat === 'remis_tiers') aSignaler.push({ u, tag: { txt: 'Remise à un tiers', cl: 't-o' }, sous: [u.libelle, u.poids_g ? `${Math.round(u.poids_g / 1000)} kg` : null].filter(Boolean).join(' · ') });
-      else if (u.statut === 'manquant') aSignaler.push({ u, tag: { txt: 'Pas prête', cl: 't-n' }, sous: [u.libelle, u.poids_g ? `${Math.round(u.poids_g / 1000)} kg` : null].filter(Boolean).join(' · ') });
-      else normales.push({ u, tag: { txt: 'Enlevée', cl: 't-g' }, sous: [u.libelle, u.poids_g ? `${Math.round(u.poids_g / 1000)} kg` : null].filter(Boolean).join(' · ') });
+      else if (u.depot_etat === 'introuvable') aSignaler.push({ u, tag: { txt: 'Introuvable', cl: 't-r' }, sous: [u.libelle, u.poids_g ? fmtKg(u.poids_g) : null].filter(Boolean).join(' · ') });
+      else if (u.depot_etat === 'remis_tiers') aSignaler.push({ u, tag: { txt: 'Remise à un tiers', cl: 't-o' }, sous: [u.libelle, u.poids_g ? fmtKg(u.poids_g) : null].filter(Boolean).join(' · ') });
+      else if (u.statut === 'manquant') aSignaler.push({ u, tag: { txt: 'Pas prête', cl: 't-n' }, sous: [u.libelle, u.poids_g ? fmtKg(u.poids_g) : null].filter(Boolean).join(' · ') });
+      else normales.push({ u, tag: { txt: 'Enlevée', cl: 't-g' }, sous: [u.libelle, u.poids_g ? fmtKg(u.poids_g) : null].filter(Boolean).join(' · ') });
     }
     const carteUnites = el('div', { className: 'lv-card co-carte' });
     const rendreLigne = ({ u, tag, sous: s }) => el('div', { className: 'lv-row' }, [
@@ -832,7 +834,7 @@ async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
   const btnBordereau = collecte && remises.length > 0
     ? el('button', {
       type: 'button',
-      className: 'lv-pill',
+      className: 'lv-pill k',
       text: 'Bordereau',
       on: {
         click: async () => {
@@ -1525,10 +1527,10 @@ async function ouvrirFicheBureauColis(root, fiche, blobsLocaux, surFermer) {
     for (const u of unites) {
       const res = defauts.par_unite[u.code];
       if (res) aSignaler.push({ u, tag: { txt: 'Réserve', cl: 't-o' }, sous: [u.libelle, res].filter(Boolean).join(' · ') });
-      else if (u.depot_etat === 'introuvable') aSignaler.push({ u, tag: { txt: 'Introuvable', cl: 't-r' }, sous: [u.libelle, u.poids_g ? `${Math.round(u.poids_g / 1000)} kg` : null].filter(Boolean).join(' · ') });
-      else if (u.depot_etat === 'remis_tiers') aSignaler.push({ u, tag: { txt: 'Remise à un tiers', cl: 't-o' }, sous: [u.libelle, u.poids_g ? `${Math.round(u.poids_g / 1000)} kg` : null].filter(Boolean).join(' · ') });
-      else if (u.statut === 'manquant') aSignaler.push({ u, tag: { txt: 'Pas prête', cl: 't-n' }, sous: [u.libelle, u.poids_g ? `${Math.round(u.poids_g / 1000)} kg` : null].filter(Boolean).join(' · ') });
-      else normales.push({ u, tag: { txt: 'Enlevée', cl: 't-g' }, sous: [u.libelle, u.poids_g ? `${Math.round(u.poids_g / 1000)} kg` : null].filter(Boolean).join(' · ') });
+      else if (u.depot_etat === 'introuvable') aSignaler.push({ u, tag: { txt: 'Introuvable', cl: 't-r' }, sous: [u.libelle, u.poids_g ? fmtKg(u.poids_g) : null].filter(Boolean).join(' · ') });
+      else if (u.depot_etat === 'remis_tiers') aSignaler.push({ u, tag: { txt: 'Remise à un tiers', cl: 't-o' }, sous: [u.libelle, u.poids_g ? fmtKg(u.poids_g) : null].filter(Boolean).join(' · ') });
+      else if (u.statut === 'manquant') aSignaler.push({ u, tag: { txt: 'Pas prête', cl: 't-n' }, sous: [u.libelle, u.poids_g ? fmtKg(u.poids_g) : null].filter(Boolean).join(' · ') });
+      else normales.push({ u, tag: { txt: 'Enlevée', cl: 't-g' }, sous: [u.libelle, u.poids_g ? fmtKg(u.poids_g) : null].filter(Boolean).join(' · ') });
     }
     const carteUnites = el('div', { className: 'lv-card co-carte' });
     const rendreLigne = ({ u, tag, sous: s }) => el('div', { className: 'lv-row' }, [

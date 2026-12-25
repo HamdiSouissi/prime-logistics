@@ -253,6 +253,7 @@ final class BordereauService
         $medias = $stM->fetchAll(\PDO::FETCH_ASSOC);
         $racineMedias = dirname(__DIR__, 3) . '/storage/medias/';
         $signatureFichier = null;
+        $signatureMediaId = null;
         $signatureRecue = false;
         $photosAttendues = 0;
         $photosRecues = 0;
@@ -264,6 +265,7 @@ final class BordereauService
                 if ($recu && $cheminComplet !== null && is_file($cheminComplet)) {
                     $signatureRecue = true;
                     $signatureFichier = $cheminComplet;
+                    $signatureMediaId = (string) $m['id'];
                 }
             } elseif (($m['type'] ?? '') === 'photo') {
                 $photosAttendues++;
@@ -294,6 +296,7 @@ final class BordereauService
             'envoi_email' => $reglages['envoi_email'],
             'photos_pdf' => $reglages['photos_pdf'],
             'signature_recue' => $signatureRecue,
+            'signature_media_id' => $signatureMediaId,
             'pret_envoi' => $pretEnvoi,
             'date' => $dateStr,
             'date_affichage' => Courriels::date($dateStr),

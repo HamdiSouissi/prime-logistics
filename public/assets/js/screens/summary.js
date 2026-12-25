@@ -356,7 +356,8 @@ async function afficherBilanCollecte(zone, tour, unites) {
     const duStop = unites.filter((u) => (s.placeId && u.lieu_id === s.placeId) || u.arret_id === s.id);
     const pasPretes = duStop.filter((u) => u.statut === 'manquant').length;
     if (s.status === 'failed') {
-      echecsStops.push({ stop: s, sous: s.note || s.failureReason || 'Échec de collecte' });
+      const motif = [s.failReason || s.failureReason, s.note || s.failNote].filter(Boolean).join(' · ');
+      echecsStops.push({ stop: s, sous: motif || 'Échec de collecte' });
     } else if (pasPretes > 0) {
       partielsStops.push({ stop: s, sous: `${pasPretes} unité${pasPretes > 1 ? 's' : ''} pas prête${pasPretes > 1 ? 's' : ''}` });
     } else if (s.status === 'done') {

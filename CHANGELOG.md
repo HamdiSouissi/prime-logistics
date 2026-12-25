@@ -2,7 +2,7 @@
 
 ## [1.7.0.5] — 2026-12-24
 
-Assets en `v281`. **Migration `031_collecte` à appliquer.** Non testée.
+Assets en `v282`. **Migration `031_collecte` à appliquer.** Non testée.
 
 ### Nouveau : activité Collecte & enlèvement
 - Demandes d'enlèvement : création (contenu, nombre d'unités, poids réparti, créneau de passage effectif par demande, consigne, e-mail expéditeur), répétition hebdomadaire sur 4 semaines glissantes (respect des dates supprimées), import Excel/CSV avec modèle.

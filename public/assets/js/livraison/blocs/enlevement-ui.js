@@ -125,12 +125,12 @@ function ouvrirModaleImprevue(contexte, sauverColis) {
   const entete = enteteFeuille('Unité imprévue', { fermer: () => fermerFeuille(entree) });
   const corps = el('div', { className: 'lv-body' }, [
     el('div', { className: 'lv-sub', text: `${nomDuPoint} · pas dans la demande` }),
-    el('label', { className: 'co-bloc' }, [
+    el('label', { className: 'en-champ-bloc' }, [
       titreSection('CONTENU', 'Obligatoire'),
       contenuInput,
     ]),
     el('div', { className: 'en-grille-2' }, [
-      el('div', {}, [
+      el('div', { className: 'en-champ-bloc' }, [
         titreSection('NOMBRE'),
         el('div', { className: 'en-stepper' }, [
           el('button', {
@@ -144,7 +144,7 @@ function ouvrirModaleImprevue(contexte, sauverColis) {
           }),
         ]),
       ]),
-      el('label', { className: 'co-bloc' }, [
+      el('label', { className: 'en-champ-bloc' }, [
         titreSection('POIDS TOTAL', 'kg'),
         poidsInput,
       ]),

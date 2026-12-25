@@ -9,6 +9,7 @@ import { enfilerChargement } from './envoi.js';
 import { lireChargement, sauverChargement } from './stockage.js';
 import { nomArret } from '../v11.js';
 import { demanderTexte, enteteFeuille, fermerFeuille, formaterHeure, iconeLv, ouvrirFeuille } from './ui.js';
+import { ligneRadio } from './blocs/commun.js';
 import { chargerUnites, completerUnite, detailColis, unitesPourEnvoi, unitesTour } from './unites.js';
 
 function uuid() {
@@ -115,7 +116,7 @@ async function afficherDechargement(tour, proto, existant, done) {
       attrs: { type: 'text', maxlength: '200', placeholder: 'Ex. : sac non retrouvé, camion vérifié' },
     });
     noteInput.value = unite.depot_note || '';
-    const noteWrap = el('label', { className: 'co-bloc' });
+    const noteWrap = el('label', { className: 'en-champ-bloc' });
     const btnEnreg = el('button', { type: 'button', className: 'lv-pill off', text: 'Enregistrer' });
 
     const majUI = () => {
@@ -139,21 +140,12 @@ async function afficherDechargement(tour, proto, existant, done) {
     ];
     const carteOptions = el('div', { className: 'lv-card co-carte', attrs: { role: 'radiogroup', 'aria-label': 'Situation' } });
     const peindreOptions = () => {
-      carteOptions.replaceChildren(...options.map((opt) => {
-        const sel = choix === opt.code;
-        return el('button', {
-          type: 'button',
-          className: `lv-row${sel ? ' is-sel' : ''}`,
-          attrs: { role: 'radio', 'aria-checked': String(sel) },
-          on: { click: () => { choix = opt.code; peindreOptions(); majUI(); } },
-        }, [
-          el('span', { className: 'lv-grow' }, [
-            el('span', { className: sel ? 'pa-fort' : '', text: opt.titre }),
-            opt.sous ? el('span', { className: 'lv-sub co-bloc', text: opt.sous }) : null,
-          ]),
-          el('span', { className: `co-radio${sel ? ' is-on' : ''}` }),
-        ]);
-      }));
+      carteOptions.replaceChildren(...options.map((opt) => ligneRadio(
+        opt.titre,
+        opt.sous,
+        choix === opt.code,
+        () => { choix = opt.code; peindreOptions(); majUI(); },
+      )));
     };
     peindreOptions();
     majUI();

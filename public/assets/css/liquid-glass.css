@@ -13604,6 +13604,8 @@ a.lv-pill{display:inline-flex;align-items:center;justify-content:center;text-dec
 .en-nav-date strong { white-space: nowrap; font-size: 13px; }
 .en-nav-date button { width: 26px; height: 36px; flex: none; border: 0; background: none; font-size: 18px; font-weight: 600; cursor: pointer; }
 .en-btn-compact { flex: none; min-width: 0; height: 40px; padding: 0 10px; font-size: 12.5px; gap: 4px; }
+.en-btn-compact svg { flex: none; }
+.en-champ-bloc { display: flex; flex-direction: column; gap: 8px; }
 .en-kpi-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); overflow: hidden; }
 .en-kpi-4 > div { padding: 9px 10px; }
 .en-kpi-4 > div + div { border-left: .5px solid rgba(0,0,0,.12); }
@@ -13611,7 +13613,7 @@ a.lv-pill{display:inline-flex;align-items:center;justify-content:center;text-dec
 .en-kpi-4 b { display: block; font-size: 18px; font-weight: 700; margin-top: 2px; }
 .en-kpi-4 .is-vert { color: #1E6B32; }
 .en-kpi-4 .is-rouge { color: #A4262C; }
-.en-sans-tournee { background: #FFF3DC; display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
+.lv-card.en-sans-tournee { background: #FFF3DC; display: flex; align-items: center; gap: 12px; padding: 10px 12px; }
 .en-rech { height: 40px; border-radius: 12px; background: rgba(255,255,255,.78); display: flex; align-items: center; padding: 0 12px; flex: none; }
 .en-rech-input { border: 0; background: none; font: inherit; flex: 1; outline: none; }
 .en-chips { display: flex; gap: 6px; flex-wrap: wrap; flex: none; }
@@ -13653,5 +13655,5 @@ a.lv-pill{display:inline-flex;align-items:center;justify-content:center;text-dec
 .en-meta-k { width: 110px; flex: none; color: #545458; font-size: 13px; }
 .en-motifs-wrap { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 0 8px; }
 .en-motif-ajout { color: #0A5CC2; }
-.en-creneau-danger { background: #FFF3DC; padding: 10px 14px; display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.lv-card.en-creneau-danger { background: #FFF3DC; padding: 10px 14px; display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 .en-btn-prevenir { flex: none; height: 36px; padding: 0 14px; font-size: 13.5px; text-decoration: none; display: inline-flex; align-items: center; }

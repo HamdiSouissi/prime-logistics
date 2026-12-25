@@ -214,7 +214,18 @@ export async function ouvrirBordereauBureau(bordereauId) {
         el('b', { text: detail.total_poids }),
       ]),
       detail.reserve_globale ? el('div', { className: 'en-papier__reserve', text: `Réserve : ${detail.reserve_globale}` }) : null,
-      el('div', { className: 'lv-sub', style: { marginTop: '8px' }, text: `${detail.expediteur?.contact || '—'} · ${detail.signe_le ? `Signé le ${detail.signe_le}` : ''}` }),
+      el('div', { className: 'en-papier__sig' }, [
+        detail.signature_media_id
+          ? el('img', {
+            className: 'en-papier__sig-img',
+            attrs: { src: `api/index.php?action=medias.get&id=${encodeURIComponent(detail.signature_media_id)}`, alt: 'Signature de l’expéditeur' },
+          })
+          : null,
+        el('div', {}, [
+          el('b', { text: detail.expediteur?.contact || '—' }),
+          detail.signe_le ? el('div', { className: 'lv-sub', text: `Signé le ${detail.signe_le}` }) : null,
+        ]),
+      ]),
     ]),
     el('label', { className: 'co-bloc' }, [
       el('span', { className: 'lv-sub', text: 'Destinataire pour renvoi par e-mail' }),
@@ -272,7 +283,7 @@ async function ouvrirEcart(signalementId) {
   const clos = s.statut === 'clos';
   const code = ecart.code || (s.bacs?.[0] ?? '');
   const situationTxt = (ecart.depot_etat || s.motif) === 'remis_tiers' ? 'Remise à un tiers' : 'Introuvable au déchargement';
-  const contenuTxt = [ecart.contenu, ecart.poids_g ? `${(ecart.poids_g / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} kg` : null].filter(Boolean).join(' · ') || '—';
+  const contenuTxt = [ecart.contenu, ecart.poids_g ? `${(ecart.poids_g / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} kg` : null].filter(Boolean).join(' · ') || '—';
 
   const suiteInput = el('textarea', {
     className: 'en-textarea-bureau',
@@ -294,15 +305,26 @@ async function ouvrirEcart(signalementId) {
     btnClore.className = `lv-pill ${pret ? 'k' : 'off'}`;
   });
 
-  // Parcours lu dans les vraies données
+  // Parcours lu dans les vraies données (aucun mot interne affiché brut)
+  const LIBELLES_GENRE = {
+    signale: 'Écart signalé',
+    prevenu: 'Bureau prévenu',
+    ouvert: 'Écart ouvert par le bureau',
+    corrige: 'Écart mis à jour',
+    signe: 'Signé par le destinataire',
+    lettre: 'Ajoutée à la lettre de voiture',
+    retrouve: 'Unité retrouvée',
+    clos: 'Écart clos',
+  };
   const etapesParcours = [];
   if (ecart.enlevee_le) {
     etapesParcours.push({ h: formaterHeure(ecart.enlevee_le), txt: 'Enlevée' });
   }
   for (const item of suivi) {
+    const lib = item.detail || LIBELLES_GENRE[item.genre] || 'Suivi enregistré';
     etapesParcours.push({
       h: formaterHeure(item.fait_le),
-      txt: [item.detail || item.genre, item.auteur_nom ? `(${item.auteur_nom})` : null].filter(Boolean).join(' '),
+      txt: [lib, item.auteur_nom ? `(${item.auteur_nom})` : null].filter(Boolean).join(' '),
     });
   }
 
@@ -339,14 +361,14 @@ async function ouvrirEcart(signalementId) {
       ]),
     ]),
     el('div', { className: 'en-ecart-grille' }, [
-      el('div', {}, [
+      el('div', { className: 'en-champ-bloc' }, [
         el('div', { className: 'lv-cap' }, [el('span', { text: 'PARCOURS DE L’UNITÉ' })]),
         el('div', { className: 'lv-card co-carte' }, etapesParcours.map((p) => el('div', { className: 'lv-row' }, [
           el('span', { className: 'lv-sub', text: p.h || '—' }),
           el('span', { className: 'lv-grow', text: p.txt }),
         ]))),
       ]),
-      el('label', { className: 'co-bloc' }, [
+      el('label', { className: 'en-champ-bloc' }, [
         el('div', { className: 'lv-cap' }, [el('span', { text: 'SUITE DONNÉE' }), el('span', { text: clos ? 'Lecture seule' : 'Obligatoire pour clore' })]),
         suiteInput,
       ]),
@@ -512,7 +534,7 @@ export async function ouvrirDemandeForm(existante = null) {
   const peindreLignes = () => {
     const totN = lignes.reduce((s, l) => s + (Number(l.nombre) || 0), 0);
     const totKg = lignes.reduce((s, l) => s + (parseFloat(String(l.poids_kg || '0').replace(',', '.')) || 0), 0);
-    resumeUnites.textContent = `${totN} unité${totN > 1 ? 's' : ''}${totKg > 0 ? ` · ${totKg.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} kg` : ''}`;
+    resumeUnites.textContent = `${totN} unité${totN > 1 ? 's' : ''}${totKg > 0 ? ` · ${totKg.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} kg` : ''}`;
 
     const rows = lignes.map((l, idx) => {
       const inpCont = el('input', { className: 'en-ligne-inp', attrs: { type: 'text', placeholder: 'Contenu', value: l.contenu || '' } });
@@ -540,7 +562,7 @@ export async function ouvrirDemandeForm(existante = null) {
   const peindreResume = () => {
     const totN = lignes.reduce((s, l) => s + (Number(l.nombre) || 0), 0);
     const totKg = lignes.reduce((s, l) => s + (parseFloat(String(l.poids_kg || '0').replace(',', '.')) || 0), 0);
-    resumeUnites.textContent = `${totN} unité${totN > 1 ? 's' : ''}${totKg > 0 ? ` · ${totKg.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} kg` : ''}`;
+    resumeUnites.textContent = `${totN} unité${totN > 1 ? 's' : ''}${totKg > 0 ? ` · ${totKg.toLocaleString('fr-FR', { maximumFractionDigits: 2 })} kg` : ''}`;
   };
   peindreLignes();
 
@@ -658,7 +680,7 @@ export async function ouvrirDemandeForm(existante = null) {
       el('label', { className: 'co-bloc' }, [el('span', { className: 'en-lbl', text: 'De' }), debInput]),
       el('label', { className: 'co-bloc' }, [el('span', { className: 'en-lbl', text: 'À' }), finInput]),
     ]),
-    el('div', {}, [
+    el('div', { className: 'en-champ-bloc' }, [
       el('div', { className: 'lv-cap' }, [el('span', { text: 'Unités à enlever' }), resumeUnites]),
       carteLignes,
     ]),
@@ -692,7 +714,7 @@ function ouvrirDetailDemande(d) {
         el('span', { className: 'co-code', text: u.code }),
         el('span', {
           className: 'lv-sub co-bloc',
-          text: [u.libelle, u.poids_g ? `${(u.poids_g / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} kg` : null, u.source === 'scan' ? 'Imprévue' : null].filter(Boolean).join(' · '),
+          text: [u.libelle, u.poids_g ? `${(u.poids_g / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} kg` : null, u.source === 'scan' ? 'Imprévue' : null].filter(Boolean).join(' · '),
         }),
       ]),
       el('span', {

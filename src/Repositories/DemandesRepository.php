@@ -498,11 +498,11 @@ final class DemandesRepository extends Repository
         $json = json_encode($s['unites'], JSON_UNESCAPED_UNICODE);
         if ($serieId !== null && $this->trouverSerie($serieId) !== null) {
             $this->run(
-                'UPDATE demandes_series SET jour_semaine = ?, creneau_debut = ?, creneau_fin = ?, email = ?, consigne = ?, unites = ?, arretee_le = NULL
+                'UPDATE demandes_series SET jour_semaine = ?, creneau_debut = ?, creneau_fin = ?, email = ?, consigne = ?, unites = ?, debut = ?, arretee_le = NULL
                  WHERE entreprise_id = ? AND id = ?',
                 [
                     $s['jour_semaine'], $s['creneau_debut'] ?? null, $s['creneau_fin'] ?? null,
-                    $s['email'] ?? null, $s['consigne'] ?? null, $json, $this->entreprise(), $serieId,
+                    $s['email'] ?? null, $s['consigne'] ?? null, $json, $s['debut'], $this->entreprise(), $serieId,
                 ]
             );
 

@@ -18,7 +18,7 @@ function resumeCollecte(contexte, liste) {
   const imprevues = enlevees.filter((u) => u.source === 'scan');
   const grammes = enlevees.reduce((s, u) => s + (Number(u.poids_g) || 0), 0);
   const sansPoids = enlevees.filter((u) => !(Number(u.poids_g) > 0)).length;
-  const poidsVal = grammes > 0 ? `${(grammes / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} kg` : '—';
+  const poidsVal = grammes > 0 ? `${(grammes / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} kg` : '—';
 
   const tuile = (titre, valeur, classe = '', sous = null) => el('div', { className: 'pa-tuile' }, [
     el('span', { className: 'lv-sub', text: titre }),
