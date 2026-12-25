@@ -1,5 +1,13 @@
 # Changelog — Prime Logistics
 
+## [1.7.0.6] — fiche Collecte, dernière passe — 2026-12-25
+
+Assets en `v287`. Aucune migration nouvelle.
+
+- Statut unique d'unité de collecte (`code-collecte.js`, `fiche.js`, `scan_unites.js`) : fonction `etatUniteCollecte()` partagée entre téléphone, bureau et PDF (Réserve + motif en colonne Motif du PDF, Introuvable, Remise à un tiers, Pas prête, À enlever en gris si `!estUniteFaite()`, Enlevée en vert).
+- Emballage et réserve globale (`code-collecte.js`, `fiche.js`) : affichage de l'état d'emballage (`Bon état`, `Emballage insuffisant`, `Déjà abîmé`) et de « Réserve : … » quand un défaut est saisi sans code cité, sur téléphone, bureau et PDF.
+- PDF et feuille téléphone Collecte (`fiche.js`, `scan_unites.js`) : titres « FICHE DE COLLECTE », « POINT DE COLLECTE », « SIGNATURE DE L'EXPÉDITEUR » (`alt` compris), poids avec 2 décimales max uniquement en collecte (`12,75 kg`, `0,4 kg`), et `aria-label` « Collecte · … » sur téléphone.
+
 ## [1.7.0.6] — correctifs, troisième passe — 2026-12-25
 
 Assets en `v286`. Aucune migration nouvelle.

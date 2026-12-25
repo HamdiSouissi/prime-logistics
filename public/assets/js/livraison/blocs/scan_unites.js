@@ -17,6 +17,7 @@ import {
   etatStatut, majUnite, resoudreCode, unitesDuPoint, unitesPourEnvoi, unitesRetireesPourEnvoi, colisConcerne, chargeUtile,
 } from '../unites.js';
 import { codeCourt } from '../sscc.js';
+import { etatUniteCollecte } from '../code-collecte.js';
 import { actionReserves, ouvrirReserve, reserveDe, retirerReserve } from './reserves.js';
 import { nomArret } from '../../v11.js';
 import { ligneRadio, titreSection } from './commun.js';
@@ -831,11 +832,23 @@ export default {
     }
     // Unités pesées : code entier, poids et statut, « Avec réserve » compris.
     if (uniteActivite(activite).poids && support !== 'telephone') {
-      const texteStatut = (u) => (estUniteFaite(u, activite) && donnees.reservees?.has(u.code)
-        ? 'Avec réserve' : etatStatut(u.statut, activite).texte);
-      const ton = (u) => (estUniteFaite(u, activite) && donnees.reservees?.has(u.code) ? 't-o' : etatStatut(u.statut, activite).ton);
-      const kilos = (u) => (u.poids_g ? `${Math.round(u.poids_g / 1000).toLocaleString('fr-FR')} kg` : '—');
-      const entete = [estSensCollecte(activite) ? 'Unité' : 'Palette (SSCC)', 'Poids', 'Statut', ...(support === 'pdf' ? ['Motif'] : [])];
+      const collecte = estSensCollecte(activite);
+      const defautsParUnite = donnees.defautsParUnite ?? {};
+      const etatCollecte = (u) => etatUniteCollecte(u, defautsParUnite, activite);
+      const texteStatut = (u) => (collecte
+        ? etatCollecte(u).texte
+        : (estUniteFaite(u, activite) && donnees.reservees?.has(u.code)
+          ? 'Avec réserve' : etatStatut(u.statut, activite).texte));
+      const ton = (u) => (collecte
+        ? etatCollecte(u).ton
+        : (estUniteFaite(u, activite) && donnees.reservees?.has(u.code) ? 't-o' : etatStatut(u.statut, activite).ton));
+      const motif = (u) => (collecte ? (etatCollecte(u).description || raisonColis(u)) : raisonColis(u));
+      const kilos = (u) => {
+        if (!u.poids_g) return '—';
+        if (collecte) return `${(Number(u.poids_g) / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} kg`;
+        return `${Math.round(u.poids_g / 1000).toLocaleString('fr-FR')} kg`;
+      };
+      const entete = [collecte ? 'Unité' : 'Palette (SSCC)', 'Poids', 'Statut', ...(support === 'pdf' ? ['Motif'] : [])];
       const table = el('table', { className: support === 'pdf' ? 'imp-tbl' : null }, [
         el('thead', {}, [el('tr', {}, entete.map((t) => el('th', { text: t, attrs: { scope: 'col' } })))]),
         el('tbody', {}, unites.map((u) => el('tr', {}, [
@@ -843,9 +856,9 @@ export default {
           el('td', { text: kilos(u) }),
           support === 'pdf' ? el('td', { text: texteStatut(u) }) : el('td', {}, [
             el('span', { className: `lv-tag ${ton(u)}`, text: texteStatut(u) }),
-            raisonColis(u) ? el('div', { className: 'co-fb__motif', text: raisonColis(u) }) : null,
+            motif(u) ? el('div', { className: 'co-fb__motif', text: motif(u) }) : null,
           ]),
-          support === 'pdf' ? el('td', { text: raisonColis(u) }) : null,
+          support === 'pdf' ? el('td', { text: motif(u) }) : null,
         ].filter(Boolean)))),
       ]);
       if (support === 'bureau') return el('div', { className: 'lv-card co-fb__table' }, [table]);

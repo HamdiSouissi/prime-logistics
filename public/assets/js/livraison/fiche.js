@@ -31,7 +31,7 @@ import { codeCourt } from './sscc.js';
 import { nomCourtPrenomInit } from './blocs/pdf.js';
 import { dateLocaleIso } from '../ui/format.js';
 import { accord, activiteCourante, aEnseigne, estSensCollecte, estUniteFaite, libelleTypePoint, titreUnite, uniteActivite, motUnite } from '../activite-config.js';
-import { extraireDefautsParUnite } from './code-collecte.js';
+import { etatUniteCollecte, extraireEmballageEtDefauts } from './code-collecte.js';
 import { mediaSignature } from './blocs/signature.js';
 import { zonesDe } from './zones.js';
 import { encadreSignalement } from './signalements.js';
@@ -989,6 +989,62 @@ async function cartesReserves(liv, unites, blobsLocaux) {
 /** « Voir les 6 palettes · 2 955 kg » : la liste s'ouvre sur place. */
 const fmtKg = (g) => `${(Number(g) / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} kg`;
 
+/** Carte des unités de collecte (téléphone et bureau), avec le statut unique. */
+function construireCarteUnitesCollecte(unites, defautsParUnite, activite) {
+  const aSignaler = [];
+  const normales = [];
+  for (const u of unites) {
+    const etat = etatUniteCollecte(u, defautsParUnite, activite);
+    const sous = [u.libelle, etat.description || (u.poids_g ? fmtKg(u.poids_g) : null)].filter(Boolean).join(' · ');
+    const entree = { u, tag: { txt: etat.texte, cl: etat.ton }, sous };
+    if (etat.aSignaler) aSignaler.push(entree);
+    else normales.push(entree);
+  }
+  const carteUnites = el('div', { className: 'lv-card co-carte' });
+  const rendreLigne = ({ u, tag, sous: s }) => el('div', { className: 'lv-row' }, [
+    el('span', { className: 'lv-grow' }, [
+      el('span', { className: 'co-code', text: u.code }),
+      s ? el('span', { className: 'lv-sub co-bloc', text: s }) : null,
+    ]),
+    el('span', { className: `lv-tag ${tag.cl}`, text: tag.txt }),
+  ]);
+  let toutVoir = aSignaler.length === 0;
+  const peindreUnites = () => {
+    const affichees = toutVoir ? [...aSignaler, ...normales] : aSignaler;
+    const enfants = [...affichees.map(rendreLigne)];
+    if (!toutVoir && normales.length > 0) {
+      enfants.push(el('button', {
+        type: 'button',
+        className: 'lv-row en-ajout-imprevue',
+        text: `Voir les ${unites.length} unités`,
+        on: { click: () => { toutVoir = true; peindreUnites(); } },
+      }));
+    }
+    carteUnites.replaceChildren(...enfants);
+  };
+  peindreUnites();
+  return carteUnites;
+}
+
+/** Carte état de l'emballage + réserve globale (téléphone et bureau). */
+function construireCarteEmballageCollecte(emballageCode, emballageLibelle, reserveGlobale) {
+  if (!emballageLibelle && !reserveGlobale) return null;
+  const ton = emballageCode === 'bon' ? 't-g' : (emballageCode === 'insuffisant' || emballageCode === 'abime' ? 't-o' : 't-n');
+  const lignes = [];
+  if (emballageLibelle) {
+    lignes.push(el('div', { className: 'lv-row' }, [
+      el('span', { className: 'lv-grow', text: 'État de l’emballage' }),
+      el('span', { className: `lv-tag ${ton}`, text: emballageLibelle }),
+    ]));
+  }
+  if (reserveGlobale) {
+    lignes.push(el('div', { className: 'lv-row' }, [
+      el('span', { className: 'lv-grow', text: `Réserve : ${reserveGlobale}` }),
+    ]));
+  }
+  return el('div', { className: 'lv-card co-carte' }, lignes);
+}
+
 function listeRepliee(liste, nombre, poidsG, unite) {
   const contenu = el('div', { className: 'pa-replie', attrs: { hidden: '' } }, [liste]);
   const libelle = `Voir les ${nombre} ${nombre > 1 ? unite.pluriel : unite.singulier}`;
@@ -1070,43 +1126,13 @@ async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
   // Avec des réserves, elles sont rendues en cartes : pas d'encadrés de signalement en plus.
   if (!utiliseBloc(liv?.definition, 'reserves')) corps.append(...encadresSignalements(fiche));
   if (zones) corps.append(...zones.temperatures);
-  if (collecte && unites.length) {
-    const repB = Object.values(liv?.reponses ?? {}).find((r) => r?.defaut || r?.emballage) ?? {};
-    const defauts = extraireDefautsParUnite(String(repB.defaut?.texte ?? ''), unites.map((u) => u.code));
-    const aSignaler = [];
-    const normales = [];
-    for (const u of unites) {
-      const res = defauts.par_unite[u.code];
-      if (res) aSignaler.push({ u, tag: { txt: 'Réserve', cl: 't-o' }, sous: [u.libelle, res].filter(Boolean).join(' · ') });
-      else if (u.depot_etat === 'introuvable') aSignaler.push({ u, tag: { txt: 'Introuvable', cl: 't-r' }, sous: [u.libelle, u.poids_g ? fmtKg(u.poids_g) : null].filter(Boolean).join(' · ') });
-      else if (u.depot_etat === 'remis_tiers') aSignaler.push({ u, tag: { txt: 'Remise à un tiers', cl: 't-o' }, sous: [u.libelle, u.poids_g ? fmtKg(u.poids_g) : null].filter(Boolean).join(' · ') });
-      else if (u.statut === 'manquant') aSignaler.push({ u, tag: { txt: 'Pas prête', cl: 't-n' }, sous: [u.libelle, u.poids_g ? fmtKg(u.poids_g) : null].filter(Boolean).join(' · ') });
-      else normales.push({ u, tag: { txt: 'Enlevée', cl: 't-g' }, sous: [u.libelle, u.poids_g ? fmtKg(u.poids_g) : null].filter(Boolean).join(' · ') });
+  if (collecte) {
+    const { emballageCode, emballageLibelle, defauts } = extraireEmballageEtDefauts(liv, unites);
+    if (unites.length) {
+      corps.append(titreSection('UNITÉS'), construireCarteUnitesCollecte(unites, defauts.par_unite, activite));
     }
-    const carteUnites = el('div', { className: 'lv-card co-carte' });
-    const rendreLigne = ({ u, tag, sous: s }) => el('div', { className: 'lv-row' }, [
-      el('span', { className: 'lv-grow' }, [
-        el('span', { className: 'co-code', text: u.code }),
-        s ? el('span', { className: 'lv-sub co-bloc', text: s }) : null,
-      ]),
-      el('span', { className: `lv-tag ${tag.cl}`, text: tag.txt }),
-    ]);
-    let toutVoir = aSignaler.length === 0;
-    const peindreUnites = () => {
-      const affichees = toutVoir ? [...aSignaler, ...normales] : aSignaler;
-      const enfants = [...affichees.map(rendreLigne)];
-      if (!toutVoir && normales.length > 0) {
-        enfants.push(el('button', {
-          type: 'button',
-          className: 'lv-row en-ajout-imprevue',
-          text: `Voir les ${unites.length} unités`,
-          on: { click: () => { toutVoir = true; peindreUnites(); } },
-        }));
-      }
-      carteUnites.replaceChildren(...enfants);
-    };
-    peindreUnites();
-    corps.append(titreSection('UNITÉS'), carteUnites);
+    const carteEmb = construireCarteEmballageCollecte(emballageCode, emballageLibelle, defauts.global);
+    if (carteEmb) corps.append(titreSection('EMBALLAGE'), carteEmb);
   }
   if (pesees) {
     corps.append(...await cartesReserves(liv, unites, blobsLocaux));
@@ -1194,7 +1220,7 @@ async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
   ]);
   contenu.style.cssText = 'display:flex;flex-direction:column;flex:1;min-height:0';
   feuille = ouvrirFeuille(contenu, {
-    label: `Livraison · ${point.nom || 'Arrêt'}`,
+    label: `${collecte ? 'Collecte' : 'Livraison'} · ${point.nom || 'Arrêt'}`,
     fermable: true,
     surFermer: () => {
       viderUrlsBlobs();
@@ -1501,11 +1527,13 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
     pastille = el('span', { className: 'imp-badge imp-badge--neutre', text: 'Non terminée' });
   }
 
+  const activite = activiteDeLaFiche(fiche);
+  const collecte = estSensCollecte(activite);
   const logoSrc = new URL('assets/brand/prime-logo.svg', document.baseURI).href;
   const entete = el('header', { className: 'imp-head' }, [
     el('img', { className: 'imp-logo', attrs: { src: logoSrc, alt: 'Prime Logistics' } }),
     el('div', { className: 'imp-head-droite' }, [
-      el('div', { className: 'imp-titre', text: 'FICHE DE LIVRAISON' }),
+      el('div', { className: 'imp-titre', text: collecte ? 'FICHE DE COLLECTE' : 'FICHE DE LIVRAISON' }),
       el('div', { className: 'imp-ref', text: `N° ${ref8}` }),
       pastille,
     ]),
@@ -1513,12 +1541,11 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
   corpsImpression.append(entete);
 
   // 2.3 Deux cartes d'identité côte à côte
-  const activite = activiteDeLaFiche(fiche);
   const typeTexte = point.type === 'boutique'
     ? libelleTypePoint('boutique', activite)
     : (point.enseigne && aEnseigne(activite) ? `${libelleTypePoint('magasin', activite)} · ${point.enseigne}` : libelleTypePoint('magasin', activite));
   const cartePoint = el('div', { className: 'imp-card' }, [
-    el('div', { className: 'imp-card-cap', text: 'POINT DE LIVRAISON' }),
+    el('div', { className: 'imp-card-cap', text: collecte ? 'POINT DE COLLECTE' : 'POINT DE LIVRAISON' }),
     el('div', { className: 'imp-point-titre' }, [
       point.numero ? el('span', { className: 'imp-point-num', text: String(point.numero) }) : null,
       el('span', { className: 'imp-point-nom', text: point.nom || 'Point' }),
@@ -1600,9 +1627,24 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
 
   // 2.5 Bon de livraison, ou colis
   const blocDetail = bloc(estColis ? 'scan_unites' : 'liste_bl_modifiable');
+  const embCollecte = collecte ? extraireEmballageEtDefauts(liv, fiche.unites ?? []) : null;
   corpsImpression.append(blocDetail.fiche(null, {
-    lignes: liv?.lignes || [], unites: fiche.unites ?? [], preparation: prep, remise, definition: liv?.definition, activite, reservees: codesReserves(liv),
+    lignes: liv?.lignes || [],
+    unites: fiche.unites ?? [],
+    preparation: prep,
+    remise,
+    definition: liv?.definition,
+    activite,
+    reservees: codesReserves(liv),
+    defautsParUnite: embCollecte?.defauts.par_unite ?? null,
   }, 'pdf'));
+  if (embCollecte && (embCollecte.emballageLibelle || embCollecte.defauts.global)) {
+    corpsImpression.append(
+      el('div', { className: 'imp-sec-head' }, [el('h2', { text: 'Emballage et réserves' })]),
+      ...(embCollecte.emballageLibelle ? [el('p', { className: 'imp-charg-ligne', text: `Emballage : ${embCollecte.emballageLibelle}` })] : []),
+      ...(embCollecte.defauts.global ? [el('p', { className: 'imp-charg-ligne', text: `Réserve : ${embCollecte.defauts.global}` })] : []),
+    );
+  }
 
   if (estColis && uniteActivite(activite).poids) {
     const heuresSuivies = heuresPesees(liv, arret);
@@ -1710,7 +1752,7 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
   } else if (remise.sansSignature) {
     sigBoxContenu = el('span', { className: 'imp-sec', text: texteSansSignature(remise.mode) });
   } else if (srcSig) {
-    sigBoxContenu = el('img', { className: 'imp-sig-img', attrs: { src: srcSig, alt: 'Signature du responsable' } });
+    sigBoxContenu = el('img', { className: 'imp-sig-img', attrs: { src: srcSig, alt: collecte ? "Signature de l'expéditeur" : 'Signature du responsable' } });
   } else if (liv?.statut === 'verrouillee' && !sigMedia && estAuDelaConservation(liv?.verrouille_le, conservationJ)) {
     sigBoxContenu = el('span', { className: 'imp-sec', text: `Signature supprimée (conservation ${conservationJ} jours)` });
   } else {
@@ -1726,7 +1768,7 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
       }),
     ]),
     el('div', { className: 'imp-val-col' }, [
-      el('div', { className: 'imp-val-cap', text: 'SIGNATURE DU RESPONSABLE' }),
+      el('div', { className: 'imp-val-cap', text: collecte ? "SIGNATURE DE L'EXPÉDITEUR" : 'SIGNATURE DU RESPONSABLE' }),
       el('div', { className: 'imp-sig-box' }, [sigBoxContenu]),
       el('div', { className: 'imp-sig-nom', text: `Nom : ${liv?.responsable_nom || '—'}` }),
       dateSig ? el('div', { className: 'imp-sig-date', text: `Signé le ${formaterDateHeureFr(dateSig)}` }) : null,
@@ -1922,44 +1964,12 @@ async function ouvrirFicheBureauColis(root, fiche, blobsLocaux, surFermer) {
     ]));
   }
   if (collecte) {
+    const { emballageCode, emballageLibelle, defauts } = extraireEmballageEtDefauts(liv, unites);
     if (unites.length) {
-      const repB = Object.values(liv?.reponses ?? {}).find((r) => r?.defaut || r?.emballage) ?? {};
-      const defauts = extraireDefautsParUnite(String(repB.defaut?.texte ?? ''), unites.map((u) => u.code));
-      const aSignaler = [];
-      const normales = [];
-      for (const u of unites) {
-        const res = defauts.par_unite[u.code];
-        if (res) aSignaler.push({ u, tag: { txt: 'Réserve', cl: 't-o' }, sous: [u.libelle, res].filter(Boolean).join(' · ') });
-        else if (u.depot_etat === 'introuvable') aSignaler.push({ u, tag: { txt: 'Introuvable', cl: 't-r' }, sous: [u.libelle, u.poids_g ? fmtKg(u.poids_g) : null].filter(Boolean).join(' · ') });
-        else if (u.depot_etat === 'remis_tiers') aSignaler.push({ u, tag: { txt: 'Remise à un tiers', cl: 't-o' }, sous: [u.libelle, u.poids_g ? fmtKg(u.poids_g) : null].filter(Boolean).join(' · ') });
-        else if (u.statut === 'manquant') aSignaler.push({ u, tag: { txt: 'Pas prête', cl: 't-n' }, sous: [u.libelle, u.poids_g ? fmtKg(u.poids_g) : null].filter(Boolean).join(' · ') });
-        else normales.push({ u, tag: { txt: 'Enlevée', cl: 't-g' }, sous: [u.libelle, u.poids_g ? fmtKg(u.poids_g) : null].filter(Boolean).join(' · ') });
-      }
-      const carteUnites = el('div', { className: 'lv-card co-carte' });
-      const rendreLigne = ({ u, tag, sous: s }) => el('div', { className: 'lv-row' }, [
-        el('span', { className: 'lv-grow' }, [
-          el('span', { className: 'co-code', text: u.code }),
-          s ? el('span', { className: 'lv-sub co-bloc', text: s }) : null,
-        ]),
-        el('span', { className: `lv-tag ${tag.cl}`, text: tag.txt }),
-      ]);
-      let toutVoir = aSignaler.length === 0;
-      const peindreUnites = () => {
-        const affichees = toutVoir ? [...aSignaler, ...normales] : aSignaler;
-        const enfants = [...affichees.map(rendreLigne)];
-        if (!toutVoir && normales.length > 0) {
-          enfants.push(el('button', {
-            type: 'button',
-            className: 'lv-row en-ajout-imprevue',
-            text: `Voir les ${unites.length} unités`,
-            on: { click: () => { toutVoir = true; peindreUnites(); } },
-          }));
-        }
-        carteUnites.replaceChildren(...enfants);
-      };
-      peindreUnites();
-      droite.append(titreSection('UNITÉS'), carteUnites);
+      droite.append(titreSection('UNITÉS'), construireCarteUnitesCollecte(unites, defauts.par_unite, activite));
     }
+    const carteEmb = construireCarteEmballageCollecte(emballageCode, emballageLibelle, defauts.global);
+    if (carteEmb) droite.append(titreSection('EMBALLAGE'), carteEmb);
   } else {
     droite.append(bloc('scan_unites').fiche(null, { unites, definition: liv?.definition, activite, reservees: codesReserves(liv) }, 'bureau'));
   }

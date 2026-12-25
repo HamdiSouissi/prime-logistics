@@ -1,5 +1,12 @@
 // V1.7.0.5 — Codes courts des unités de collecte (« EN-XXXXX »), répartition du poids
 // et extraction des défauts par unité. Logique miroir de `src/Services/Livraison/CodeCollecte.php`.
+import { estUniteFaite, uniteActivite } from '../activite-config.js';
+
+export const LIBELLES_EMBALLAGE = {
+  bon: 'Bon état',
+  insuffisant: 'Emballage insuffisant',
+  abime: 'Déjà abîmé',
+};
 
 export const PREFIXE_COLLECTE = 'EN-';
 export const ALPHABET_COLLECTE = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
@@ -113,4 +120,42 @@ export function extraireDefautsParUnite(texte, codes = []) {
     }
   }
   return { global, par_unite: parUnite };
+}
+
+/**
+ * Extrait l'état de l'emballage et les défauts (par unité + global) d'une collecte.
+ * @param {object} liv
+ * @param {object[]} unites
+ * @returns {{ emballageCode: string, emballageLibelle: string, defauts: { global: string, par_unite: Record<string, string> } }}
+ */
+export function extraireEmballageEtDefauts(liv, unites = []) {
+  let emballageCode = '';
+  let defautTexte = '';
+  for (const etapeRep of Object.values(liv?.reponses ?? {})) {
+    if (!etapeRep || typeof etapeRep !== 'object') continue;
+    if (etapeRep.emballage?.valeur) emballageCode = String(etapeRep.emballage.valeur);
+    if (etapeRep.defaut?.texte) defautTexte = String(etapeRep.defaut.texte).trim();
+  }
+  const emballageLibelle = emballageCode ? (LIBELLES_EMBALLAGE[emballageCode] ?? emballageCode) : '';
+  const defauts = extraireDefautsParUnite(defautTexte, unites.map((u) => u.code));
+  return { emballageCode, emballageLibelle, defauts };
+}
+
+/**
+ * Statut et description d'une unité de collecte (téléphone, bureau et PDF).
+ * @param {object} unite
+ * @param {Record<string, string>} [defautsParUnite]
+ * @param {object} [activite]
+ * @returns {{ texte: string, ton: string, description: string, aSignaler: boolean }}
+ */
+export function etatUniteCollecte(unite, defautsParUnite = {}, activite = undefined) {
+  const res = defautsParUnite?.[unite?.code] ?? '';
+  if (res) return { texte: 'Réserve', ton: 't-o', description: res, aSignaler: true };
+  if (unite?.depot_etat === 'introuvable') return { texte: 'Introuvable', ton: 't-r', description: '', aSignaler: true };
+  if (unite?.depot_etat === 'remis_tiers') return { texte: 'Remise à un tiers', ton: 't-o', description: '', aSignaler: true };
+  if (unite?.statut === 'manquant') return { texte: 'Pas prête', ton: 't-n', description: '', aSignaler: true };
+  if (estUniteFaite(unite, activite)) return { texte: 'Enlevée', ton: 't-g', description: '', aSignaler: false };
+  const statut = unite?.statut || 'attendu';
+  const texte = uniteActivite(activite).statuts?.[statut] ?? (statut === 'attendu' ? 'À enlever' : statut);
+  return { texte, ton: 't-n', description: '', aSignaler: true };
 }
