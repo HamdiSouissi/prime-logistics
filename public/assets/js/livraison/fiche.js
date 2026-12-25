@@ -1575,6 +1575,9 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
     corpsImpression.append(sectionsPdf);
   } else {
     const estColis = estFicheColis(fiche);
+    if (statutLiv === 'echec' || arret?.statut === 'echec') {
+      corpsImpression.append(construireCarteEchec(arret, liv));
+    }
   const remise = remiseColis(liv);
   if (!estColis) corpsImpression.append(el('section', { className: `imp-kpis ${inclutPerimes ? 'c4' : 'c3'}` }, kpis));
 
@@ -2166,6 +2169,7 @@ async function ouvrirFicheBureau(fiche, blobsLocaux, surFermer) {
   if (inclutPerimes) colD.append(bloc('saisie_produits').fiche(null, donneesBloc, 'bureau'));
 
   const corps = el('div', { className: 'win-body lg-fiche__cols' }, [colG, colD]);
+  if (estEchec) colD.prepend(construireCarteEchec(arret, liv));
   corps.style.cssText = 'gap:14px;padding:14px;overflow-y:auto;align-items:start;flex:1;min-height:0';
 
   win.append(tb, corps);
