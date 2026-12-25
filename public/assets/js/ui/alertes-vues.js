@@ -23,5 +23,7 @@ export function marquerFicheVue(arretId) {
   } catch {
     return;
   }
-  globalThis.document?.dispatchEvent(new CustomEvent('pl:alerte-vue'));
+  if (typeof globalThis.document?.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+    globalThis.document.dispatchEvent(new CustomEvent('pl:alerte-vue'));
+  }
 }

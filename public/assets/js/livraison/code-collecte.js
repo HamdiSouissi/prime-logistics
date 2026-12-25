@@ -149,10 +149,18 @@ export function extraireEmballageEtDefauts(liv, unites = []) {
  * @returns {{ texte: string, ton: string, description: string, aSignaler: boolean }}
  */
 export function etatUniteCollecte(unite, defautsParUnite = {}, activite = undefined) {
-  const res = defautsParUnite?.[unite?.code] ?? '';
-  if (res) return { texte: 'Réserve', ton: 't-o', description: res, aSignaler: true };
-  if (unite?.depot_etat === 'introuvable') return { texte: 'Introuvable', ton: 't-r', description: '', aSignaler: true };
-  if (unite?.depot_etat === 'remis_tiers') return { texte: 'Remise à un tiers', ton: 't-o', description: '', aSignaler: true };
+  const code = unite?.code;
+  const aReserve = Boolean(
+    code
+    && defautsParUnite
+    && Object.prototype.hasOwnProperty.call(defautsParUnite, code)
+    && defautsParUnite[code] !== undefined
+    && defautsParUnite[code] !== null,
+  );
+  const descriptionReserve = aReserve ? (String(defautsParUnite[code]).trim() || 'Sans précision') : '';
+  if (unite?.depot_etat === 'introuvable') return { texte: 'Introuvable', ton: 't-r', description: descriptionReserve, aSignaler: true };
+  if (unite?.depot_etat === 'remis_tiers') return { texte: 'Remise à un tiers', ton: 't-o', description: descriptionReserve, aSignaler: true };
+  if (aReserve) return { texte: 'Réserve', ton: 't-o', description: descriptionReserve, aSignaler: true };
   if (unite?.statut === 'manquant') return { texte: 'Pas prête', ton: 't-n', description: '', aSignaler: true };
   if (estUniteFaite(unite, activite)) return { texte: 'Enlevée', ton: 't-g', description: '', aSignaler: false };
   const statut = unite?.statut || 'attendu';

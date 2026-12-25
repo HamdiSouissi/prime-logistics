@@ -21,6 +21,7 @@ function creerElementStub(tag) {
     dataset,
     style,
     children,
+    childNodes: [],
     hidden: false,
     _text: '',
     get textContent() {

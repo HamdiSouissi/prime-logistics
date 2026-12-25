@@ -205,7 +205,7 @@ export async function chargerConfigLivraison({ proposerSiAdmin = false } = {}) {
       } catch {
         // sessionStorage indisponible
       }
-      if (!dejaPropose) {
+      if (!dejaPropose && [SCREENS.HOME, SCREENS.TOURTYPES].includes(getState().screen)) {
         setState({ screen: SCREENS.ACTIVITE });
       }
     }
@@ -451,7 +451,8 @@ export function applyAuthOutcome(outcome) {
     return;
   }
   // 401 ou échec réseau d'auth.me : Connexion, sans bandeau d'erreur
-  // tant que l'utilisateur n'a rien envoyé.
+  // tant que l'utilisateur n'a rien envoyé. Si une connexion a eu lieu pendant le chargeur, la garder.
+  if (utilisateur !== null) return;
   ecranPrecedent = null;
   utilisateur = null;
   entreprise = null;

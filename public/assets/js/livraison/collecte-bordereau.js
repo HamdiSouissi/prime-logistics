@@ -27,8 +27,14 @@ function construireLignes(unites, defautsParUnite) {
   const lignes = [];
   const groupes = new Map();
   for (const u of unites) {
-    const res = defautsParUnite[u.code] ?? '';
-    if (u.source === 'scan' && !res) {
+    const aRes = Boolean(
+      defautsParUnite
+      && Object.prototype.hasOwnProperty.call(defautsParUnite, u.code)
+      && defautsParUnite[u.code] !== undefined
+      && defautsParUnite[u.code] !== null,
+    );
+    const res = aRes ? (String(defautsParUnite[u.code]).trim() || 'Sans précision') : '';
+    if (u.source === 'scan' && !aRes) {
       const cle = `${String(u.libelle ?? '').trim().toLowerCase()}|${String(u.statut_le ?? '').slice(0, 16)}`;
       if (!groupes.has(cle)) {
         groupes.set(cle, { codes: [], contenu: u.libelle || 'Unité imprévue', poidsG: 0, aPoids: false });

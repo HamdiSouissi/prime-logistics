@@ -27,6 +27,7 @@ const WRITE_ACTIONS = new Set([
   'produits.save', 'produits.desactiver', 'produits.import.analyser', 'produits.import.valider',
   'preparation.point.save', 'points.deplacer',
   'demandes.save', 'demandes.supprimer', 'demandes.reprogrammer', 'demandes.importer', 'bordereaux.envoyer', 'ecarts.retrouver',
+  'unites.save', 'unites.supprimer', 'unites.replanifier', 'consignes.corriger', 'signalements.envoyer', 'unites.rendre',
   'transport.profil.save', 'transport.defaut.save', 'lettrevoiture.generer',
   'import', 'export', 'model', 'scan_address', 'optimize', 'predict', 'parse-addresses', 'summary',
 ]);

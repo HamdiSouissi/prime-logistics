@@ -114,7 +114,7 @@ section('3 · Chaque fonction avec chaque forfait, sur les vraies routes', stati
     $actions = [
         'repartition.disponibles' => $pro, 'stats.apercu' => $pro, 'stats.tournees' => $pro, 'stats.chauffeurs' => $pro,
         'scan_address' => $pro, 'produits.catalogue' => $pro, 'lettrevoiture.apercu' => $pro,
-        'activite.choisir' => $frais, 'preparation.semaine' => $frais, 'produits.modele' => $frais,
+        'activite.choisir' => $tous, 'preparation.semaine' => $frais, 'produits.modele' => $frais,
         'produits.dernier_import' => $frais, 'stats.magasins' => $frais, 'stats.produits' => $frais,
         'stats.recommandations' => $frais, 'stats.reco.ignorer' => $frais,
         'lettrevoiture.liste' => $tous, 'livraison.config' => $tous,

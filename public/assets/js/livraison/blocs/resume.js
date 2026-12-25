@@ -207,7 +207,7 @@ function resumeCollecte(contexte, liste) {
         lignes.push(el('div', { className: 'lv-row en-ligne-reserve' }, [
           el('span', { className: 'lv-grow' }, [
             el('span', { className: 'pa-fort', text: `Réserve · ${code}` }),
-            desc ? el('span', { className: 'lv-sub co-bloc', text: desc }) : null,
+            el('span', { className: 'lv-sub co-bloc', text: desc || 'Sans précision' }),
           ]),
           aPhotoDefaut ? el('span', { className: 'lv-tag t-n', text: '1 photo' }) : null,
         ]));

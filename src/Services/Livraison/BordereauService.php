@@ -205,8 +205,11 @@ final class BordereauService
                 $poidsTotalG += $poidsG;
             }
             $code = (string) $u['code'];
-            $res = $defauts['par_unite'][$code] ?? '';
-            if (($u['source'] ?? '') === 'scan' && $res === '') {
+            $aRes = array_key_exists($code, $defauts['par_unite']);
+            $res = $aRes
+                ? (trim((string) $defauts['par_unite'][$code]) !== '' ? trim((string) $defauts['par_unite'][$code]) : 'Sans précision')
+                : '';
+            if (($u['source'] ?? '') === 'scan' && !$aRes) {
                 $cle = mb_strtolower(trim((string) ($u['libelle'] ?? ''))) . '|' . substr((string) ($u['statut_le'] ?? ''), 0, 16);
                 if (!isset($groupesImprevues[$cle])) {
                     $groupesImprevues[$cle] = [
