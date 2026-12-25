@@ -66,6 +66,7 @@ export const ECRANS_BUREAU = new Set([
   SCREENS.TOURNEE_LIBRE,
   SCREENS.ACTIVITE,
   SCREENS.PARAMETRES_LIVRAISON,
+  SCREENS.DEROULE,
   SCREENS.PRODUITS,
   SCREENS.COLIS,
   SCREENS.CONSIGNES,
@@ -250,7 +251,7 @@ export async function rafraichirCompteursDock(estReessai = false) {
 export function cleDockPourEcran(ecran) {
   if (ecran === SCREENS.AFFECTATION || ecran === SCREENS.TOURNEE_LIBRE || ecran === SCREENS.PROBLEMES) return 'planning';
   if (ecran === SCREENS.TOURTYPE || ecran === SCREENS.ADDPOINT) return 'tournees';
-  if (ecran === SCREENS.RGPD || ecran === SCREENS.ACTIVITE || ecran === SCREENS.PARAMETRES_LIVRAISON) return 'reglages';
+  if (ecran === SCREENS.RGPD || ecran === SCREENS.ACTIVITE || ecran === SCREENS.PARAMETRES_LIVRAISON || ecran === SCREENS.DEROULE) return 'reglages';
   return DESTINATIONS.find((d) => d.ecran === ecran)?.cle ?? null;
 }
 

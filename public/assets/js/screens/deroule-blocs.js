@@ -104,6 +104,13 @@ function interrupteur(actif, libelle, onToggle) {
 export function ouvrirChoixModele({ surChoisir, surAnnuler }) {
   let choisi = 'depose';
   let modale = null;
+  let confirme = false;
+  let annule = false;
+  const notifierAnnulation = () => {
+    if (confirme || annule) return;
+    annule = true;
+    surAnnuler?.();
+  };
   const noteEl = el('div', { className: 'pe-modele-note' });
   const btnOk = el('button', {
     type: 'button',
@@ -112,6 +119,7 @@ export function ouvrirChoixModele({ surChoisir, surAnnuler }) {
     on: {
       click: () => {
         const m = choisi;
+        confirme = true;
         fermerFeuille(modale);
         surChoisir(m);
       },
@@ -152,17 +160,17 @@ export function ouvrirChoixModele({ surChoisir, surAnnuler }) {
   dessiner();
 
   modale = ouvrirFeuille([
-    enteteFeuille('Créer mon déroulé', { fermer: () => { fermerFeuille(modale); surAnnuler?.(); } }),
+    enteteFeuille('Créer mon déroulé', { fermer: () => fermerFeuille(modale) }),
     el('div', { className: 'lv-body' }, [
       el('div', { text: 'Partez de l’activité la plus proche de la vôtre. Vous pourrez tout changer ensuite.' }),
       grille,
       noteEl,
     ]),
     el('div', { className: 'lv-foot' }, [
-      el('button', { type: 'button', className: 'lv-pill w', text: 'Annuler', on: { click: () => { fermerFeuille(modale); surAnnuler?.(); } } }),
+      el('button', { type: 'button', className: 'lv-pill w', text: 'Annuler', on: { click: () => fermerFeuille(modale) } }),
       btnOk,
     ]),
-  ], { label: 'Créer mon déroulé', fermable: true, surFermer: () => surAnnuler?.() });
+  ], { label: 'Créer mon déroulé', fermable: true, surFermer: notifierAnnulation });
   modale.sheet.style.maxWidth = '960px';
   modale.sheet.style.width = 'min(960px, calc(100vw - 32px))';
 }
@@ -473,7 +481,11 @@ export function ouvrirReglageBloc({ bloc, etapes, mots, surValider }) {
                 const set = new Set(copie.si.valeurs || []);
                 if (set.has(o.id)) {
                   if (set.size > 1) set.delete(o.id);
-                } else if (set.size < opts.length - 1) {
+                } else if (set.size >= opts.length - 1) {
+                  // Maximum atteint (ex. Oui/Non) : la réponse touchée remplace l'ancienne.
+                  set.clear();
+                  set.add(o.id);
+                } else {
                   set.add(o.id);
                 }
                 copie.si.valeurs = [...set];

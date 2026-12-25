@@ -88,10 +88,30 @@
   color: #A4262C;
 }
 
-/* --- Bureau : éditeur S2 --- */
-#deroule-screen.win {
-  max-width: 1340px;
-  width: min(1320px, calc(100vw - 36px));
+/* --- Bureau : éditeur S2 (même méthode de fenêtre que Statistiques) --- */
+@media (max-width: 1023.98px), (max-height: 599.98px) {
+  body.role-bureau #bureau-root > [data-ecran="deroule"].win:not([hidden]) {
+    left: 10px;
+    right: 10px;
+    bottom: calc(100px + env(safe-area-inset-bottom, 0px));
+  }
+}
+@media (min-width: 1024px) and (min-height: 600px) {
+  body.role-bureau #bureau-root > [data-ecran="deroule"].win:not([hidden]) {
+    left: 40px;
+    top: 44px;
+    width: min(1320px, calc(100% - 80px));
+    height: min(768px, calc(100% - 144px));
+    background: linear-gradient(160deg, rgba(248, 248, 250, 0.9), rgba(240, 240, 245, 0.8));
+  }
+  body.role-bureau #bureau-root.lg-win-max > [data-ecran="deroule"].win:not([hidden]) {
+    left: 16px;
+    width: calc(100% - 32px);
+    height: calc(100% - 144px);
+  }
+  body.role-bureau #bureau-root > [data-ecran="deroule"].win > :not(.lg-tl):not(.lg-win-resize) {
+    zoom: 1;
+  }
 }
 .pe-tb-titre {
   display: flex;

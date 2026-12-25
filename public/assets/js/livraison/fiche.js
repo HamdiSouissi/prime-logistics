@@ -1524,19 +1524,8 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
   if (estFicheEtapes(fiche)) {
     const sectionsPdf = await construireSectionsEtapes(fiche, blobsLocaux, { pourPdf: true });
     corpsImpression.append(sectionsPdf);
-    wrap.append(corpsImpression);
-    document.getElementById('lv-impression')?.remove();
-    document.body.append(wrap);
-    const nettoyer = () => {
-      wrap.remove();
-      window.removeEventListener('afterprint', nettoyer);
-    };
-    window.addEventListener('afterprint', nettoyer);
-    window.print();
-    return;
-  }
-
-  const estColis = estFicheColis(fiche);
+  } else {
+    const estColis = estFicheColis(fiche);
   const remise = remiseColis(liv);
   if (!estColis) corpsImpression.append(el('section', { className: `imp-kpis ${inclutPerimes ? 'c4' : 'c3'}` }, kpis));
 
@@ -1692,6 +1681,7 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
     ]),
   ]);
   corpsImpression.append(blocValidation);
+  }
 
   // 2.10 Pied de page fixe
   wrap.append(

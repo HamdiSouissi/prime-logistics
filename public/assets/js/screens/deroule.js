@@ -294,7 +294,14 @@ function construireApercuTelephone(contenu, type, etapeIndex, { interactif = tru
       }
     },
     colisDuPoint: () => unitesTest,
-    motifsEntreprise: () => ['Produit manquant', 'Refusé', 'Autre'],
+    colisAutreCamion: () => [],
+    unitesDuPoint: () => unitesTest,
+    cfg: { activite_def: { unite: contenu.mots?.unite ?? { singulier: 'colis', pluriel: 'colis', genre: 'm' } } },
+    motifsEntreprise: ['Produit manquant', 'Refusé', 'Autre'],
+    sauverColis: async () => {},
+    photoDeLigne: () => null,
+    retirerPhoto: async () => {},
+    modeEssai: true,
     sectionPhotosLibres: () => document.createDocumentFragment(),
     resumerBloc: () => null,
     lignesResume: () => [],
@@ -1151,18 +1158,24 @@ function dessinerBureau(root) {
   }
 
   // --- Colonne droite : aperçu chauffeur en direct ---
+  let apercuNoeud = null;
+  try {
+    apercuNoeud = construireApercuTelephone(c, etat.typeCourant, etat.etapeIndex, {
+      interactif: true,
+      blocFocusId: etat.blocSelectionneId,
+    });
+  } catch {
+    apercuNoeud = el('div', { className: 'pe-tel-feuille', style: { padding: '20px' } }, [
+      el('div', { className: 'lv-sub', text: 'Aperçu indisponible pour cette étape.' }),
+    ]);
+  }
   const colDroite = el('div', { className: 'pe-col-droite' }, [
     el('div', { className: 'pe-apercu-tete' }, [
       el('span', { text: 'APERÇU DU CHAUFFEUR' }),
       el('span', { text: 'Mis à jour en direct' }),
     ]),
     el('div', { className: 'pe-tel-cadre' }, [
-      el('div', { className: 'pe-tel-ecran' }, [
-        construireApercuTelephone(c, etat.typeCourant, etat.etapeIndex, {
-          interactif: true,
-          blocFocusId: etat.blocSelectionneId,
-        }),
-      ]),
+      el('div', { className: 'pe-tel-ecran' }, [apercuNoeud]),
     ]),
   ]);
 

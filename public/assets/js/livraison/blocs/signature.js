@@ -42,7 +42,7 @@ export default {
     etat.vueSignature = construireVueSignature({
       libelleResponsable: nomSaisi || actTexte?.libelle || 'Responsable',
       nomInitial: nomSaisi || liv.responsable_nom || nomRespInitial || '',
-      sansNom: Boolean(actNom),
+      sansNom: Boolean(actNom && nomSaisi.trim() !== ''),
       surChangementNom: (nom) => {
         liv.responsable_nom = nom;
         if (actTexte) {

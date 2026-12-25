@@ -748,6 +748,7 @@ export async function ouvrirFeuilleLivraison(stop) {
   }
 
   let btnPrincipalPied = null;
+  let btnSecondaireCloture = null;
 
   function majBoutonsPied() {
     if (!btnPrincipalPied) return;
@@ -763,6 +764,9 @@ export async function ouvrirFeuilleLivraison(stop) {
           || bloc(a.bloc).satisfait(a, liv.reponses?.[etapeDef.code]?.[a.code] ?? {}, { lignes: liv.lignes, reponses: liv.reponses, unites: colisDuPoint() }));
         btnPrincipalPied.className = `lv-pill ${pret ? 'k' : 'off'}${cartes ? ' co-pill' : ''}`;
         btnPrincipalPied.disabled = !pret;
+        if (btnSecondaireCloture) {
+          btnSecondaireCloture.disabled = !pret;
+        }
       }
       return;
     }
@@ -796,6 +800,11 @@ export async function ouvrirFeuilleLivraison(stop) {
 
   /** Actions de clôture affichées par leur bloc (le nom et la signature ont leur propre vue). */
   function autresDeCloture(etapeDef) {
+    if (def.fiche === 'etapes') {
+      return (etapeDef.actions || []).filter((a) => blocConnu(a.bloc)
+        && !['resume', 'signature'].includes(a.bloc)
+        && actionApplicable(a, liv.reponses));
+    }
     const aRoleNom = (etapeDef.actions || []).some((a) => a.bloc === 'texte' && a.role === 'nom');
     return (etapeDef.actions || []).filter((a) => blocConnu(a.bloc)
       && !['resume', 'signature'].includes(a.bloc)
@@ -891,7 +900,12 @@ export async function ouvrirFeuilleLivraison(stop) {
     enValidationFinale = true;
     const rep = reponseEtape(etapeDef.code);
     for (const action of etapeDef.actions || []) {
-      if (action.bloc === 'signature' || (action.bloc === 'texte' && action.emplacement !== 'resume')) delete rep[action.code];
+      if (def.fiche === 'etapes') {
+        // Pour un déroulé par étapes, seuls le nom et la signature non demandés sont effacés.
+        if (action.bloc === 'signature' || action.role === 'nom') delete rep[action.code];
+      } else if (action.bloc === 'signature' || (action.bloc === 'texte' && action.emplacement !== 'resume')) {
+        delete rep[action.code];
+      }
     }
     liv.medias = (liv.medias ?? []).filter((m) => m.type !== 'signature');
     liv.responsable_nom = null;
@@ -1052,6 +1066,7 @@ export async function ouvrirFeuilleLivraison(stop) {
     if (cartes) corps.append(...aides);
 
     const pied = el('div', { className: 'lv-foot' });
+    btnSecondaireCloture = null;
     if (etapeDef?.regle === 'cloture') {
       if (sousVueCloture === 'signature') {
         btnPrincipalPied = el('button', {
@@ -1065,6 +1080,21 @@ export async function ouvrirFeuilleLivraison(stop) {
       } else {
         const actSig = (etapeDef.actions || []).find((a) => a.bloc === 'signature');
         const avecSignature = Boolean(actSig) && actionApplicable(actSig, liv.reponses);
+        const sigFacultative = avecSignature && !actSig.obligatoire;
+        if (sigFacultative) {
+          btnSecondaireCloture = el('button', {
+            type: 'button',
+            className: 'lv-pill w',
+            text: 'Terminer sans signature',
+            on: {
+              click: () => {
+                etat.flushCommentaire?.();
+                void terminerSansSignature(etapeDef);
+              },
+            },
+          });
+          pied.append(btnSecondaireCloture);
+        }
         btnPrincipalPied = el('button', {
           type: 'button',
           className: 'lv-pill k',
