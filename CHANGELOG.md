@@ -1,5 +1,16 @@
 # Changelog — Prime Logistics
 
+## [1.7.1] — phase de tests des huit types de livraison — 2026-12-25
+
+Assets en `v288`. Aucune migration nouvelle.
+
+- **Collecte (`code-collecte.js`, `collecte-bordereau.js`, `BordereauService.php`, `resume.js`)** : l'état au dépôt (`Introuvable` / `Remise à un tiers`) prime désormais sur `Réserve` en conservant la réserve dans la description (colonne Motif du PDF) ; un code cité sans texte après (`EN-AAAAA :`) passe en `Réserve` avec `Sans précision` partout (téléphone, bureau, bordereau et PDF).
+- **Sécurité / écritures API (`public/assets/js/api.js`)** : ajout des 6 actions manquantes dans `WRITE_ACTIONS` (`unites.save`, `unites.supprimer`, `unites.replanifier`, `consignes.corriger`, `signalements.envoyer`, `unites.rendre`).
+- **Connexion et navigation initiale (`public/assets/js/auth.js`)** : `applyAuthOutcome()` n'écrase plus une session ouverte pendant la fin du chargeur (corrigeait un retour intempestif à l'écran de connexion) ; la redirection automatique vers `Type d'activité` ne s'exécute plus si l'admin a déjà ouvert un autre écran (`Équipe`, etc.).
+- **Restauration / CHR (`src/Repositories/ConsignesRepository.php`)** : correction d'un `TypeError` PHP 8.3 (HTTP 500) lors du verrouillage si un code de consigne est numérique (`(string)` sur `$code` et le libellé).
+- **Stabilité UI (`public/assets/js/ui/alertes-vues.js`)** : garde `typeof` avant `document.dispatchEvent(new CustomEvent(...))`.
+- **Tests V1.7.1 (123/123 suites OK)** : 16 nouvelles suites (`ActivitesTest.php`, `activites.test.mjs`, `DeposeTest.php`, `ColisTest.php`, `RestaurationTest.php`, `PharmacieTest.php`, `PalettesTest.php`, `CollecteTest.php`, `PersonnaliseTest.php`, `produits-frais.test.mjs`, `colis.test.mjs`, `restauration.test.mjs`, `pharmacie.test.mjs`, `palettes.test.mjs`, `collecte.test.mjs`, `personnalise.test.mjs`), 11 anciennes suites réconciliées, purges validées en copie isolée, contrôle visuel des captures des 8 types, ESLint `no-undef` à 0 erreur.
+
 ## [1.7.0.6] — fiche Collecte, dernière passe — 2026-12-25
 
 Assets en `v287`. Aucune migration nouvelle.

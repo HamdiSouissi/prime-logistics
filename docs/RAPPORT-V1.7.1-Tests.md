@@ -150,4 +150,13 @@ Images ouvertes et inspectées visuellement :
 *Non exécuté* : conversion des fichiers `.pdf` binaires en images PNG (`pdftoppm`, `magick` et `gs` absents de la machine). Les PDF eux-mêmes (bordereau et lettres de voiture 0/3/20 réserves) sont générés et validés (`%PDF-`) dans `CollecteTest.php` et `PalettesTest.php`.
 
 ## Lot 7 — Passe finale
-*(À exécuter)*
+
+- **ESLint `no-undef`** sur tout `public/assets/js/**/*.js` (ESLint v10.17.0, globaux navigateur standards) : **0 erreur, 0 warning**.
+- **Syntaxe** : `php -l` et `node --check` sur tous les fichiers modifiés : **0 erreur**.
+- **Version des assets** : incrémentée une seule fois de `v287` à **`v288`** (`public/index.php` et `public/sw.js`).
+- **Passe complète finale** (`node scripts/tests-complets.mjs`, 25 min 50 s) : **123 suites : 123 OK, 0 en échec, 0 bloquée(s)**.
+  - Référence avant nouveaux types : 107/107.
+  - Première passe V1.7.1 (lot 1) : 107 suites — 96 OK, 11 en échec, 0 bloquée.
+  - Passe finale V1.7.1 (lot 7) : **123 suites — 123 OK, 0 en échec, 0 bloquée**.
+- **Documentation** : `CHANGELOG.md` (entrée `1.7.1`) et en-tête de `docs/TESTS.md` mis à jour.
+- **Note `v16-e2e.test.mjs` M13** : affichage transitoire `undefined km · undefined → ~undefined` observé sur une carte Répartition pendant le test — à vérifier lors d'un prochain lot si reproductible hors mock.

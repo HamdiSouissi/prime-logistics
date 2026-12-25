@@ -1,4 +1,4 @@
-# Tests — Prime Logistics (passe complète du 23/12/2026 à 19 h 04, branche v1.7, v256, commit 591dbc4 : 107 suites, 107 OK ; suites V1.7 : `ForfaitsTest.php`, `ForfaitsQuotidienTest.php`, `InscriptionTest.php`, `StripeTest.php`, `FacturesTest.php`, `AdministrationTest.php`, `CheckServerTest.php`, `forfaits.test.mjs`, `compte-pause.test.mjs`, `accords.test.mjs`, `relance-calcul.test.mjs`, `equipe-lignes.test.mjs`, `comptes-locaux.test.mjs`, `inscription-hauteur.test.mjs`, `serveur-local.test.mjs`)
+# Tests — Prime Logistics (passe complète du 25/12/2026 à 17 h 35, branche v1.7.1, v288 : 123 suites, 123 OK, 0 échec, 0 bloquée ; nouvelles suites V1.7.1 : `ActivitesTest.php`, `DeposeTest.php`, `ColisTest.php`, `RestaurationTest.php`, `PharmacieTest.php`, `PalettesTest.php`, `CollecteTest.php`, `PersonnaliseTest.php`, `activites.test.mjs`, `produits-frais.test.mjs`, `colis.test.mjs`, `restauration.test.mjs`, `pharmacie.test.mjs`, `palettes.test.mjs`, `collecte.test.mjs`, `personnalise.test.mjs`)
 
 ## Comment lancer
 
