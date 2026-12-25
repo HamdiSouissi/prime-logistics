@@ -503,7 +503,7 @@ function ouvrirEssaiModale(contenu, type) {
   const defInit = compilerPourApercu(contenu, type);
   const livEssaiIndep = creerLivEssai(defInit, defInit.etapes?.[0]?.code ?? 'A');
   let modale = null;
-  const conteneur = el('div', { style: { height: '620px', display: 'flex', flexDirection: 'column' } });
+  const conteneur = el('div', { style: { height: '620px', display: 'flex', 'flex-direction': 'column' } });
   const maj = () => {
     const feuille = construireApercuTelephone(contenu, type, etapeIdx, {
       interactif: true,
@@ -799,7 +799,7 @@ function dessinerMobile(root) {
   const v = etat.versionUtilisee;
   const tb = barreTitre({ titre: 'Mon déroulé' });
   if (v) {
-    tb.querySelector('.tb-title')?.append(el('span', { className: 'lv-tag t-g', style: { marginLeft: '8px' }, text: `Version ${v.numero}` }));
+    tb.querySelector('.tb-title')?.append(el('span', { className: 'lv-tag t-g', style: { 'margin-left': '8px' }, text: `Version ${v.numero}` }));
   }
 
   const corps = el('div', { className: 'pe-s9-corps' });
@@ -868,6 +868,7 @@ function dessinerBureau(root) {
   const statutBtn = el('button', {
     type: 'button',
     className: 'lv-tag t-n pe-statut',
+    style: { 'margin-left': '8px' },
     attrs: { 'data-pe-statut': '1' },
     text: 'Brouillon enregistré',
     on: { click: () => { if (etat.statutSave === 'erreur') void envoyerSauvegarde(); } },
@@ -1383,6 +1384,9 @@ export function renderDeroule(root) {
       if (etat.brouillon && etat.statutSave === 'erreur' && !etat.enEnvoi) {
         void envoyerSauvegarde();
       }
+    });
+    window.matchMedia?.('(max-width: 767.98px)')?.addEventListener?.('change', () => {
+      if (etat.ecranActif && racine && !racine.hidden) dessiner();
     });
   }
   const entree = !etat.ecranActif;

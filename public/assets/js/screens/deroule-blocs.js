@@ -294,7 +294,7 @@ export function ouvrirReglageBloc({ bloc, etapes, mots, surValider }) {
       ]));
     } else if (copie.type === 'choix') {
       copie.reglages.options = Array.isArray(copie.reglages.options) ? copie.reglages.options : [{ id: 'o1', label: 'Oui' }, { id: 'o2', label: 'Non' }];
-      const zone = el('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } });
+      const zone = el('div', { style: { display: 'flex', 'flex-direction': 'column', gap: '8px' } });
       copie.reglages.options.forEach((opt, i) => {
         const inp = el('input', { className: 'pe-champ', attrs: { type: 'text', maxlength: '40', placeholder: `Réponse ${i + 1}`, value: opt.label || '' } });
         inp.addEventListener('input', () => { opt.label = inp.value.slice(0, 40); });
@@ -336,7 +336,7 @@ export function ouvrirReglageBloc({ bloc, etapes, mots, surValider }) {
     } else if (copie.type === 'compteur') {
       copie.reglages.lignes = Array.isArray(copie.reglages.lignes) && copie.reglages.lignes.length ? copie.reglages.lignes : [{ id: 'l1', label: 'Article' }];
       copie.reglages.colonnes = Array.isArray(copie.reglages.colonnes) && copie.reglages.colonnes.length ? copie.reglages.colonnes : ['Quantité'];
-      const zoneL = el('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } });
+      const zoneL = el('div', { style: { display: 'flex', 'flex-direction': 'column', gap: '8px' } });
       copie.reglages.lignes.forEach((l, i) => {
         const inp = el('input', { className: 'pe-champ', attrs: { type: 'text', maxlength: '40', placeholder: `Ligne ${i + 1}`, value: l.label || '' } });
         inp.addEventListener('input', () => { l.label = inp.value.slice(0, 40); });
@@ -398,7 +398,7 @@ export function ouvrirReglageBloc({ bloc, etapes, mots, surValider }) {
       );
     } else if (copie.type === 'reserves') {
       copie.reglages.types = Array.isArray(copie.reglages.types) && copie.reglages.types.length ? copie.reglages.types : ['Manquant', 'Endommagé', 'Autre'];
-      const zoneT = el('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } });
+      const zoneT = el('div', { style: { display: 'flex', 'flex-direction': 'column', gap: '8px' } });
       copie.reglages.types.forEach((t, i) => {
         const inp = el('input', { className: 'pe-champ', attrs: { type: 'text', maxlength: '40', value: t } });
         inp.addEventListener('input', () => { copie.reglages.types[i] = inp.value.slice(0, 40); });
@@ -460,7 +460,7 @@ export function ouvrirReglageBloc({ bloc, etapes, mots, surValider }) {
         btnSelon,
       ]),
       !choixPermis.length && !aCondition
-        ? el('div', { className: 'lv-sub', style: { marginTop: '6px' }, text: 'Ajoutez d’abord un bloc Choix avant celui-ci pour poser une condition.' })
+        ? el('div', { className: 'lv-sub', style: { 'margin-top': '6px' }, text: 'Ajoutez d’abord un bloc Choix avant celui-ci pour poser une condition.' })
         : null,
     ]));
 
@@ -500,7 +500,7 @@ export function ouvrirReglageBloc({ bloc, etapes, mots, surValider }) {
             },
           });
         }));
-        corps.append(el('div', { className: 'lv-card', style: { padding: '12px', display: 'flex', flexDirection: 'column', gap: '10px' } }, [
+        corps.append(el('div', { className: 'lv-card', style: { padding: '12px', display: 'flex', 'flex-direction': 'column', gap: '10px' } }, [
           el('label', { className: 'pe-si-ligne' }, [el('span', { className: 'lv-sub', text: 'Si' }), sel]),
           el('div', { className: 'pe-si-ligne' }, [el('span', { className: 'lv-sub', text: 'vaut' }), chips]),
         ]));
@@ -548,9 +548,9 @@ export function ouvrirTypesPoints({ contenu, surEnregistrer }) {
       copie[cle].duree = nv;
       dureeVal.textContent = `${nv} min`;
     };
-    return el('div', { className: 'lv-card', style: { padding: '14px', display: 'flex', flexDirection: 'column', gap: '12px' } }, [
+    return el('div', { className: 'lv-card', style: { padding: '14px', display: 'flex', 'flex-direction': 'column', gap: '12px' } }, [
       el('label', { className: 'co-bloc' }, [el('span', { className: 'pe-label' }, [el('span', { text: 'Nom affiché' })]), inp]),
-      el('div', { style: { display: 'flex', alignItems: 'center' } }, [
+      el('div', { style: { display: 'flex', 'align-items': 'center' } }, [
         el('span', { className: 'lv-grow pa-fort', text: 'Durée sur place' }),
         el('span', { className: 'pe-stepper', style: { width: '148px' } }, [
           el('button', { type: 'button', className: 'pe-step-btn', attrs: { 'aria-label': 'Retirer 5 minutes' }, on: { click: () => majDuree(-5) } }, [iconeLv('moins', { taille: 17 })]),
@@ -558,7 +558,7 @@ export function ouvrirTypesPoints({ contenu, surEnregistrer }) {
           el('button', { type: 'button', className: 'pe-step-btn', attrs: { 'aria-label': 'Ajouter 5 minutes' }, on: { click: () => majDuree(5) } }, [iconeLv('plus', { taille: 17 })]),
         ]),
       ]),
-      el('div', { style: { display: 'flex', alignItems: 'center' } }, [
+      el('div', { style: { display: 'flex', 'align-items': 'center' } }, [
         el('span', { className: 'lv-grow pa-fort', text: 'Déroulé' }),
         el('span', { className: 'lv-sub', text: `${etapes.length} étape${etapes.length > 1 ? 's' : ''}, ${nbBlocs} bloc${nbBlocs > 1 ? 's' : ''}` }),
       ]),
@@ -569,7 +569,7 @@ export function ouvrirTypesPoints({ contenu, surEnregistrer }) {
     el('div', { className: 'lv-sub', text: 'Deux types de points, chacun avec son nom, sa durée et son déroulé.' }),
     carteType('magasin'),
     carteType('boutique'),
-    el('div', { className: 'lv-sub', style: { textAlign: 'center' }, text: 'Enregistre dans le brouillon. Effet chez les chauffeurs après publication.' }),
+    el('div', { className: 'lv-sub', style: { 'text-align': 'center' }, text: 'Enregistre dans le brouillon. Effet chez les chauffeurs après publication.' }),
   );
 
   modale = ouvrirFeuille([
@@ -596,7 +596,7 @@ export function ouvrirMotifsEchec({ motifs, surEnregistrer }) {
 
   const dessiner = () => {
     corps.replaceChildren(el('div', { className: 'lv-sub', text: 'De 1 à 10 motifs proposés au chauffeur en cas d’échec. « Autre » est toujours présent.' }));
-    const liste = el('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } });
+    const liste = el('div', { style: { display: 'flex', 'flex-direction': 'column', gap: '8px' } });
     copie.forEach((m, i) => {
       const inp = el('input', { className: 'pe-champ', attrs: { type: 'text', maxlength: '60', value: m.label || '' } });
       inp.addEventListener('input', () => { m.label = inp.value.slice(0, 60); });
@@ -686,7 +686,7 @@ export function ouvrirVerification({ contenu, erreurs, surAction, surPublier }) 
   if (bons.length) {
     corps.append(
       el('div', { className: 'lv-cap' }, [el('span', { text: 'DÉJÀ BON' })]),
-      el('div', { className: 'lv-card' }, bons.map((txt) => el('div', { className: 'lv-row', style: { minHeight: '42px' } }, [
+      el('div', { className: 'lv-card' }, bons.map((txt) => el('div', { className: 'lv-row', style: { 'min-height': '42px' } }, [
         el('span', { style: { color: '#1E7A38' } }, [iconeLv('coche', { taille: 17, epaisseur: 2.8 })]),
         el('span', { text: txt }),
       ]))),
@@ -741,7 +741,7 @@ export function ouvrirPublication({ contenu, contenuPublie, versionCourante, sur
     if (changements.length) {
       corps.append(el('div', { className: 'lv-card' }, changements.slice(0, 30).map((c) => {
         const [cls, lbl] = tagGenre[c.genre] ?? ['t-n', c.genre];
-        return el('div', { className: 'lv-row', style: { minHeight: '42px' } }, [
+        return el('div', { className: 'lv-row', style: { 'min-height': '42px' } }, [
           el('span', { className: `lv-tag ${cls}`, text: lbl }),
           el('span', { className: 'lv-grow', text: `${c.contexte} · ${c.texte}` }),
         ]);
@@ -829,7 +829,7 @@ export function ouvrirVersions({ versions, versionUtilisee, nbChangements, majLe
     rangees.push(el('div', { className: 'lv-row' }, [
       el('span', { className: 'lv-grow' }, [
         el('b', { text: `Version ${v.numero}` }),
-        v.note ? el('div', { style: { fontSize: '13px', color: '#3A3A3C' }, text: v.note }) : null,
+        v.note ? el('div', { style: { 'font-size': '13px', color: '#3A3A3C' }, text: v.note }) : null,
         el('div', { className: 'lv-sub', text: [fmtDate(v.publie_le), v.publie_par_nom].filter(Boolean).join(' · ') }),
       ]),
       utilisee
