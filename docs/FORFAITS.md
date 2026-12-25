@@ -24,17 +24,18 @@ cadenas qui ouvre « Mon forfait ». Sinon : disponible. Table dans
 
 | Module | Fonction du forfait | Activités qui l'utilisent |
 |---|---|---|
-| `unites` (colis, bacs, palettes, unités) | `preuves` | Colis, Pharmacie & santé, Messagerie palettes, Collecte & enlèvement |
+| `unites` (colis, bacs, palettes, unités) | `preuves` | Colis, Pharmacie & santé, Messagerie palettes, Collecte & enlèvement, Personnalisé (si bloc Scan) |
 | `demandes` | `preuves` | Collecte & enlèvement |
 | `signalements` | `preuves` | Pharmacie & santé |
-| `reserves` | `preuves` | Messagerie palettes |
+| `reserves` | `preuves` | Messagerie palettes, Personnalisé (si bloc Réserve) |
 | `consignes` | `preuves` | Restauration / CHR, Messagerie palettes |
-| `produits` | `produits_saisie` | Produits frais, Dépose, Restauration / CHR |
+| `produits` | `produits_saisie` | Produits frais, Dépose, Restauration / CHR, Personnalisé (si bloc Bon de livraison) |
 | `preparation` | `preparation` | Produits frais, Restauration / CHR |
 | `perimes` | `magasin` | Produits frais |
 
 Déroulé suivi : sans `preuves`, « Livré » ou « Échec » avec les mots de l'activité ; avec `preuves` sans
 `magasin`, Produits frais suit la dépose avec bon de livraison ; sinon les protocoles de l'activité.
+L'éditeur de déroulé « Personnalisé » (`deroule.*`) demande le rôle `admin` et la fonction `preuves` (Pro).
 Une tournée commencée garde le déroulé avec lequel elle a commencé. Aucun envoi du téléphone n'est
 refusé à cause de l'activité ou du forfait.
 

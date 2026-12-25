@@ -137,3 +137,11 @@ ses actions est journalisée et signalée par e-mail aux personnes concernées.
 - Données : demandes d'enlèvement (expéditeur, créneau, consigne, adresse e-mail de l'expéditeur, contenu et poids) ; unités collectées (code, état à l'enlèvement et au déchargement au dépôt, note) ; état de l'emballage, défauts et photos ; nom et signature de l'expéditeur ; bordereaux de prise en charge (numéro, instantané des unités, adresse e-mail destinataire, état d'envoi) ; écarts au dépôt (type, note, suite donnée, nom de la personne qui clôt).
 - Conservation : un bordereau est lié à sa livraison (`ON DELETE CASCADE`) et est supprimé automatiquement avec elle (suppression d'historique ou suppression de l'entreprise). Les unités suivent la durée de purge des unités (12 mois par défaut via `php scripts/purge.php`), les écarts clos suivent la durée de conservation des fiches (un écart ouvert n'est jamais purgé), et les photos/signatures suivent `photos_conservation_j`.
 - Accès : demandes, bordereaux et écarts réservés à l'administrateur et au dispatcher (strictement cloisonnés par entreprise) ; le chauffeur ne voit que les enlèvements et bordereaux de ses tournées.
+
+
+---
+
+# V1.7.0.6 — Activité « Personnalisé »
+
+- **Responsabilité des questions** : l'administrateur choisit librement les questions et preuves demandées à ses chauffeurs dans son déroulé ; il répond des données personnelles qu'il décide d'y collecter.
+- **Suppression avec l'entreprise** : les tables `deroules_brouillons` et `deroules_versions` sont liées à `entreprises (id)` avec `ON DELETE CASCADE` et disparaissent automatiquement lors de la suppression de l'entreprise.

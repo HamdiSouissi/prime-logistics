@@ -5,7 +5,7 @@
    ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const ASSET_VERSION = 'v282';
+const ASSET_VERSION = 'v283';
 // Calculée : le nom des caches suit toujours la version des ressources.
 const VERSION = `prime-${ASSET_VERSION}`;
 const SHELL_CACHE = VERSION + '-shell';
@@ -23,6 +23,7 @@ const SHELL_ASSETS = [
   '/assets/js/public/commun.js',
   '/assets/css/forfait.css',
   '/assets/css/administration.css',
+  '/assets/css/personnalise.css',
   '/assets/js/forfait.js',
   '/assets/js/factures.js',
   '/assets/js/administration.js',
@@ -78,6 +79,8 @@ const SHELL_ASSETS = [
   '/assets/js/livraison/blocs/saisie_produits.js',
   '/assets/js/livraison/blocs/mesure.js',
   '/assets/js/livraison/blocs/compteur_liste.js',
+  '/assets/js/livraison/blocs/compteur.js',
+  '/assets/js/livraison/deroule-verifier.js',
   '/assets/js/livraison/blocs/liste_bl_feuille.js',
   '/assets/js/livraison/consignes.js',
   '/assets/js/screens/consignes.js',
@@ -132,6 +135,8 @@ const SHELL_ASSETS = [
   '/assets/js/screens/planning.js',
   '/assets/js/screens/activite.js',
   '/assets/js/screens/parametres-livraison.js',
+  '/assets/js/screens/deroule-blocs.js',
+  '/assets/js/screens/deroule.js',
   '/assets/js/screens/produits.js',
   '/assets/js/screens/colis.js',
   '/assets/js/screens/palettes-bureau.js',

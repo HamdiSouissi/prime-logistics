@@ -34,3 +34,9 @@ Idempotente, avec les tests `information_schema`, exécutée deux fois sur la ba
 - Une version de protocole existante : les livraisons enregistrées la relisent.
 - Les valeurs stockées `magasin` et `boutique`, et `tournees.activite` après la création de la tournée.
 - Le forfait ne décide jamais de l'activité.
+
+## 7. Ajouter un bloc à la bibliothèque « Personnalisé » (V1.7.0.6)
+1. **Moteur** : implémenter le bloc côté serveur (`src/Services/Livraison/Blocs/`) et côté téléphone (`public/assets/js/livraison/blocs/`), l'enregistrer dans `Registre.php`, `blocs/index.js` et `SHELL_ASSETS` de `public/sw.js`.
+2. **Compilation & nettoyage** : ajouter le type à `Personnalise::TYPES_BLOCS`, sa compilation dans `Personnalise::compiler()`, son nettoyage champ par champ dans `DerouleService::nettoyerReglages()`, et sa vérification identique dans `DerouleService::verifier()` et `public/assets/js/livraison/deroule-verifier.js` (y compris `compilerPourApercu()`).
+3. **Éditeur** : ajouter l'entrée dans `CATALOGUE_BLOCS` et son formulaire de réglages dans `public/assets/js/screens/deroule-blocs.js`.
+4. **Résumé & fiche** : ajouter son affichage dans `resumeReponses` (`blocs/resume.js`) et `construireSectionsEtapes` (`fiche.js`), en respectant `visible_fiche` et `actionApplicable`.

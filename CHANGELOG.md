@@ -2,10 +2,12 @@
 
 ## [1.7.0.6] — 2026-12-25
 
-**Migration `032_personnalise` à appliquer.** En cours.
+Assets en `v283`. **Migration `032_personnalise` à appliquer.** Non testée.
 
 ### Nouveau : activité Personnalisé
-- L'administrateur construit son propre déroulé de livraison par blocs (photo, case à cocher, choix, texte, température, compteur, bon de livraison, scan d'unités, réserve, résumé, signature), le vérifie et le publie à ses chauffeurs.
+- Éditeur de déroulé bureau (« Mon déroulé », S1 à S9) : partir d'un modèle parmi les 7 activités ou de zéro, 2 à 6 étapes, 11 blocs (dont le nouveau bloc Compteur libre), conditions « Selon une réponse », enregistrement automatique avec gestion de conflit, vérification guidée, publication transactionnelle et historique/reprise de versions.
+- Aperçu et essai chauffeur en mémoire avec les mêmes blocs que le terrain.
+- Chauffeur et fiche (S10 à S13) : cases groupées en une carte, choix en mode question sans interférer avec le mode de remise, effacement complet des réponses et photos sous condition, résumé des réponses, fiche par étapes (mobile, bureau et PDF) figée sur les mots de sa version.
 
 ## [1.7.0.5] — 2026-12-24
 
