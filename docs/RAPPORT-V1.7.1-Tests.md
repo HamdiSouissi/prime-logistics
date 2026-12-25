@@ -117,7 +117,21 @@ Bilans : `ActivitesTest.php` **75/75 OK** · `activites.test.mjs` **16/16 OK**. 
 | Personnalisé | 7 modèles + `zero`, condition vers bloc après refusée (`CONDITION_ORDRE`), conflit de révision (409), brouillon valide (`<b>x</b>` + 80 car, signature facultative), double appui `Publier` = 1 version, droits, isolation, aller-retour Colis → Personnalisé (`PersonnaliseTest.php`), 360 px sans débordement (`personnalise.test.mjs`) | Annexe / Correctifs-2 : renommage étape x3 en UI, 2 boutons empilés en 360 px interactif, essai en mémoire brouillon « caisse » pendant Restauration, lettre de voiture Scan + Réserve |
 
 ## Lot 5 — Purges (copie isolée)
-*(À exécuter)*
+
+Exécutées exclusivement dans `C:\Users\hamdi\AppData\Local\Temp\pl-purge-test-v171` (sans copier `config/config.php` ni `storage/` réel ; base dédiée `prime_logistics_test_purge` ; chemin complet vérifié avant chaque lancement).
+
+| Cas | Résultat |
+|---|---|
+| Pharmacie 13 mois : signature conservée (5 ans) | **exécuté OK** |
+| Pharmacie 13 mois : photo ordinaire > 90 j effacée (fichier + ligne) | **exécuté OK** |
+| Pharmacie 13 mois : photo de signalement non clos conservée | **exécuté OK** |
+| Colis > 90 j : photo effacée | **exécuté OK** |
+| Isolation multi-entreprise : photo entreprise B (conservation 730 j) conservée | **exécuté OK** |
+| `purge.php --mois=12` : positions de plus de 12 mois mises à `NULL`, livraison pharmacie conservée | **exécuté OK** |
+| Bordereau supprimé en cascade avec sa livraison | **exécuté OK** |
+| Copie isolée et base `prime_logistics_test_purge` supprimées | **exécuté OK** |
+
+Bilan : **9/9 OK**. Aucun défaut trouvé. `purge.php` et `purge-medias.php` n'ont jamais été lancés dans le dossier de travail.
 
 ## Lot 6 — Contrôle visuel
 *(À exécuter)*
