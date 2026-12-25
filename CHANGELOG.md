@@ -1,5 +1,12 @@
 # Changelog — Prime Logistics
 
+## [1.7.0.6] — 2026-12-25
+
+**Migration `032_personnalise` à appliquer.** En cours.
+
+### Nouveau : activité Personnalisé
+- L'administrateur construit son propre déroulé de livraison par blocs (photo, case à cocher, choix, texte, température, compteur, bon de livraison, scan d'unités, réserve, résumé, signature), le vérifie et le publie à ses chauffeurs.
+
 ## [1.7.0.5] — 2026-12-24
 
 Assets en `v282`. **Migration `031_collecte` à appliquer.** Non testée.
