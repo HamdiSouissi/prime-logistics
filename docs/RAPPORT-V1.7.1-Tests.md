@@ -133,8 +133,21 @@ Exécutées exclusivement dans `C:\Users\hamdi\AppData\Local\Temp\pl-purge-test-
 
 Bilan : **9/9 OK**. Aucun défaut trouvé. `purge.php` et `purge-medias.php` n'ont jamais été lancés dans le dossier de travail.
 
-## Lot 6 — Contrôle visuel
-*(À exécuter)*
+## Lot 6 — Contrôle visuel (`tests/output/v1.7.1/`)
+
+21 captures PNG générées sur de vraies livraisons (`produits_frais`, `colis`, `chr`, `pharmacie`, `palettes`, `collecte`, `personnalise` — écran bureau, fiche bureau 1440×900, fiche téléphone 390×844).
+
+Images ouvertes et inspectées visuellement :
+- `colis-fiche-bureau.png` : **OK** — net, `Colis remis 1 sur 1`, `PL-E2E-0001 | Carton standard | Remis`, aucun chevauchement ni accent cassé.
+- `pharmacie-fiche-tel.png` : **OK** — `Bacs remis 1 sur 1`, `BAC-E2E-01 · 2–8 °C · Remis`, `Pharmacien · signé à 18:07`.
+- `chr-fiche-bureau.png` : **OK** — `Consignes` à gauche, `Fût 30 L | 2 | 1 | 1`, `4 °C`, `−19 °C`, `Produit manquant`.
+- `produits_frais-fiche-bureau.png` : **OK** — `BON DE LIVRAISON · 1 ÉCART`, `6 PHOTOS`, `Périmés retirés 0`.
+- `collecte-fiche-bureau.png` & `collecte-fiche-tel.png` : **OK** — preuve visuelle du lot 1 : `EN-S76M2` affiché `Sans précision` avec badge `Réserve`, poids `12,75 kg`. Détail mineur : `0 min` passe à la ligne sur 390 px.
+- `palettes-fiche-bureau.png` : **OK** — `1 sur 1`, `420 kg`, SSCC `334123456789012345`, `Livrée`.
+- `personnalise-bureau-deroule.png` : **OK** — éditeur `Mon déroulé`, condition `Si « Non »`, aperçu téléphone cadré.
+
+*Observation mineure* : en arrière-plan de `collecte-fiche-bureau.png`, l'onglet gauche affiche `Unités` / `Attendues` / `Livrées` (à contrôler par Hamdi).
+*Non exécuté* : conversion des fichiers `.pdf` binaires en images PNG (`pdftoppm`, `magick` et `gs` absents de la machine). Les PDF eux-mêmes (bordereau et lettres de voiture 0/3/20 réserves) sont générés et validés (`%PDF-`) dans `CollecteTest.php` et `PalettesTest.php`.
 
 ## Lot 7 — Passe finale
 *(À exécuter)*
