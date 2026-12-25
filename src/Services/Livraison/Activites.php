@@ -393,6 +393,8 @@ final class Activites
                 'terminer' => 'Terminer la collecte',
                 'echec' => 'Enlèvement impossible',
                 'verrouillee' => 'Une fois terminée, la collecte ne peut plus être modifiée.',
+                'fait_singulier' => 'Enlevée',
+                'fait_pluriel' => 'Enlevées',
             ],
             'inclus' => [
                 'Demandes avec créneau, répétées chaque semaine',

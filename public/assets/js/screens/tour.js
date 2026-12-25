@@ -414,7 +414,9 @@ export function renderTour(root, state) {
       const elP = tuiles.querySelector('[data-en-poids]');
       if (elU) elU.textContent = `${unites.length} unité${unites.length > 1 ? 's' : ''}`;
       if (elP) elP.textContent = poidsG > 0 ? `${Math.round(poidsG / 1000).toLocaleString('fr-FR')} kg` : '—';
-      listeCarte.replaceChildren(...tour.order.map((stop, idx) => {
+      const stopById = new Map((state.stops || []).map((s) => [s.id, s]));
+      listeCarte.replaceChildren(...tour.order.map((item, idx) => {
+        const stop = typeof item === 'string' ? (stopById.get(item) || { id: item }) : item;
         const nb = parLieu.get(stop.placeId ?? stop.id) || 0;
         const cr = stop.window ? windowLabel(stop.window) : (stop.creneau_debut || stop.creneau_fin ? windowLabel({ start: stop.creneau_debut, end: stop.creneau_fin }) : 'Sans créneau');
         return el('div', { className: 'en-arret-row' }, [

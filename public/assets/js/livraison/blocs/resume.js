@@ -132,51 +132,65 @@ export default {
     if (!tableaux.includes('unites') || tableaux.includes('bl')) ajouter('liste_bl_modifiable');
     if (tableaux.includes('consignes')) ajouter('compteur_liste');
 
-    const repResume = reponseEtape(etapeDef.code);
-    const valInitCom = String(repResume._commentaire?.texte || '');
-    const compteurCom = el('span', { text: `${valInitCom.length} / 500` });
-    frag.append(el('div', { className: 'lv-cap' }, [
-      el('span', { text: 'COMMENTAIRE · FACULTATIF' }),
-      compteurCom,
-    ]));
-    const taCom = el('textarea', {
-      attrs: {
-        rows: '3',
-        maxlength: '500',
-        placeholder: 'Ex. : quai encombré, responsable absent à l’arrivée, produit abîmé…',
-        'aria-label': 'Commentaire sur la livraison (facultatif)',
-      },
-    });
-    taCom.style.cssText = 'width:100%;box-sizing:border-box;border:0;background:transparent;font:inherit;font-size:15px;color:#1C1C1E;padding:10px 12px;resize:none;outline:none;min-height:76px';
-    taCom.value = valInitCom;
-    const sauverCommentaire = () => {
-      const texte = taCom.value.trim().slice(0, 500);
-      if (texte) reponseEtape(etapeDef.code)._commentaire = { texte };
-      else delete reponseEtape(etapeDef.code)._commentaire;
-      void sauverLivraisonLocale(liv);
-    };
-    etat.flushCommentaire = () => {
-      if (etat.minuterieCommentaire) {
-        window.clearTimeout(etat.minuterieCommentaire);
-        etat.minuterieCommentaire = 0;
-        sauverCommentaire();
-      }
-    };
-    taCom.addEventListener('input', () => {
-      compteurCom.textContent = `${taCom.value.length} / 500`;
-      window.clearTimeout(etat.minuterieCommentaire);
-      etat.minuterieCommentaire = window.setTimeout(() => {
-        etat.minuterieCommentaire = 0;
-        sauverCommentaire();
-      }, 400);
-    });
-    frag.append(el('div', { className: 'lv-card' }, [taCom]));
-    if (contexte.cartes) {
-      frag.append(el('div', { className: 'co-verrou' }, [
-        iconeLv('cadenas', { taille: 16, couleur: '#545458' }),
-        el('span', { text: libelleActivite('verrouillee', 'Une fois terminée, la livraison ne peut plus être modifiée.') }),
-      ]));
+    if (contexte.commentaireApresCloture) {
+      return frag;
     }
+
+    frag.append(rendreCommentaire(contexte));
     return frag;
   },
 };
+
+/** Zone commentaire facultatif + verrou, séparable pour E5 (collecte) où elle passe après nom/e-mail. */
+export function rendreCommentaire(contexte) {
+  const { etape: etapeDef, liv, etat, reponseEtape, sauverLivraisonLocale } = contexte;
+  const frag = document.createDocumentFragment();
+  const repResume = reponseEtape(etapeDef.code);
+  const valInitCom = String(repResume._commentaire?.texte || '');
+  const compteurCom = el('span', { text: `${valInitCom.length} / 500` });
+  frag.append(el('div', { className: 'lv-cap' }, [
+    el('span', { text: 'COMMENTAIRE · FACULTATIF' }),
+    compteurCom,
+  ]));
+  const taCom = el('textarea', {
+    attrs: {
+      rows: '3',
+      maxlength: '500',
+      placeholder: estSensCollecte()
+        ? 'Ex. : accès difficile, unité supplémentaire, consigne particulière…'
+        : 'Ex. : quai encombré, responsable absent à l’arrivée, produit abîmé…',
+      'aria-label': estSensCollecte() ? 'Commentaire sur la collecte (facultatif)' : 'Commentaire sur la livraison (facultatif)',
+    },
+  });
+  taCom.style.cssText = 'width:100%;box-sizing:border-box;border:0;background:transparent;font:inherit;font-size:15px;color:#1C1C1E;padding:10px 12px;resize:none;outline:none;min-height:76px';
+  taCom.value = valInitCom;
+  const sauverCommentaire = () => {
+    const texte = taCom.value.trim().slice(0, 500);
+    if (texte) reponseEtape(etapeDef.code)._commentaire = { texte };
+    else delete reponseEtape(etapeDef.code)._commentaire;
+    void sauverLivraisonLocale(liv);
+  };
+  etat.flushCommentaire = () => {
+    if (etat.minuterieCommentaire) {
+      window.clearTimeout(etat.minuterieCommentaire);
+      etat.minuterieCommentaire = 0;
+      sauverCommentaire();
+    }
+  };
+  taCom.addEventListener('input', () => {
+    compteurCom.textContent = `${taCom.value.length} / 500`;
+    window.clearTimeout(etat.minuterieCommentaire);
+    etat.minuterieCommentaire = window.setTimeout(() => {
+      etat.minuterieCommentaire = 0;
+      sauverCommentaire();
+    }, 400);
+  });
+  frag.append(el('div', { className: 'lv-card' }, [taCom]));
+  if (contexte.cartes) {
+    frag.append(el('div', { className: 'co-verrou' }, [
+      iconeLv('cadenas', { taille: 16, couleur: '#545458' }),
+      el('span', { text: libelleActivite('verrouillee', 'Une fois terminée, la livraison ne peut plus être modifiée.') }),
+    ]));
+  }
+  return frag;
+}

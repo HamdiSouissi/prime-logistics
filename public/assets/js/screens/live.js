@@ -24,7 +24,7 @@ import { iconeLv } from '../livraison/ui.js';
 import { fitCurrentBounds } from '../map.js';
 import { nomArret } from '../v11.js';
 import { cityOf, primaryButton, secondaryButton, sectionTitle, sheetHeader, splitLabel, stopLabelContent } from '../ui/clarte.js';
-import { libelleTypePoint, derouleActif } from '../activite-config.js';
+import { libelleTypePoint, derouleActif, libelleActivite } from '../activite-config.js';
 
 /** Recadre la carte quand l'animation d'entrée du panneau est finie : la géométrie est alors stable. */
 function fitAfterEntryAnimation() {
@@ -279,7 +279,7 @@ function stopLine(stop, { active, eta, tour }) {
   let dot; let right; let tone = '';
   if (state === 'done') {
     dot = el('span', { className: 'pl-dot pl-dot--done pl-dot--sm', attrs: { 'aria-label': `Arrêt ${stop.order} livré` } }, [icon('check2', 13, { stroke: 3 })]);
-    right = `Livrée ${clock(stop.doneAt)}`; tone = 'success';
+    right = `${libelleActivite('fait_singulier', 'Livrée')} ${clock(stop.doneAt)}`; tone = 'success';
   } else if (state === 'failed') {
     dot = el('span', { className: 'pl-dot pl-dot--failed pl-dot--sm', attrs: { 'aria-label': `Arrêt ${stop.order} en échec` } }, [icon('close', 12, { stroke: 3 })]);
     right = `Échec ${clock(stop.failedAt ?? stop.doneAt)}`; tone = 'danger';

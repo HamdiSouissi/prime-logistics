@@ -7,7 +7,7 @@ import { getPlaces, putPlace, makeId, normalizeSearchKey } from './storage.js';
 import { show } from './ui/island.js';
 import { splitLabel } from './ui/clarte.js';
 import { normalizeContact, normalizePlaceName, proposePlaceName } from './v11.js';
-import { libelleTypePoint, estOuvert, motUnite, uniteActivite } from './activite-config.js';
+import { libelleTypePoint, estOuvert, libelleActivite, motUnite, uniteActivite } from './activite-config.js';
 import { dateLocaleIso } from './ui/format.js';
 
 const LOT = 10;
@@ -633,5 +633,5 @@ function windowText(win) {
 }
 
 function statusLabel(status) {
-  return { done: 'Livrée', failed: 'Échec', skipped: 'Passé' }[status] ?? '';
+  return { done: libelleActivite('fait_singulier', 'Livrée'), failed: 'Échec', skipped: 'Passé' }[status] ?? '';
 }

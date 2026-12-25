@@ -127,14 +127,25 @@ $router->register('live.today', static function (Request $request) use ($session
     $statutsArrets = ['fait' => 'livre', 'deja_fait' => 'livre',
         'echec_reussi' => 'echec', 'echec_echoue' => 'echec', 'echec' => 'echec',
         'saute' => 'saute', 'prevu' => 'a_venir'];
-    // V1.7.0.1 : colis du jour, par point.
+    // V1.7.0.1 : colis du jour, par point. V1.7.0.5 : total d'unités du jour pour la barre de menus collecte.
     $colisParLieu = [];
+    $unitesJour = null;
     if (\PrimeLogistics\Repositories\UnitesRepository::tablePresente($pdo)) {
-        foreach ((new \PrimeLogistics\Repositories\UnitesRepository($pdo, $entrepriseId))->liste($date) as $u) {
+        $unitesListe = (new \PrimeLogistics\Repositories\UnitesRepository($pdo, $entrepriseId))->liste($date);
+        $uEnlevees = 0;
+        $uCollecteTotal = 0;
+        foreach ($unitesListe as $u) {
+            if (($u['sens'] ?? '') === 'collecte') {
+                $uCollecteTotal++;
+                if ((string) ($u['statut'] ?? '') === 'collecte') {
+                    $uEnlevees++;
+                }
+            }
             if ($u['lieu_id'] !== null) {
                 $colisParLieu[(string) $u['lieu_id']][] = ['code' => (string) $u['code'], 'statut' => (string) $u['statut']];
             }
         }
+        $unitesJour = ['enlevees' => $uEnlevees, 'total' => $uCollecteTotal];
     }
     $construireTournee = static function (array $t) use ($compteurs, $pauses, $arretsParTournee, $plansParTournee, $statutsArrets, $initiales, $enSecondes, $maintenant, $colisParLieu, $suiviPreuves): array {
         $id = (string) $t['id'];
@@ -357,7 +368,9 @@ $router->register('live.today', static function (Request $request) use ($session
         return $tournee;
     }, $liste);
     // V1.7.0.3 — Signalements du jour et tous les « nouveaux », en une requête groupée.
-    $reponse = ['tours' => $liste] + ($seuilAttente !== null ? ['attente_alerte_min' => $seuilAttente] : []);
+    $reponse = ['tours' => $liste]
+        + ($seuilAttente !== null ? ['attente_alerte_min' => $seuilAttente] : [])
+        + ($unitesJour !== null ? ['unites' => $unitesJour] : []);
     $signalements = [];
     if (\PrimeLogistics\Repositories\SignalementsRepository::tablePresente($pdo)) {
         $signalements = array_map(
@@ -369,7 +382,7 @@ $router->register('live.today', static function (Request $request) use ($session
         }
     }
     // Le seuil d'attente fait partie du contenu : sans lui, un écran ouvert garderait l'ancien (304).
-    $contenu = $seuilAttente !== null ? [$pourEtag, $signalements, $seuilAttente] : [$pourEtag, $signalements];
+    $contenu = [$pourEtag, $signalements, $seuilAttente, $unitesJour];
     $etag = sha1((string) json_encode($contenu, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
     Response::successAvecEtag($reponse, $etag);
 });

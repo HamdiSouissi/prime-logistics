@@ -86,7 +86,7 @@ final class Collecte
                             'code' => 'defaut',
                             'bloc' => 'texte',
                             'libelle' => 'Qu’est-ce qui est abîmé ?',
-                            'titre' => 'DÉFAUT CONSTATÉ',
+                            'titre' => 'QU’EST-CE QUI EST ABÎMÉ ?',
                             'obligatoire' => true,
                             'puces_unites' => true,
                             'si' => ['etape' => 'B', 'action' => 'emballage', 'valeurs' => ['abime']],

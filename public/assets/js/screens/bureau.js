@@ -3,7 +3,7 @@
 // phrase d'explication et aucune donnée (jamais de chiffres fictifs).
 // « Points » rejoint le carnet des lieux au lot suivant du design.
 
-import { accord, derouleActif, motUnite } from '../activite-config.js';
+import { accord, derouleActif, libelleActivite, motUnite } from '../activite-config.js';
 import { boutonLettreVoiture, ouvrirLettreVoiture } from '../lettre-voiture.js';
 import { clear, el } from '../ui/dom.js';
 import { apiRequest } from '../api.js';
@@ -265,7 +265,8 @@ function renderDetailTournee(root, tour) {
       if (estLivree) {
         rond = el('span', { className: 'n n--done', text: '✓', attrs: { 'aria-hidden': 'true' } });
         nomClasse = 'ell sd-stop-name sd-stop-name--done';
-        droite = el('span', { className: 'num sd-stop-status-ok', text: heureDone !== '—' ? `Livrée ${heureDone}` : 'Livrée' });
+        const lblFait = libelleActivite('fait_singulier', 'Livrée');
+        droite = el('span', { className: 'num sd-stop-status-ok', text: heureDone !== '—' ? `${lblFait} ${heureDone}` : lblFait });
       } else if (estEnCoursLiv) {
         rond = el('span', { className: 'n n--current', style: { background: couleur }, text: num });
         nomClasse = 'ell sd-stop-name sd-stop-name--current';
@@ -345,7 +346,7 @@ function renderDetailTournee(root, tour) {
       return el('div', { className: 'row' }, [
         el('span', { className: 'n n--done', text: '✓', attrs: { 'aria-hidden': 'true' } }),
         el('span', { className: 'ell sd-stop-body sd-stop-name sd-stop-name--done', text: arret.nom || `Arrêt ${num}` }),
-        el('span', { className: 'num sd-stop-status-ok', text: heureDone !== '—' ? `Livrée ${heureDone}` : 'Livrée' }),
+        el('span', { className: 'num sd-stop-status-ok', text: heureDone !== '—' ? `${libelleActivite('fait_singulier', 'Livrée')} ${heureDone}` : libelleActivite('fait_singulier', 'Livrée') }),
       ]);
     }
     if (echec) {

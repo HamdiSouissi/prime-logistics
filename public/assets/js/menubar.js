@@ -43,7 +43,7 @@ import {
   marquerToutLu,
 } from './menubar-notifs.js';
 import { dateLocaleIso } from './ui/format.js';
-import { activiteCourante, estOuvert, estSensCollecte, etatModule, motUnite, titreUnite, uniteActivite } from './activite-config.js';
+import { activiteCourante, estOuvert, estSensCollecte, etatModule, libelleActivite, motUnite, titreUnite, uniteActivite } from './activite-config.js';
 
 const DESKTOP_QUERY = '(min-width: 1024px) and (min-height: 600px)';
 
@@ -87,6 +87,7 @@ let panneauOuvert = null; // { id, bouton, panneau, estMenuGauche, onFermer }
 let dialogueOuvert = null; // { backdrop, cleanupFocus }
 let derniersCompteurs = { points: null, tournees: null, problemes: null };
 let dernierResume = resumeLive([]);
+let dernierUnites = null;
 let dernierRecuLe = 0;
 let minuteurDirectMaj = 0;
 let minuteurMeteo = 0;
@@ -1180,6 +1181,7 @@ export function initBarreMenus() {
   abonnerLive(({ data, recuLe }) => {
     dernierRecuLe = recuLe;
     dernierResume = resumeLive(data?.tours);
+    dernierUnites = data?.unites ?? null;
     majIndicateursDirect();
     if (panneauOuvert?.id === 'direct') {
       remplirPanneauDirect();
@@ -1501,20 +1503,44 @@ function majIndicateursDirect() {
     }
   }
 
-  // Livrés du jour
-  uiDroite.livresBtn.hidden = r.total === 0;
-  if (r.total > 0) {
-    uiDroite.livresNum.textContent = String(r.livres);
-    uiDroite.livresTot.textContent = estSensCollecte() ? `/${r.total} ${motUnite(r.total)} enlevées` : `/${r.total}`;
-    const rempli = Math.round((37.7 * r.livres / r.total) * 10) / 10;
-    if (uiDroite.livresArc) {
-      uiDroite.livresArc.style.display = r.livres === 0 ? 'none' : '';
-      uiDroite.livresArc.setAttribute('stroke-dasharray', `${rempli} 40`);
+  // Livrés / Unités enlevées du jour
+  if (estSensCollecte()) {
+    const uTot = Number(dernierUnites?.total ?? 0);
+    const uEnl = Number(dernierUnites?.enlevees ?? 0);
+    uiDroite.livresBtn.hidden = uTot === 0;
+    if (uTot > 0) {
+      uiDroite.livresNum.textContent = String(uEnl);
+      uiDroite.livresTot.textContent = `/${uTot}`;
+      uiDroite.livresLbl.textContent = ` ${motUnite(uTot)} enlevée${uTot > 1 ? 's' : ''}`;
+      const rempli = Math.round((37.7 * uEnl / uTot) * 10) / 10;
+      if (uiDroite.livresArc) {
+        uiDroite.livresArc.style.display = uEnl === 0 ? 'none' : '';
+        uiDroite.livresArc.setAttribute('stroke-dasharray', `${rempli} 40`);
+      }
+      uiDroite.livresBtn.setAttribute(
+        'aria-label',
+        `${uEnl} ${motUnite(uEnl)} sur ${uTot} enlevée${uEnl > 1 ? 's' : ''}`,
+      );
     }
-    uiDroite.livresBtn.setAttribute(
-      'aria-label',
-      `${r.livres} livraison${r.livres > 1 ? 's' : ''} sur ${r.total} effectuée${r.livres > 1 ? 's' : ''}`,
-    );
+  } else {
+    uiDroite.livresBtn.hidden = r.total === 0;
+    if (r.total > 0) {
+      uiDroite.livresNum.textContent = String(r.livres);
+      uiDroite.livresTot.textContent = `/${r.total}`;
+      uiDroite.livresLbl.textContent = ' livrés';
+      const rempli = Math.round((37.7 * r.livres / r.total) * 10) / 10;
+      if (uiDroite.livresArc) {
+        uiDroite.livresArc.style.display = r.livres === 0 ? 'none' : '';
+        uiDroite.livresArc.setAttribute('stroke-dasharray', `${rempli} 40`);
+      }
+      uiDroite.livresBtn.setAttribute(
+        'aria-label',
+        `${r.livres} livraison${r.livres > 1 ? 's' : ''} sur ${r.total} effectuée${r.livres > 1 ? 's' : ''}`,
+      );
+    }
+  }
+  if (uiDroite.kpiLivreesLbl) {
+    uiDroite.kpiLivreesLbl.textContent = libelleActivite('fait_pluriel', 'Livrées');
   }
 
   // Échecs
@@ -1594,6 +1620,7 @@ function construireDroite() {
     },
   }, [alertesLib, alertesDroit]);
 
+  const kpiLivreesLbl = el('div', { className: 'pl-mb-direct__kpi-lbl', text: libelleActivite('fait_pluriel', 'Livrées') });
   const directPanneau = el('div', {
     className: 'pl-mb-direct pl-verre',
     attrs: { role: 'dialog', 'aria-label': 'Suivi en direct', hidden: 'hidden' },
@@ -1604,7 +1631,7 @@ function construireDroite() {
     ]),
     el('div', { className: 'pl-mb-direct__kpis' }, [
       el('div', { className: 'pl-mb-direct__kpi' }, [kpiEnCours, el('div', { className: 'pl-mb-direct__kpi-lbl', text: 'En cours' })]),
-      el('div', { className: 'pl-mb-direct__kpi' }, [kpiLivrees, el('div', { className: 'pl-mb-direct__kpi-lbl', text: 'Livrées' })]),
+      el('div', { className: 'pl-mb-direct__kpi' }, [kpiLivrees, kpiLivreesLbl]),
       el('div', { className: 'pl-mb-direct__kpi' }, [kpiEchecs, el('div', { className: 'pl-mb-direct__kpi-lbl', text: 'Échecs' })]),
       el('div', { className: 'pl-mb-direct__kpi' }, [kpiRetard, el('div', { className: 'pl-mb-direct__kpi-lbl', text: 'Retard' })]),
     ]),
@@ -1853,9 +1880,9 @@ function construireDroite() {
 
   uiDroite = {
     directBtn, directDot, directTxt, directSep, directRetard,
-    directPanneau, directMaj, kpiEnCours, kpiLivrees, kpiEchecs, kpiRetard, directListe,
+    directPanneau, directMaj, kpiEnCours, kpiLivrees, kpiLivreesLbl, kpiEchecs, kpiRetard, directListe,
     btnCentrerRetards, alertesLib, alertesDroit,
-    livresBtn, livresArc, livresNum, livresTot,
+    livresBtn, livresArc, livresNum, livresTot, livresLbl,
     echecsBtn, echecsNum,
     traficSpan, traficSvg, traficTxt,
     meteoSpan, meteoIc, meteoTxt,
@@ -1882,6 +1909,7 @@ function construireDroite() {
   if (dernier?.data) {
     dernierRecuLe = dernier.recuLe;
     dernierResume = resumeLive(dernier.data?.tours);
+    dernierUnites = dernier.data?.unites ?? null;
   }
   etatNotifs = lireNotifs(userIdCourant());
   majIndicateursDirect();

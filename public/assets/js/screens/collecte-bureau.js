@@ -6,10 +6,12 @@ import { barreTitre, notifierBureau } from '../liquid-glass.js';
 import { SCREENS, getState, setState } from '../state.js';
 import { clear, el } from '../ui/dom.js';
 import { dateLocaleIso } from '../ui/format.js';
-import { demanderChoix, iconeLv } from '../livraison/ui.js';
+import { getMapInstance } from '../map.js';
+import { demanderChoix, enteteFeuille, fermerFeuille, iconeLv, ouvrirFeuille } from '../livraison/ui.js';
 import { couleurTournee } from '../bureau-format.js';
 
 let racine = null;
+let calqueSansTournee = null;
 let jour = dateLocaleIso();
 let onglet = 'jour'; // 'jour' | 'reprog' | 'ecarts'
 let filtre = ''; // '' | 'a_venir' | 'enlevee' | 'partielle' | 'echec'
@@ -110,9 +112,44 @@ function initialiserSelectionReprog() {
   }
 }
 
+function dessinerCerclesCollecte() {
+  retirerCerclesCollecte();
+  const carte = getMapInstance();
+  const L = window.L;
+  if (!carte || !L || jour < dateLocaleIso()) return;
+  const ids = new Set(donnees?.points_non_affectes ?? []);
+  if (ids.size === 0) return;
+  const coords = new Map();
+  for (const s of getState().stops ?? []) {
+    const lid = s.placeId ?? s.id;
+    if (lid && s.lat != null && s.lng != null) coords.set(lid, { lat: Number(s.lat), lng: Number(s.lng) });
+  }
+  const points = [];
+  for (const d of donnees?.demandes ?? []) {
+    if (!ids.has(d.lieu_id)) continue;
+    const p = (d.point?.lat != null && d.point?.lng != null) ? d.point : coords.get(d.lieu_id);
+    if (p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng))) points.push(p);
+  }
+  if (points.length === 0) return;
+  calqueSansTournee = L.layerGroup(points.map((p) => L.marker([p.lat, p.lng], {
+    icon: L.divIcon({ className: 'co-cercle', iconSize: [22, 22], iconAnchor: [11, 11] }),
+    interactive: false,
+    keyboard: false,
+    zIndexOffset: 1200,
+  }))).addTo(carte);
+}
+
+function retirerCerclesCollecte() {
+  calqueSansTournee?.remove();
+  calqueSansTournee = null;
+}
+
+export function quitterCollecteBureau() {
+  retirerCerclesCollecte();
+}
+
 /** Ouvre EB6 — Aperçu et envoi du bordereau PDF. */
 export async function ouvrirBordereauBureau(bordereauId) {
-  document.querySelector('.en-modal-overlay')?.remove();
   let detail;
   try {
     const rep = await apiRequest('bordereaux.detail', { id: bordereauId });
@@ -136,95 +173,85 @@ export async function ouvrirBordereauBureau(bordereauId) {
   });
   emailInput.value = detail.email || '';
 
-  const overlay = el('div', { className: 'lv-overlay en-modal-overlay' }, [
-    el('section', { className: 'lv-sheet en-modal en-modal--md', attrs: { role: 'dialog', 'aria-label': `Bordereau ${detail.numero}` } }, [
-      el('div', { className: 'lv-tb' }, [
-        el('h1', { className: 'lv-title', text: `Bordereau ${detail.numero}` }),
-        tagEtat,
-        el('button', {
-          type: 'button', className: 'lv-x', attrs: { 'aria-label': 'Fermer' },
-          on: { click: () => overlay.remove() },
-        }, [el('span', {}, [iconeLv('fermer', { taille: 14 })])]),
-      ]),
-      el('div', { className: 'lv-body' }, [
-        el('div', { className: 'en-papier' }, [
-          el('div', { className: 'en-papier__tete' }, [
-            el('div', { className: 'lv-grow' }, [
-              el('div', { className: 'en-papier__titre', text: 'Bordereau d’enlèvement' }),
-              el('div', { className: 'lv-sub', text: `N° ${detail.numero}` }),
-            ]),
-            el('div', { className: 'en-papier__date' }, [
-              el('div', { text: detail.date_affichage || detail.date }),
-              el('div', { text: detail.heures || '' }),
-            ]),
-          ]),
-          el('div', { className: 'en-papier__meta' }, [
-            el('span', { className: 'lv-sub', text: 'Expéditeur' }),
-            el('b', { text: [detail.expediteur?.nom, detail.expediteur?.adresse].filter(Boolean).join(', ') }),
-          ]),
-          el('div', { className: 'en-papier__meta' }, [
-            el('span', { className: 'lv-sub', text: 'Transporteur' }),
-            el('b', { text: detail.transporteur?.nom || '—' }),
-          ]),
-          el('div', { className: 'en-papier__meta' }, [
-            el('span', { className: 'lv-sub', text: 'Chauffeur' }),
-            el('b', { text: detail.chauffeur || '—' }),
-          ]),
-          el('table', { className: 'en-papier__table' }, [
-            el('thead', {}, [el('tr', {}, [
-              el('th', { text: 'Unité' }), el('th', { text: 'Contenu' }), el('th', { className: 'is-num', text: 'Poids' }),
-            ])]),
-            el('tbody', {}, (detail.lignes || []).map((l) => el('tr', {}, [
-              el('td', { className: 'co-code', text: l.codes }),
-              el('td', { text: [l.contenu, l.reserve ? `Réserve : ${l.reserve}` : null].filter(Boolean).join(' · ') }),
-              el('td', { className: 'is-num', text: l.poids }),
-            ]))),
-          ]),
-          el('div', { className: 'en-papier__total' }, [
-            el('b', { className: 'lv-grow', text: `${detail.total_unites} unité${detail.total_unites > 1 ? 's' : ''}` }),
-            el('b', { text: detail.total_poids }),
-          ]),
-          detail.reserve_globale ? el('div', { className: 'en-papier__reserve', text: `Réserve : ${detail.reserve_globale}` }) : null,
-          el('div', { className: 'lv-sub', style: { marginTop: '8px' }, text: `${detail.expediteur?.contact || '—'} · ${detail.signe_le ? `Signé le ${detail.signe_le}` : ''}` }),
+  let entree = null;
+  const entete = enteteFeuille(`Bordereau ${detail.numero}`, { tag: tagEtat, fermer: () => fermerFeuille(entree) });
+  const corps = el('div', { className: 'lv-body' }, [
+    el('div', { className: 'en-papier' }, [
+      el('div', { className: 'en-papier__tete' }, [
+        el('div', { className: 'lv-grow' }, [
+          el('div', { className: 'en-papier__titre', text: 'Bordereau d’enlèvement' }),
+          el('div', { className: 'lv-sub', text: `N° ${detail.numero}` }),
         ]),
-        el('label', { className: 'co-bloc' }, [
-          el('span', { className: 'lv-sub', text: 'Destinataire pour renvoi par e-mail' }),
-          emailInput,
+        el('div', { className: 'en-papier__date' }, [
+          el('div', { text: detail.date_affichage || detail.date }),
+          el('div', { text: detail.heures || '' }),
         ]),
       ]),
-      el('div', { className: 'lv-foot' }, [
-        el('button', {
-          type: 'button', className: 'lv-pill lv-pill--w', text: 'Renvoyer',
-          on: {
-            click: async () => {
-              const dest = emailInput.value.trim();
-              if (!dest) { notifier('Saisissez une adresse e-mail.', 'danger'); return; }
-              try {
-                await apiRequest('bordereaux.envoyer', { id: detail.id, email: dest });
-                notifier(`Bordereau envoyé à ${dest}`);
-                overlay.remove();
-                void charger();
-              } catch (e) {
-                notifier(e?.message || 'Envoi impossible.', 'danger');
-              }
-            },
-          },
-        }),
-        el('button', {
-          type: 'button', className: 'lv-pill', text: 'Télécharger le PDF',
-          on: {
-            click: () => window.open(`api/index.php?action=bordereaux.pdf&id=${encodeURIComponent(detail.id)}`, '_blank', 'noopener'),
-          },
-        }),
+      el('div', { className: 'en-papier__meta' }, [
+        el('span', { className: 'lv-sub', text: 'Expéditeur' }),
+        el('b', { text: [detail.expediteur?.nom, detail.expediteur?.adresse].filter(Boolean).join(', ') }),
       ]),
+      el('div', { className: 'en-papier__meta' }, [
+        el('span', { className: 'lv-sub', text: 'Transporteur' }),
+        el('b', { text: detail.transporteur?.nom || '—' }),
+      ]),
+      el('div', { className: 'en-papier__meta' }, [
+        el('span', { className: 'lv-sub', text: 'Chauffeur' }),
+        el('b', { text: detail.chauffeur || '—' }),
+      ]),
+      el('table', { className: 'en-papier__table' }, [
+        el('thead', {}, [el('tr', {}, [
+          el('th', { text: 'Unité' }), el('th', { text: 'Contenu' }), el('th', { className: 'is-num', text: 'Poids' }),
+        ])]),
+        el('tbody', {}, (detail.lignes || []).map((l) => el('tr', {}, [
+          el('td', { className: 'co-code', text: l.codes }),
+          el('td', { text: [l.contenu, l.reserve ? `Réserve : ${l.reserve}` : null].filter(Boolean).join(' · ') }),
+          el('td', { className: 'is-num', text: l.poids }),
+        ]))),
+      ]),
+      el('div', { className: 'en-papier__total' }, [
+        el('b', { className: 'lv-grow', text: `${detail.total_unites} unité${detail.total_unites > 1 ? 's' : ''}` }),
+        el('b', { text: detail.total_poids }),
+      ]),
+      detail.reserve_globale ? el('div', { className: 'en-papier__reserve', text: `Réserve : ${detail.reserve_globale}` }) : null,
+      el('div', { className: 'lv-sub', style: { marginTop: '8px' }, text: `${detail.expediteur?.contact || '—'} · ${detail.signe_le ? `Signé le ${detail.signe_le}` : ''}` }),
+    ]),
+    el('label', { className: 'co-bloc' }, [
+      el('span', { className: 'lv-sub', text: 'Destinataire pour renvoi par e-mail' }),
+      emailInput,
     ]),
   ]);
-  document.body.append(overlay);
+  const pied = el('div', { className: 'lv-foot' }, [
+    el('button', {
+      type: 'button', className: 'lv-pill w', text: 'Renvoyer',
+      on: {
+        click: async () => {
+          const dest = emailInput.value.trim();
+          if (!dest) { notifier('Saisissez une adresse e-mail.', 'danger'); return; }
+          try {
+            await apiRequest('bordereaux.envoyer', { id: detail.id, email: dest });
+            notifier(`Bordereau envoyé à ${dest}`);
+            fermerFeuille(entree);
+            void charger();
+          } catch (e) {
+            notifier(e?.message || 'Envoi impossible.', 'danger');
+          }
+        },
+      },
+    }),
+    el('button', {
+      type: 'button', className: 'lv-pill k', text: 'Télécharger le PDF',
+      on: {
+        click: () => window.open(`api/index.php?action=bordereaux.pdf&id=${encodeURIComponent(detail.id)}`, '_blank', 'noopener'),
+      },
+    }),
+  ]);
+  entree = ouvrirFeuille([entete, corps, pied], { label: `Bordereau ${detail.numero}`, fermable: true });
+  entree.sheet.classList.add('co-modale', 'en-modale-md');
 }
 
 /** Ouvre EB4 — Détail et traitement d'un écart au dépôt. */
 async function ouvrirEcart(signalementId) {
-  document.querySelector('.en-modal-overlay')?.remove();
   let rep;
   try {
     rep = await apiRequest('signalements.ouvrir', { id: signalementId });
@@ -258,11 +285,13 @@ async function ouvrirEcart(signalementId) {
   });
   suiteInput.value = s.suite || '';
   const btnClore = el('button', {
-    type: 'button', className: 'lv-pill', text: 'Clore l’écart',
+    type: 'button', className: 'lv-pill off', text: 'Clore l’écart',
     attrs: { disabled: 'disabled' },
   });
   suiteInput.addEventListener('input', () => {
-    btnClore.disabled = suiteInput.value.trim().length < 3;
+    const pret = suiteInput.value.trim().length >= 3;
+    btnClore.disabled = !pret;
+    btnClore.className = `lv-pill ${pret ? 'k' : 'off'}`;
   });
 
   // Parcours lu dans les vraies données
@@ -291,62 +320,57 @@ async function ouvrirEcart(signalementId) {
     el('span', { className: 'lv-grow pa-fort', text: v || '—' }),
   ]);
 
-  const overlay = el('div', { className: 'lv-overlay en-modal-overlay' }, [
-    el('section', { className: 'lv-sheet en-modal en-modal--lg', attrs: { role: 'dialog', 'aria-label': `Écart ${code}` } }, [
-      el('div', { className: 'lv-tb' }, [
-        el('h1', { className: 'lv-title', text: `${(ecart.depot_etat || s.motif) === 'remis_tiers' ? 'Remise à un tiers' : 'Unité introuvable'} · ${code}` }),
-        el('span', { className: `lv-tag ${clos ? 't-g' : 't-r'}`, text: clos ? 'Clos' : (s.statut === 'en_cours' ? 'En cours' : 'Nouveau') }),
-        el('button', {
-          type: 'button', className: 'lv-x', attrs: { 'aria-label': 'Fermer' },
-          on: { click: () => overlay.remove() },
-        }, [el('span', {}, [iconeLv('fermer', { taille: 14 })])]),
-      ]),
-      el('div', { className: 'lv-body' }, [
-        el('div', { className: 'en-ecart-grille' }, [
-          photoBloc,
-          el('div', { className: 'lv-card co-carte' }, [
-            infoRow('Expéditeur', s.lieu_nom),
-            infoRow('Contenu', contenuTxt),
-            infoRow('Chauffeur', [s.chauffeur_nom, s.tournee_nom].filter(Boolean).join(' · ')),
-            infoRow('Situation', situationTxt),
-            infoRow('Note', s.note),
-          ]),
-        ]),
-        el('div', { className: 'en-ecart-grille' }, [
-          el('div', {}, [
-            el('div', { className: 'lv-cap' }, [el('span', { text: 'PARCOURS DE L’UNITÉ' })]),
-            el('div', { className: 'lv-card co-carte' }, etapesParcours.map((p) => el('div', { className: 'lv-row' }, [
-              el('span', { className: 'lv-sub', text: p.h || '—' }),
-              el('span', { className: 'lv-grow', text: p.txt }),
-            ]))),
-          ]),
-          el('label', { className: 'co-bloc' }, [
-            el('div', { className: 'lv-cap' }, [el('span', { text: 'SUITE DONNÉE' }), el('span', { text: clos ? 'Lecture seule' : 'Obligatoire pour clore' })]),
-            suiteInput,
-          ]),
-        ]),
-      ]),
-      clos ? el('div', { className: 'lv-foot' }, [
-        el('button', { type: 'button', className: 'lv-pill lv-pill--w', text: 'Fermer', on: { click: () => overlay.remove() } }),
-      ]) : el('div', { className: 'lv-foot' }, [
-        el('button', {
-          type: 'button', className: 'lv-pill lv-pill--w', text: 'Unité retrouvée',
-          on: {
-            click: async () => {
-              try {
-                await apiRequest('ecarts.retrouver', { id: s.id });
-                notifier('Unité marquée retrouvée et écart clos.');
-                overlay.remove();
-                void charger();
-              } catch (e) {
-                notifier(e?.message || 'Action impossible.', 'danger');
-              }
-            },
-          },
-        }),
-        btnClore,
+  let entree = null;
+  const titreEcart = `${(ecart.depot_etat || s.motif) === 'remis_tiers' ? 'Remise à un tiers' : 'Unité introuvable'} · ${code}`;
+  const tagEcart = el('span', {
+    className: `lv-tag ${clos ? 't-g' : (s.statut === 'en_cours' ? 't-o' : 't-r')}`,
+    text: clos ? 'Clos' : (s.statut === 'en_cours' ? 'En cours' : 'Nouveau'),
+  });
+  const entete = enteteFeuille(titreEcart, { tag: tagEcart, fermer: () => fermerFeuille(entree) });
+  const corps = el('div', { className: 'lv-body' }, [
+    el('div', { className: 'en-ecart-grille' }, [
+      photoBloc,
+      el('div', { className: 'lv-card co-carte' }, [
+        infoRow('Expéditeur', s.lieu_nom),
+        infoRow('Contenu', contenuTxt),
+        infoRow('Chauffeur', [s.chauffeur_nom, s.tournee_nom].filter(Boolean).join(' · ')),
+        infoRow('Situation', situationTxt),
+        infoRow('Note', s.note),
       ]),
     ]),
+    el('div', { className: 'en-ecart-grille' }, [
+      el('div', {}, [
+        el('div', { className: 'lv-cap' }, [el('span', { text: 'PARCOURS DE L’UNITÉ' })]),
+        el('div', { className: 'lv-card co-carte' }, etapesParcours.map((p) => el('div', { className: 'lv-row' }, [
+          el('span', { className: 'lv-sub', text: p.h || '—' }),
+          el('span', { className: 'lv-grow', text: p.txt }),
+        ]))),
+      ]),
+      el('label', { className: 'co-bloc' }, [
+        el('div', { className: 'lv-cap' }, [el('span', { text: 'SUITE DONNÉE' }), el('span', { text: clos ? 'Lecture seule' : 'Obligatoire pour clore' })]),
+        suiteInput,
+      ]),
+    ]),
+  ]);
+  const pied = clos ? el('div', { className: 'lv-foot' }, [
+    el('button', { type: 'button', className: 'lv-pill w', text: 'Fermer', on: { click: () => fermerFeuille(entree) } }),
+  ]) : el('div', { className: 'lv-foot' }, [
+    el('button', {
+      type: 'button', className: 'lv-pill w', text: 'Unité retrouvée',
+      on: {
+        click: async () => {
+          try {
+            await apiRequest('ecarts.retrouver', { id: s.id });
+            notifier('Unité marquée retrouvée et écart clos.');
+            fermerFeuille(entree);
+            void charger();
+          } catch (e) {
+            notifier(e?.message || 'Action impossible.', 'danger');
+          }
+        },
+      },
+    }),
+    btnClore,
   ]);
 
   btnClore.addEventListener('click', async () => {
@@ -355,19 +379,19 @@ async function ouvrirEcart(signalementId) {
     try {
       await apiRequest('signalements.clore', { id: s.id, suite });
       notifier('Écart clos.');
-      overlay.remove();
+      fermerFeuille(entree);
       void charger();
     } catch (e) {
       notifier(e?.message || 'Clôture impossible.', 'danger');
     }
   });
 
-  document.body.append(overlay);
+  entree = ouvrirFeuille([entete, corps, pied], { label: `Écart ${code}`, fermable: true });
+  entree.sheet.classList.add('co-modale', 'en-modale-lg');
 }
 
 /** Ouvre EB2 — Créer ou modifier une demande d'enlèvement. */
 export async function ouvrirDemandeForm(existante = null) {
-  document.querySelector('.en-modal-overlay')?.remove();
   let points = [];
   try {
     const rep = await apiRequest('places.list');
@@ -466,7 +490,8 @@ export async function ouvrirDemandeForm(existante = null) {
 
   const resumeUnites = el('span', { className: 'lv-sub' });
   const carteLignes = el('div', { className: 'lv-card co-carte' });
-  const btnEnreg = el('button', { type: 'button', className: 'lv-pill' });
+  const btnEnreg = el('button', { type: 'button', className: 'lv-pill k' });
+  let entreeForm = null;
 
   const majBoutonDate = () => {
     btnEnreg.textContent = `Enregistrer pour ${formaterJourLong(dateInput.value)}`;
@@ -582,7 +607,7 @@ export async function ouvrirDemandeForm(existante = null) {
     try {
       const rep = await apiRequest('demandes.save', payload);
       notifier(rep?.message || (existante ? 'Demande mise à jour.' : 'Demande enregistrée.'));
-      overlay.remove();
+      fermerFeuille(entreeForm);
       jour = dateInput.value;
       void charger();
     } catch (e) {
@@ -623,137 +648,124 @@ export async function ouvrirDemandeForm(existante = null) {
     void envoyer();
   });
 
-  const overlay = el('div', { className: 'lv-overlay en-modal-overlay' }, [
-    el('section', { className: 'lv-sheet en-modal en-modal--sm', attrs: { role: 'dialog', 'aria-label': existante ? 'Modifier la demande' : 'Nouvelle demande' } }, [
-      el('div', { className: 'lv-tb' }, [
-        el('h1', { className: 'lv-title', text: existante ? 'Modifier la demande' : 'Nouvelle demande d’enlèvement' }),
-        el('button', {
-          type: 'button', className: 'lv-x', attrs: { 'aria-label': 'Fermer' },
-          on: { click: () => overlay.remove() },
-        }, [el('span', {}, [iconeLv('fermer', { taille: 14 })])]),
-      ]),
-      el('div', { className: 'lv-body' }, [
-        el('label', { className: 'co-bloc' }, [el('span', { className: 'en-lbl', text: 'Expéditeur' }), selectLieu]),
-        npBloc,
-        el('div', { className: 'en-grille-3' }, [
-          el('label', { className: 'co-bloc' }, [el('span', { className: 'en-lbl', text: 'Date' }), dateInput]),
-          el('label', { className: 'co-bloc' }, [el('span', { className: 'en-lbl', text: 'De' }), debInput]),
-          el('label', { className: 'co-bloc' }, [el('span', { className: 'en-lbl', text: 'À' }), finInput]),
-        ]),
-        el('div', {}, [
-          el('div', { className: 'lv-cap' }, [el('span', { text: 'Unités à enlever' }), resumeUnites]),
-          carteLignes,
-        ]),
-        el('label', { className: 'co-bloc' }, [el('span', { className: 'en-lbl', text: 'E-mail pour le bordereau (facultatif)' }), emailInput]),
-        el('label', { className: 'co-bloc' }, [el('span', { className: 'en-lbl', text: 'Consigne au chauffeur (facultatif)' }), consigneInput]),
-        el('div', { className: 'lv-card co-carte' }, [swRepeter]),
-      ]),
-      el('div', { className: 'lv-foot' }, [
-        el('button', { type: 'button', className: 'lv-pill lv-pill--w', text: 'Annuler', on: { click: () => overlay.remove() } }),
-        btnEnreg,
-      ]),
+  const titreForm = existante ? 'Modifier la demande' : 'Nouvelle demande d’enlèvement';
+  const enteteForm = enteteFeuille(titreForm, { fermer: () => fermerFeuille(entreeForm) });
+  const corpsForm = el('div', { className: 'lv-body' }, [
+    el('label', { className: 'co-bloc' }, [el('span', { className: 'en-lbl', text: 'Expéditeur' }), selectLieu]),
+    npBloc,
+    el('div', { className: 'en-grille-3' }, [
+      el('label', { className: 'co-bloc' }, [el('span', { className: 'en-lbl', text: 'Date' }), dateInput]),
+      el('label', { className: 'co-bloc' }, [el('span', { className: 'en-lbl', text: 'De' }), debInput]),
+      el('label', { className: 'co-bloc' }, [el('span', { className: 'en-lbl', text: 'À' }), finInput]),
     ]),
+    el('div', {}, [
+      el('div', { className: 'lv-cap' }, [el('span', { text: 'Unités à enlever' }), resumeUnites]),
+      carteLignes,
+    ]),
+    el('label', { className: 'co-bloc' }, [el('span', { className: 'en-lbl', text: 'E-mail pour le bordereau (facultatif)' }), emailInput]),
+    el('label', { className: 'co-bloc' }, [el('span', { className: 'en-lbl', text: 'Consigne au chauffeur (facultatif)' }), consigneInput]),
+    el('div', { className: 'lv-card co-carte' }, [swRepeter]),
   ]);
-  document.body.append(overlay);
+  const piedForm = el('div', { className: 'lv-foot' }, [
+    el('button', { type: 'button', className: 'lv-pill w', text: 'Annuler', on: { click: () => fermerFeuille(entreeForm) } }),
+    btnEnreg,
+  ]);
+  entreeForm = ouvrirFeuille([enteteForm, corpsForm, piedForm], { label: titreForm, fermable: true });
+  entreeForm.sheet.classList.add('co-modale');
 }
 
 /** Ouvre le détail d'une demande (unités, fiche, bordereau, modifier, supprimer). */
 function ouvrirDetailDemande(d) {
-  document.querySelector('.en-modal-overlay')?.remove();
   const aAttendu = (d.unites || []).some((u) => u.statut === 'attendu');
-  const overlay = el('div', { className: 'lv-overlay en-modal-overlay' }, [
-    el('section', { className: 'lv-sheet en-modal en-modal--sm', attrs: { role: 'dialog', 'aria-label': d.point?.nom || 'Demande' } }, [
-      el('div', { className: 'lv-tb' }, [
-        el('h1', { className: 'lv-title', text: d.point?.nom || 'Expéditeur' }),
-        el('span', { className: `lv-tag ${d.etat === 'enlevee' ? 't-g' : d.etat === 'echec' ? 't-r' : d.etat === 'partielle' ? 't-o' : 't-n'}`, text: d.etat_libelle }),
-        el('button', {
-          type: 'button', className: 'lv-x', attrs: { 'aria-label': 'Fermer' },
-          on: { click: () => overlay.remove() },
-        }, [el('span', {}, [iconeLv('fermer', { taille: 14 })])]),
+  let entree = null;
+  const tagDem = el('span', {
+    className: `lv-tag ${d.etat === 'enlevee' ? 't-g' : d.etat === 'echec' ? 't-r' : d.etat === 'partielle' ? 't-o' : 't-n'}`,
+    text: d.etat_libelle,
+  });
+  const entete = enteteFeuille(d.point?.nom || 'Expéditeur', { tag: tagDem, fermer: () => fermerFeuille(entree) });
+  const corps = el('div', { className: 'lv-body' }, [
+    el('div', { className: 'lv-sub', text: [formaterCreneau(d.creneau_debut, d.creneau_fin), d.tournee_nom || 'Sans tournée', d.chauffeur_nom].filter(Boolean).join(' · ') }),
+    d.consigne ? el('div', { className: 'lv-card en-bandeau en-bandeau--info', text: d.consigne }) : null,
+    el('div', { className: 'lv-cap' }, [el('span', { text: 'UNITÉS' }), el('span', { text: `${d.enlevees}/${d.attendues}` })]),
+    el('div', { className: 'lv-card co-carte' }, (d.unites || []).map((u) => el('div', { className: 'lv-row' }, [
+      el('span', { className: 'lv-grow' }, [
+        el('span', { className: 'co-code', text: u.code }),
+        el('span', {
+          className: 'lv-sub co-bloc',
+          text: [u.libelle, u.poids_g ? `${(u.poids_g / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} kg` : null, u.source === 'scan' ? 'Imprévue' : null].filter(Boolean).join(' · '),
+        }),
       ]),
-      el('div', { className: 'lv-body' }, [
-        el('div', { className: 'lv-sub', text: [formaterCreneau(d.creneau_debut, d.creneau_fin), d.tournee_nom || 'Sans tournée', d.chauffeur_nom].filter(Boolean).join(' · ') }),
-        d.consigne ? el('div', { className: 'lv-card en-bandeau en-bandeau--info', text: d.consigne }) : null,
-        el('div', { className: 'lv-cap' }, [el('span', { text: 'UNITÉS' }), el('span', { text: `${d.enlevees}/${d.attendues}` })]),
-        el('div', { className: 'lv-card co-carte' }, (d.unites || []).map((u) => el('div', { className: 'lv-row' }, [
-          el('span', { className: 'lv-grow' }, [
-            el('span', { className: 'co-code', text: u.code }),
-            el('span', {
-              className: 'lv-sub co-bloc',
-              text: [u.libelle, u.poids_g ? `${(u.poids_g / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} kg` : null, u.source === 'scan' ? 'Imprévue' : null].filter(Boolean).join(' · '),
-            }),
-          ]),
-          el('span', {
-            className: `lv-tag ${u.statut === 'collecte' ? 't-g' : u.statut === 'manquant' ? 't-r' : 't-n'}`,
-            text: u.statut === 'collecte' ? 'Enlevée' : u.statut === 'manquant' ? 'Pas prête' : 'À enlever',
-          }),
-        ]))),
-      ]),
-      el('div', { className: 'lv-foot' }, [
-        aAttendu ? el('button', {
-          type: 'button', className: 'lv-pill lv-pill--w', text: 'Modifier',
-          on: { click: () => { overlay.remove(); void ouvrirDemandeForm(d); } },
-        }) : null,
-        aAttendu ? el('button', {
-          type: 'button', className: 'lv-pill lv-pill--w', text: 'Supprimer',
-          on: {
-            click: async () => {
-              let suivantes = false;
-              if (d.serie_id) {
-                const choix = await demanderChoix({
-                  titre: 'Supprimer la demande',
-                  message: 'Les unités encore attendues seront retirées. Voulez-vous aussi arrêter la répétition hebdomadaire ?',
-                  boutons: [
-                    { valeur: 'date', texte: 'Cette date seulement', ton: 'secondaire' },
-                    { valeur: 'suivantes', texte: 'Arrêter la répétition', ton: 'danger' },
-                  ],
-                });
-                if (!choix) return;
-                suivantes = choix === 'suivantes';
-              } else {
-                const choix = await demanderChoix({
-                  titre: 'Supprimer la demande',
-                  message: 'Supprimer les unités encore attendues de cette demande ?',
-                  boutons: [
-                    { valeur: 'annuler', texte: 'Annuler', ton: 'secondaire' },
-                    { valeur: 'supprimer', texte: 'Supprimer', ton: 'danger' },
-                  ],
-                });
-                if (choix !== 'supprimer') return;
-              }
-              await apiRequest('demandes.supprimer', { id: d.id, suivantes });
-              notifier('Demande supprimée.');
-              overlay.remove();
-              void charger();
-            },
-          },
-        }) : null,
-        d.arret_id ? el('button', {
-          type: 'button', className: 'lv-pill lv-pill--w', text: 'Fiche',
-          on: {
-            click: async () => {
-              overlay.remove();
-              const { ouvrirFicheLivraison } = await import('../livraison/fiche.js');
-              void ouvrirFicheLivraison({ arretId: d.arret_id });
-            },
-          },
-        }) : null,
-        d.bordereau?.id ? el('button', {
-          type: 'button', className: 'lv-pill', text: 'Bordereau',
-          on: { click: () => { overlay.remove(); void ouvrirBordereauBureau(d.bordereau.id); } },
-        }) : null,
-      ].filter(Boolean)),
-    ]),
+      el('span', {
+        className: `lv-tag ${u.statut === 'collecte' ? 't-g' : u.statut === 'manquant' ? 't-r' : 't-n'}`,
+        text: u.statut === 'collecte' ? 'Enlevée' : u.statut === 'manquant' ? 'Pas prête' : 'À enlever',
+      }),
+    ]))),
   ]);
-  document.body.append(overlay);
+  const pied = el('div', { className: 'lv-foot' }, [
+    aAttendu ? el('button', {
+      type: 'button', className: 'lv-pill w', text: 'Modifier',
+      on: { click: () => { fermerFeuille(entree); void ouvrirDemandeForm(d); } },
+    }) : null,
+    aAttendu ? el('button', {
+      type: 'button', className: 'lv-pill w', text: 'Supprimer',
+      on: {
+        click: async () => {
+          let suivantes = false;
+          if (d.serie_id) {
+            const choix = await demanderChoix({
+              titre: 'Supprimer la demande',
+              message: 'Les unités encore attendues seront retirées. Voulez-vous aussi arrêter la répétition hebdomadaire ?',
+              boutons: [
+                { valeur: 'date', texte: 'Cette date seulement', ton: 'secondaire' },
+                { valeur: 'suivantes', texte: 'Arrêter la répétition', ton: 'danger' },
+              ],
+            });
+            if (!choix) return;
+            suivantes = choix === 'suivantes';
+          } else {
+            const choix = await demanderChoix({
+              titre: 'Supprimer la demande',
+              message: 'Supprimer les unités encore attendues de cette demande ?',
+              boutons: [
+                { valeur: 'annuler', texte: 'Annuler', ton: 'secondaire' },
+                { valeur: 'supprimer', texte: 'Supprimer', ton: 'danger' },
+              ],
+            });
+            if (choix !== 'supprimer') return;
+          }
+          await apiRequest('demandes.supprimer', { id: d.id, suivantes });
+          notifier('Demande supprimée.');
+          fermerFeuille(entree);
+          void charger();
+        },
+      },
+    }) : null,
+    d.arret_id ? el('button', {
+      type: 'button', className: 'lv-pill w', text: 'Fiche',
+      on: {
+        click: async () => {
+          fermerFeuille(entree);
+          const { ouvrirFicheLivraison } = await import('../livraison/fiche.js');
+          void ouvrirFicheLivraison({ arretId: d.arret_id });
+        },
+      },
+    }) : null,
+    d.bordereau?.id ? el('button', {
+      type: 'button', className: 'lv-pill k', text: 'Bordereau',
+      on: { click: () => { fermerFeuille(entree); void ouvrirBordereauBureau(d.bordereau.id); } },
+    }) : null,
+  ].filter(Boolean));
+
+  entree = ouvrirFeuille([entete, corps, pied], { label: d.point?.nom || 'Demande', fermable: true });
+  entree.sheet.classList.add('co-modale');
 }
 
 /** Ouvre la modale d'import Excel/CSV de demandes. */
 function ouvrirImportDemandes() {
-  document.querySelector('.en-modal-overlay')?.remove();
+  let entree = null;
   const inputFile = el('input', { attrs: { type: 'file', accept: '.xlsx,.csv,.txt' } });
   const zoneErreurs = el('div', { className: 'lv-sub', attrs: { role: 'alert' } });
-  const btnImporter = el('button', { type: 'button', className: 'lv-pill', text: 'Importer' });
+  const btnImporter = el('button', { type: 'button', className: 'lv-pill k', text: 'Importer' });
   const lireBase64 = (fichier) => new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
@@ -830,7 +842,7 @@ function ouvrirImportDemandes() {
         void charger();
         return;
       }
-      overlay.remove();
+      fermerFeuille(entree);
       void charger();
     } catch (e) {
       zoneErreurs.textContent = e?.message || 'Import impossible.';
@@ -840,32 +852,23 @@ function ouvrirImportDemandes() {
     }
   });
 
-  const overlay = el('div', { className: 'lv-overlay en-modal-overlay' }, [
-    el('section', { className: 'lv-sheet en-modal en-modal--sm', attrs: { role: 'dialog', 'aria-label': 'Importer des demandes' } }, [
-      el('div', { className: 'lv-tb' }, [
-        el('h1', { className: 'lv-title', text: 'Importer des demandes' }),
-        el('button', {
-          type: 'button', className: 'lv-x', attrs: { 'aria-label': 'Fermer' },
-          on: { click: () => overlay.remove() },
-        }, [el('span', {}, [iconeLv('fermer', { taille: 14 })])]),
-      ]),
-      el('div', { className: 'lv-body' }, [
-        el('div', { className: 'lv-sub', text: 'Colonnes : Expéditeur, Adresse, Contenu, Poids (kg), Code, Créneau début, Créneau fin, E-mail, Consigne.' }),
-        el('a', {
-          className: 'en-lien-centre',
-          attrs: { href: 'api/index.php?action=demandes.modele', target: '_blank', rel: 'noopener' },
-          text: 'Télécharger le modèle Excel (.xlsx)',
-        }),
-        inputFile,
-        zoneErreurs,
-      ]),
-      el('div', { className: 'lv-foot' }, [
-        el('button', { type: 'button', className: 'lv-pill lv-pill--w', text: 'Fermer', on: { click: () => overlay.remove() } }),
-        btnImporter,
-      ]),
-    ]),
+  const entete = enteteFeuille('Importer des demandes', { fermer: () => fermerFeuille(entree) });
+  const corps = el('div', { className: 'lv-body' }, [
+    el('div', { className: 'lv-sub', text: 'Colonnes : Expéditeur, Adresse, Contenu, Poids (kg), Code, Créneau début, Créneau fin, E-mail, Consigne.' }),
+    el('a', {
+      className: 'en-lien-centre',
+      attrs: { href: 'api/index.php?action=demandes.modele', target: '_blank', rel: 'noopener' },
+      text: 'Télécharger le modèle Excel (.xlsx)',
+    }),
+    inputFile,
+    zoneErreurs,
   ]);
-  document.body.append(overlay);
+  const pied = el('div', { className: 'lv-foot' }, [
+    el('button', { type: 'button', className: 'lv-pill w', text: 'Fermer', on: { click: () => fermerFeuille(entree) } }),
+    btnImporter,
+  ]);
+  entree = ouvrirFeuille([entete, corps, pied], { label: 'Importer des demandes', fermable: true });
+  entree.sheet.classList.add('co-modale');
 }
 
 function ongletJour() {
@@ -881,8 +884,14 @@ function ongletJour() {
       el('strong', { text: formaterJourCourt(jour) }),
       el('button', { type: 'button', attrs: { 'aria-label': 'Jour suivant' }, text: '›', on: { click: () => { const d = new Date(`${jour}T12:00:00`); d.setDate(d.getDate() + 1); jour = isoLocal(d); void charger(); } } }),
     ]),
-    el('button', { type: 'button', className: 'lv-pill lv-pill--w en-btn-compact', text: 'Importer', on: { click: ouvrirImportDemandes } }),
-    el('button', { type: 'button', className: 'lv-pill en-btn-compact', text: '+ Ajouter', on: { click: () => void ouvrirDemandeForm(null) } }),
+    el('button', { type: 'button', className: 'lv-pill w en-btn-compact', on: { click: ouvrirImportDemandes } }, [
+      iconeLv('fleche-haut', { taille: 15, couleur: '#1C1C1E' }),
+      document.createTextNode('Importer'),
+    ]),
+    el('button', { type: 'button', className: 'lv-pill k en-btn-compact', on: { click: () => void ouvrirDemandeForm(null) } }, [
+      iconeLv('plus', { taille: 15, couleur: '#fff' }),
+      document.createTextNode('Ajouter'),
+    ]),
   ]));
 
   // 4 tuiles KPI
@@ -902,7 +911,7 @@ function ongletJour() {
         el('div', { className: 'lv-sub', text: 'Cerclées sur la carte' }),
       ]),
       el('button', {
-        type: 'button', className: 'lv-pill en-btn-compact', text: 'Créer les tournées',
+        type: 'button', className: 'lv-pill k en-btn-compact', text: 'Créer les tournées',
         on: {
           click: () => {
             setState({
@@ -1133,7 +1142,7 @@ function dessiner() {
     pied = el('div', { className: 'lv-foot' }, [
       el('label', { className: 'en-reprog-label' }, [el('span', { text: 'Le' }), inpDate]),
       el('button', {
-        type: 'button', className: 'lv-pill', text: `Reprogrammer ${selectionReprog.size}`,
+        type: 'button', className: 'lv-pill k', text: `Reprogrammer ${selectionReprog.size}`,
         on: {
           click: async () => {
             const unite_ids = [...selectionReprog].filter((k) => k.startsWith('u:')).map((k) => k.slice(2));
@@ -1152,12 +1161,10 @@ function dessiner() {
     ]);
   }
 
-  const panneau = el('section', { className: 'lg-win en-collectes-win', attrs: { 'aria-label': 'Collectes' } }, [
-    barreTitre('Collectes', { badge: String(nbDemandes) }),
-    corps,
-    pied,
-  ]);
-  racine.append(panneau);
+  const barre = barreTitre({ titre: 'Collectes' });
+  if (donnees) barre.querySelector('.tb-title')?.append(el('span', { className: 'lv-tag t-n co-compte', text: String(nbDemandes) }));
+  racine.append(barre, corps, pied || '');
+  if (getState().screen === SCREENS.COLIS) dessinerCerclesCollecte();
 }
 
 export function renderCollectesBureau(root) {

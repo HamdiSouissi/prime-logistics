@@ -587,6 +587,11 @@ export function aFeuilleOuverte() {
   return pileFeuilles.length > 0;
 }
 
+function estContexteBureau() {
+  const b = document.getElementById('bureau-root');
+  return Boolean(b && !b.hidden) && window.innerWidth > 720;
+}
+
 /**
  * Fenêtre de choix de l'application (remplace window.confirm).
  * Fermer la fenêtre (croix, Échap ou clic sur le fond) résout avec null.
@@ -597,45 +602,33 @@ export function aFeuilleOuverte() {
 export function demanderChoix({ titre, message = '', boutons = [] }) {
   return new Promise((resolve) => {
     let resolu = false;
+    let entree = null;
     const finir = (val) => {
       if (resolu) return;
       resolu = true;
-      document.removeEventListener('keydown', surTouche);
-      overlay.remove();
       resolve(val);
     };
-    const surTouche = (e) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        finir(null);
-      }
-    };
-    document.addEventListener('keydown', surTouche);
-
-    const overlay = el('div', {
-      className: 'lv-overlay en-modal-overlay en-dialogue-overlay',
-      on: { click: (e) => { if (e.target === overlay) finir(null); } },
-    }, [
-      el('section', { className: 'lv-sheet en-modal en-modal--sm', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': titre } }, [
-        el('div', { className: 'lv-tb' }, [
-          el('h1', { className: 'lv-title', text: titre }),
-          el('button', {
-            type: 'button', className: 'lv-x', attrs: { 'aria-label': 'Fermer' },
-            on: { click: () => finir(null) },
-          }, [el('span', {}, [iconeLv('fermer', { taille: 14 })])]),
-        ]),
-        el('div', { className: 'lv-body' }, [
-          message ? el('div', { className: 'lv-sub', text: message }) : null,
-        ]),
-        el('div', { className: 'lv-foot' }, boutons.map((b) => el('button', {
-          type: 'button',
-          className: b.ton === 'secondaire' ? 'lv-pill lv-pill--w' : (b.ton === 'danger' ? 'lv-pill w red' : 'lv-pill'),
-          text: b.texte,
-          on: { click: () => finir(b.valeur) },
-        }))),
-      ]),
+    const entete = enteteFeuille(titre, { fermer: () => fermerFeuille(entree) });
+    const corps = el('div', { className: 'lv-body' }, [
+      message ? el('div', { className: 'lv-sub', text: message }) : null,
     ]);
-    document.body.append(overlay);
+    const pied = el('div', { className: 'lv-foot' }, boutons.map((b) => el('button', {
+      type: 'button',
+      className: b.ton === 'secondaire' ? 'lv-pill w' : (b.ton === 'danger' ? 'lv-pill w red' : 'lv-pill k'),
+      text: b.texte,
+      on: {
+        click: () => {
+          finir(b.valeur);
+          fermerFeuille(entree);
+        },
+      },
+    })));
+    entree = ouvrirFeuille([entete, corps, pied], {
+      label: titre,
+      fermable: true,
+      surFermer: () => finir(null),
+    });
+    entree.sheet.classList.add(estContexteBureau() ? 'co-modale' : 'co-feuille');
   });
 }
 
@@ -659,20 +652,12 @@ export function demanderTexte({
 }) {
   return new Promise((resolve) => {
     let resolu = false;
+    let entree = null;
     const finir = (val) => {
       if (resolu) return;
       resolu = true;
-      document.removeEventListener('keydown', surTouche);
-      overlay.remove();
       resolve(val);
     };
-    const surTouche = (e) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        finir(null);
-      }
-    };
-    document.addEventListener('keydown', surTouche);
 
     const input = el('input', {
       className: 'co-champ',
@@ -685,22 +670,16 @@ export function demanderTexte({
     });
     input.value = String(valeur ?? '');
     const erreurEl = el('div', { className: 'en-erreur-champ' });
-    const btnOk = el('button', { type: 'button', className: 'lv-pill', text: texteValider });
+    const btnOk = el('button', { type: 'button', className: 'lv-pill k', text: texteValider });
 
     const maj = () => {
       const v = input.value.trim();
       const err = valider ? valider(v) : (v === '' ? 'Champ requis.' : null);
       erreurEl.textContent = v !== '' && err ? err : '';
       btnOk.disabled = Boolean(err);
+      btnOk.className = `lv-pill ${btnOk.disabled ? 'off' : 'k'}`;
     };
-    input.addEventListener('input', maj);
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !btnOk.disabled) {
-        e.preventDefault();
-        finir(input.value.trim());
-      }
-    });
-    btnOk.addEventListener('click', () => {
+    const soumettre = () => {
       const v = input.value.trim();
       const err = valider ? valider(v) : (v === '' ? 'Champ requis.' : null);
       if (err) {
@@ -708,36 +687,37 @@ export function demanderTexte({
         return;
       }
       finir(v);
+      fermerFeuille(entree);
+    };
+    input.addEventListener('input', maj);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !btnOk.disabled) {
+        e.preventDefault();
+        soumettre();
+      }
     });
+    btnOk.addEventListener('click', soumettre);
     maj();
 
-    const overlay = el('div', {
-      className: 'lv-overlay en-modal-overlay en-dialogue-overlay',
-      on: { click: (e) => { if (e.target === overlay) finir(null); } },
-    }, [
-      el('section', { className: 'lv-sheet en-modal en-modal--sm', attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-label': titre } }, [
-        el('div', { className: 'lv-tb' }, [
-          el('h1', { className: 'lv-title', text: titre }),
-          el('button', {
-            type: 'button', className: 'lv-x', attrs: { 'aria-label': 'Fermer' },
-            on: { click: () => finir(null) },
-          }, [el('span', {}, [iconeLv('fermer', { taille: 14 })])]),
-        ]),
-        el('div', { className: 'lv-body' }, [
-          message ? el('div', { className: 'lv-sub', text: message }) : null,
-          el('label', { className: 'co-bloc' }, [
-            label ? el('span', { className: 'en-lbl', text: label }) : null,
-            input,
-            erreurEl,
-          ]),
-        ]),
-        el('div', { className: 'lv-foot' }, [
-          el('button', { type: 'button', className: 'lv-pill lv-pill--w', text: 'Annuler', on: { click: () => finir(null) } }),
-          btnOk,
-        ]),
+    const entete = enteteFeuille(titre, { fermer: () => fermerFeuille(entree) });
+    const corps = el('div', { className: 'lv-body' }, [
+      message ? el('div', { className: 'lv-sub', text: message }) : null,
+      el('label', { className: 'co-bloc' }, [
+        label ? el('span', { className: 'en-lbl', text: label }) : null,
+        input,
+        erreurEl,
       ]),
     ]);
-    document.body.append(overlay);
+    const pied = el('div', { className: 'lv-foot' }, [
+      el('button', { type: 'button', className: 'lv-pill w', text: 'Annuler', on: { click: () => fermerFeuille(entree) } }),
+      btnOk,
+    ]);
+    entree = ouvrirFeuille([entete, corps, pied], {
+      label: titre,
+      fermable: true,
+      surFermer: () => finir(null),
+    });
+    entree.sheet.classList.add(estContexteBureau() ? 'co-modale' : 'co-feuille');
     window.setTimeout(() => input.focus(), 20);
   });
 }

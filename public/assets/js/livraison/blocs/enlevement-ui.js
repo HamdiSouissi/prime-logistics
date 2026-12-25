@@ -3,7 +3,7 @@ import { el } from '../../ui/dom.js';
 import {
   estCodeGenereCollecte, genererCodeCollecteUnique, normaliserCodeCollecte, repartirPoidsG,
 } from '../code-collecte.js';
-import { iconeLv } from '../ui.js';
+import { enteteFeuille, fermerFeuille, iconeLv, ouvrirFeuille } from '../ui.js';
 import {
   ajouterUnite, chercherParCode, detailColis, etatStatut, majUnite, retirerUniteLocale, unitesTour,
 } from '../unites.js';
@@ -11,7 +11,6 @@ import { titreSection } from './commun.js';
 
 /** Ouvre la modale E3 « Unité imprévue » avec codes stables pré-générés. */
 function ouvrirModaleImprevue(contexte, sauverColis) {
-  document.querySelector('.en-imprevue-overlay')?.remove();
   const { tour, arret, nomDuPoint, liv, redessiner } = contexte;
 
   const existants = new Set(unitesTour(tour).map((u) => u.code.toUpperCase()));
@@ -26,6 +25,8 @@ function ouvrirModaleImprevue(contexte, sauverColis) {
   let nombre = 1;
   assurerCodes(1);
   let photoPrise = null;
+  let ajoutee = false;
+  let entree = null;
 
   const contenuInput = el('input', {
     className: 'co-champ',
@@ -33,11 +34,11 @@ function ouvrirModaleImprevue(contexte, sauverColis) {
   });
   const poidsInput = el('input', {
     className: 'co-champ',
-    attrs: { type: 'text', inputmode: 'decimal', maxlength: '12', placeholder: 'Ex. : 18' },
+    attrs: { type: 'text', inputmode: 'decimal', maxlength: '12', placeholder: 'Ex. : 18 kg' },
   });
   const nbVal = el('b', { text: '1' });
   const infoCodes = el('span', { className: 'lv-grow' });
-  const btnValider = el('button', { type: 'button', className: 'lv-pill', text: 'Ajouter 1 unité' });
+  const btnValider = el('button', { type: 'button', className: 'lv-pill off', text: 'Ajouter 1 unité' });
   const btnPhoto = el('button', {
     type: 'button',
     className: 'en-btn-pointille',
@@ -62,14 +63,12 @@ function ouvrirModaleImprevue(contexte, sauverColis) {
     },
   });
 
-  const fermerSansAjouter = async () => {
-    if (photoPrise?.id) {
+  const nettoyerPhotoSiNonAjoutee = () => {
+    if (!ajoutee && photoPrise?.id) {
       const idASupprimer = photoPrise.id;
       photoPrise = null;
-      const mod = await import('../photo.js');
-      await mod.supprimerPhotoLocale?.(idASupprimer).catch(() => {});
+      void import('../photo.js').then((mod) => mod.supprimerPhotoLocale?.(idASupprimer)).catch(() => {});
     }
-    overlay.remove();
   };
 
   const majUI = () => {
@@ -81,7 +80,9 @@ function ouvrirModaleImprevue(contexte, sauverColis) {
       ? `${nombre} codes sont créés. Écrivez-les sur les unités : ${apercu}.`
       : `Un code est créé. Écrivez-le sur l’unité : ${apercu}.`;
     btnValider.textContent = nombre > 1 ? `Ajouter ${nombre} unités` : 'Ajouter 1 unité';
-    btnValider.disabled = !contenuInput.value.trim();
+    const pret = Boolean(contenuInput.value.trim());
+    btnValider.disabled = !pret;
+    btnValider.className = `lv-pill ${pret ? 'k' : 'off'}`;
   };
 
   contenuInput.addEventListener('input', majUI);
@@ -115,100 +116,87 @@ function ouvrirModaleImprevue(contexte, sauverColis) {
       }];
       photoPrise = null;
     }
+    ajoutee = true;
     await sauverColis(contexte);
-    overlay.remove();
+    fermerFeuille(entree);
     redessiner();
   });
 
-  const overlay = el('div', { className: 'lv-overlay en-imprevue-overlay' }, [
-    el('section', { className: 'lv-sheet en-sheet-bas', attrs: { 'aria-label': 'Unité imprévue' } }, [
-      el('div', { className: 'lv-tb' }, [
-        el('h1', { className: 'lv-title', text: 'Unité imprévue' }),
-        el('button', {
-          type: 'button', className: 'lv-x', attrs: { 'aria-label': 'Fermer' },
-          on: { click: () => { void fermerSansAjouter(); } },
-        }, [el('span', {}, [iconeLv('fermer', { taille: 14 })])]),
-      ]),
-      el('div', { className: 'lv-body' }, [
-        el('div', { className: 'lv-sub', text: `${nomDuPoint} · pas dans la demande` }),
-        el('label', { className: 'co-bloc' }, [
-          titreSection('CONTENU', 'Obligatoire'),
-          contenuInput,
-        ]),
-        el('div', { className: 'en-grille-2' }, [
-          el('div', {}, [
-            titreSection('NOMBRE'),
-            el('div', { className: 'en-stepper' }, [
-              el('button', {
-                type: 'button', attrs: { 'aria-label': 'Retirer une unité' }, text: '−',
-                on: { click: () => { if (nombre > 1) { nombre -= 1; majUI(); } } },
-              }),
-              nbVal,
-              el('button', {
-                type: 'button', attrs: { 'aria-label': 'Ajouter une unité' }, text: '+',
-                on: { click: () => { if (nombre < 50) { nombre += 1; majUI(); } } },
-              }),
-            ]),
-          ]),
-          el('label', { className: 'co-bloc' }, [
-            titreSection('POIDS TOTAL (KG)', 'Facultatif'),
-            poidsInput,
-          ]),
-        ]),
-        titreSection('PHOTO', 'Facultatif'),
-        btnPhoto,
-        el('div', { className: 'en-info-codes' }, [infoCodes]),
-      ]),
-      el('div', { className: 'lv-foot' }, [btnValider]),
+  const entete = enteteFeuille('Unité imprévue', { fermer: () => fermerFeuille(entree) });
+  const corps = el('div', { className: 'lv-body' }, [
+    el('div', { className: 'lv-sub', text: `${nomDuPoint} · pas dans la demande` }),
+    el('label', { className: 'co-bloc' }, [
+      titreSection('CONTENU', 'Obligatoire'),
+      contenuInput,
     ]),
+    el('div', { className: 'en-grille-2' }, [
+      el('div', {}, [
+        titreSection('NOMBRE'),
+        el('div', { className: 'en-stepper' }, [
+          el('button', {
+            type: 'button', attrs: { 'aria-label': 'Retirer une unité' }, text: '−',
+            on: { click: () => { if (nombre > 1) { nombre -= 1; majUI(); } } },
+          }),
+          nbVal,
+          el('button', {
+            type: 'button', attrs: { 'aria-label': 'Ajouter une unité' }, text: '+',
+            on: { click: () => { if (nombre < 50) { nombre += 1; majUI(); } } },
+          }),
+        ]),
+      ]),
+      el('label', { className: 'co-bloc' }, [
+        titreSection('POIDS TOTAL', 'kg'),
+        poidsInput,
+      ]),
+    ]),
+    titreSection('PHOTO', 'Facultatif'),
+    btnPhoto,
+    el('div', { className: 'en-info-codes' }, [infoCodes]),
   ]);
+  const pied = el('div', { className: 'lv-foot' }, [btnValider]);
 
-  document.body.append(overlay);
+  entree = ouvrirFeuille([entete, corps, pied], {
+    label: 'Unité imprévue',
+    fermable: true,
+    surFermer: nettoyerPhotoSiNonAjoutee,
+  });
+  entree.sheet.classList.add('co-feuille');
   contenuInput.focus();
 }
 
 /** Ouvre le choix rapide sur une ligne d'unité attendue (Enlevée / Pas prête / À enlever). */
 function ouvrirChoixUnite(contexte, unite, sauverColis) {
-  document.querySelector('.en-choix-unite-overlay')?.remove();
   const { tour, arret, redessiner } = contexte;
   const options = [
     { statut: 'collecte', libelle: 'Enlevée', ton: 't-g' },
     { statut: 'manquant', libelle: 'Pas prête', ton: 't-r' },
     { statut: 'attendu', libelle: 'À enlever', ton: 't-n' },
   ];
-  const overlay = el('div', { className: 'lv-overlay en-choix-unite-overlay' }, [
-    el('section', { className: 'lv-sheet en-sheet-bas', attrs: { 'aria-label': unite.code } }, [
-      el('div', { className: 'lv-tb' }, [
-        el('h1', { className: 'lv-title', text: unite.code }),
-        el('button', {
-          type: 'button', className: 'lv-x', attrs: { 'aria-label': 'Fermer' },
-          on: { click: () => overlay.remove() },
-        }, [el('span', {}, [iconeLv('fermer', { taille: 14 })])]),
-      ]),
-      el('div', { className: 'lv-body' }, [
-        detailColis(unite) ? el('div', { className: 'lv-sub', text: detailColis(unite) }) : null,
-        estCodeGenereCollecte(unite.code)
-          ? el('div', { className: 'lv-card en-bandeau en-bandeau--neutre', text: `Écrivez ${unite.code} sur l’unité` })
-          : null,
-        el('div', { className: 'lv-card co-carte' }, options.map((opt) => el('button', {
-          type: 'button',
-          className: `lv-row${unite.statut === opt.statut ? ' is-sel' : ''}`,
-          on: {
-            click: async () => {
-              await majUnite(tour, unite, { statut: opt.statut, arret_id: arret.id });
-              await sauverColis(contexte);
-              overlay.remove();
-              redessiner();
-            },
-          },
-        }, [
-          el('span', { className: 'lv-grow pa-fort', text: opt.libelle }),
-          el('span', { className: `lv-tag ${opt.ton}`, text: opt.libelle }),
-        ]))),
-      ]),
-    ]),
+  let entree = null;
+  const entete = enteteFeuille(unite.code, { fermer: () => fermerFeuille(entree) });
+  const corps = el('div', { className: 'lv-body' }, [
+    detailColis(unite) ? el('div', { className: 'lv-sub', text: detailColis(unite) }) : null,
+    estCodeGenereCollecte(unite.code)
+      ? el('div', { className: 'lv-card en-bandeau en-bandeau--neutre', text: `Écrivez ${unite.code} sur l’unité` })
+      : null,
+    el('div', { className: 'lv-card co-carte' }, options.map((opt) => el('button', {
+      type: 'button',
+      className: `lv-row${unite.statut === opt.statut ? ' is-sel' : ''}`,
+      on: {
+        click: async () => {
+          await majUnite(tour, unite, { statut: opt.statut, arret_id: arret.id });
+          await sauverColis(contexte);
+          fermerFeuille(entree);
+          redessiner();
+        },
+      },
+    }, [
+      el('span', { className: 'lv-grow pa-fort', text: opt.libelle }),
+      el('span', { className: `lv-tag ${opt.ton}`, text: opt.libelle }),
+    ]))),
   ]);
-  document.body.append(overlay);
+  entree = ouvrirFeuille([entete, corps], { label: unite.code, fermable: true });
+  entree.sheet.classList.add('co-feuille');
 }
 
 /** Rendu complet de l'étape A · Enlèvement (E2). */
@@ -237,7 +225,7 @@ export function rendreEnlevement(action, contexte, { sauverColis }) {
   // Bouton scanner en série
   frag.append(el('button', {
     type: 'button',
-    className: 'lv-pill en-btn-scan',
+    className: 'lv-pill k en-btn-scan',
     on: {
       click: async () => {
         const { ouvrirScannerSerie } = await import('../scan.js');
@@ -272,13 +260,13 @@ export function rendreEnlevement(action, contexte, { sauverColis }) {
         });
       },
     },
-  }, [iconeLv('scan', { taille: 18, couleur: '#fff' }), document.createTextNode('Scanner une unité')]));
+  }, [iconeLv('scanner', { taille: 18, couleur: '#fff' }), document.createTextNode('Scanner une unité')]));
 
   // Si « Scan de chaque unité attendue » est coupé : bouton « Tout est enlevé »
   if (!scanObligatoire && attendues.some((u) => u.statut === 'attendu')) {
     frag.append(el('button', {
       type: 'button',
-      className: 'lv-pill lv-pill--w',
+      className: 'lv-pill w',
       text: 'Tout est enlevé',
       on: {
         click: async () => {

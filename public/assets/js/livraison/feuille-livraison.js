@@ -33,6 +33,7 @@ import { noterRefusAutomatiques, refusAAppliquer, refusAutomatiques, zonesDe } f
 import { oublierSurveille } from './blocs/remise_surveillee.js';
 import { envoyerSignalements, signalementsAEnvoyer } from './signalements.js';
 import { bloc, blocConnu, chargerBlocs, presentationEtape, rendreEtape, styleCartes, utiliseBloc } from './blocs/index.js';
+import { rendreCommentaire } from './blocs/resume.js';
 import {
   chargerUrlMedia, formaterCoords, genererUuid, libelleCourtPhoto, mediasUrls, modulePhoto, moduleStockage,
 } from './blocs/commun.js';
@@ -1016,9 +1017,13 @@ export async function ouvrirFeuilleLivraison(stop) {
     if (etapeDef?.regle === 'cloture') {
       const type = sousVueCloture === 'signature' ? 'signature' : 'resume';
       const resumeDabord = type === 'resume' && def.code === 'collecte_enlevement';
+      contexte.commentaireApresCloture = resumeDabord;
       if (type === 'resume' && !resumeDabord) for (const action of autresDeCloture(etapeDef)) corps.append(bloc(action.bloc).rendre(action, contexte));
       corps.append(bloc(type).rendre((etapeDef.actions || []).find((a) => a.bloc === type), contexte));
-      if (resumeDabord) for (const action of autresDeCloture(etapeDef)) corps.append(bloc(action.bloc).rendre(action, contexte));
+      if (resumeDabord) {
+        for (const action of autresDeCloture(etapeDef)) corps.append(bloc(action.bloc).rendre(action, contexte));
+        corps.append(rendreCommentaire(contexte));
+      }
       for (const action of etapeDef.actions || []) {
         if (!blocConnu(action.bloc)) corps.append(bloc(action.bloc).rendre(action, contexte));
       }

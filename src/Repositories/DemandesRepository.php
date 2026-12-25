@@ -545,19 +545,42 @@ final class DemandesRepository extends Repository
         }
     }
 
-    /** Met à jour les demandes futures non commencées d'une série (modification « Toutes les suivantes »). */
-    public function mettreAJourFuturesSerie(string $serieId, string $apresDate, array $d, array $lignes): void
-    {
+    /**
+     * Met à jour les demandes futures non commencées d'une série (modification « Toutes les suivantes »).
+     * - Même jour de la semaine : chaque demande future garde sa propre date et prend les nouveaux champs/unités.
+     * - Jour changé : supprime les demandes futures non commencées de l'ancien jour (genererOccurrencesSeries créera les nouvelles).
+     */
+    public function mettreAJourFuturesSerie(
+        string $serieId,
+        string $apresDate,
+        array $d,
+        array $lignes,
+        bool $jourChange = false,
+        ?string $exclureDemandeId = null
+    ): void {
         $futures = $this->fetchAll(
             "SELECT id, lieu_id, date FROM demandes_enlevement WHERE entreprise_id = ? AND serie_id = ? AND date > ? AND statut = 'active'",
             [$this->entreprise(), $serieId, $apresDate]
         );
+        $champsSansDate = $d;
+        unset($champsSansDate['date']);
         foreach ($futures as $f) {
             $fid = (string) $f['id'];
+            if ($exclureDemandeId !== null && $fid === $exclureDemandeId) {
+                continue;
+            }
             if ($this->aDesUnitesNonAttendues($fid)) {
                 continue;
             }
-            $this->mettreAJour($fid, $d + ['serie_id' => $serieId]);
+            if ($jourChange) {
+                $this->supprimerUnitesAttendues($fid);
+                $this->run(
+                    'DELETE FROM demandes_enlevement WHERE entreprise_id = ? AND id = ?',
+                    [$this->entreprise(), $fid]
+                );
+                continue;
+            }
+            $this->mettreAJour($fid, $champsSansDate + ['serie_id' => $serieId]);
             $this->supprimerUnitesAttendues($fid);
             $this->creerUnitesPourDemande($fid, (string) $f['lieu_id'], (string) $f['date'], $lignes);
         }

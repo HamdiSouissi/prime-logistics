@@ -7,7 +7,8 @@ import { show } from '../ui/island.js';
 import { normaliserCodeCollecte } from './code-collecte.js';
 import { enfilerChargement } from './envoi.js';
 import { lireChargement, sauverChargement } from './stockage.js';
-import { demanderTexte, formaterHeure, iconeLv } from './ui.js';
+import { nomArret } from '../v11.js';
+import { demanderTexte, enteteFeuille, fermerFeuille, formaterHeure, iconeLv, ouvrirFeuille } from './ui.js';
 import { chargerUnites, completerUnite, detailColis, unitesPourEnvoi, unitesTour } from './unites.js';
 
 function uuid() {
@@ -57,7 +58,6 @@ export async function rouvrirDechargementSiEnCours(tour) {
 }
 
 async function afficherDechargement(tour, proto, existant, done) {
-  document.querySelector('.en-depot-overlay')?.remove();
   const action = actionDepot(proto.definition);
   const obligatoire = action ? action.obligatoire !== false : true;
   const prevenirBureau = action ? action.prevenir_bureau !== false : true;
@@ -80,12 +80,11 @@ async function afficherDechargement(tour, proto, existant, done) {
 
   const nomsLieux = new Map();
   for (const s of tour.stops ?? []) {
-    if (s.placeId) nomsLieux.set(s.placeId, s.label || s.name || 'Expéditeur');
+    if (s.placeId) nomsLieux.set(s.placeId, nomArret(s).nom || 'Expéditeur');
   }
   const groupesOuverts = new Set();
-
-  const overlay = el('div', { className: 'lv-overlay en-depot-overlay' });
-  document.body.append(overlay);
+  let valide = false;
+  let feuilleDepot = null;
 
   const sauvegarderEtat = async (valider = false) => {
     const unitesEnvoyees = unitesPourEnvoi(tour, { depot: true }).map((u) => {
@@ -108,21 +107,23 @@ async function afficherDechargement(tour, proto, existant, done) {
   };
 
   const ouvrirManquante = (unite) => {
-    document.querySelector('.en-manquante-overlay')?.remove();
     let choix = unite.depot_etat === 'remis_tiers' ? 'remis_tiers'
       : (unite.depot_etat === 'introuvable' ? 'introuvable' : null);
+    let entreeManq = null;
     const noteInput = el('input', {
       className: 'co-champ',
       attrs: { type: 'text', maxlength: '200', placeholder: 'Ex. : sac non retrouvé, camion vérifié' },
     });
     noteInput.value = unite.depot_note || '';
     const noteWrap = el('label', { className: 'co-bloc' });
-    const btnEnreg = el('button', { type: 'button', className: 'lv-pill', text: 'Enregistrer' });
+    const btnEnreg = el('button', { type: 'button', className: 'lv-pill off', text: 'Enregistrer' });
 
     const majUI = () => {
       const besoinNote = choix !== null && choix !== 'decharge';
       noteWrap.style.display = besoinNote ? '' : 'none';
-      btnEnreg.disabled = !choix || (besoinNote && !noteInput.value.trim());
+      const desactive = !choix || (besoinNote && !noteInput.value.trim());
+      btnEnreg.disabled = desactive;
+      btnEnreg.className = `lv-pill ${desactive ? 'off' : 'k'}`;
     };
 
     noteInput.addEventListener('input', majUI);
@@ -157,32 +158,23 @@ async function afficherDechargement(tour, proto, existant, done) {
     peindreOptions();
     majUI();
 
-    const modal = el('div', { className: 'lv-overlay en-manquante-overlay' }, [
-      el('section', { className: 'lv-sheet en-sheet-bas', attrs: { 'aria-label': `Unité ${unite.code}` } }, [
-        el('div', { className: 'lv-tb' }, [
-          el('h1', { className: 'lv-title', text: `Unité ${unite.code}` }),
-          el('button', {
-            type: 'button', className: 'lv-x', attrs: { 'aria-label': 'Fermer' },
-            on: { click: () => modal.remove() },
-          }, [el('span', {}, [iconeLv('fermer', { taille: 14 })])]),
+    const entete = enteteFeuille(`Unité ${unite.code}`, { fermer: () => fermerFeuille(entreeManq) });
+    const corps = el('div', { className: 'lv-body' }, [
+      el('div', { className: 'lv-card en-bandeau en-bandeau--danger' }, [
+        el('div', {}, [
+          el('div', { className: 'en-bandeau__titre', text: `Enlevée à ${formaterHeure(unite.statut_le) || '—'}, pas déchargée` }),
+          el('div', { className: 'lv-sub', text: [nomsLieux.get(unite.lieu_id) || 'Expéditeur', detailColis(unite)].filter(Boolean).join(' · ') }),
         ]),
-        el('div', { className: 'lv-body' }, [
-          el('div', { className: 'lv-card en-bandeau en-bandeau--danger' }, [
-            el('div', {}, [
-              el('div', { className: 'en-bandeau__titre', text: `Enlevée à ${formaterHeure(unite.statut_le) || '—'}, pas déchargée` }),
-              el('div', { className: 'lv-sub', text: [nomsLieux.get(unite.lieu_id) || 'Expéditeur', detailColis(unite)].filter(Boolean).join(' · ') }),
-            ]),
-          ]),
-          el('div', { className: 'lv-cap' }, [el('span', { text: 'OÙ EST-ELLE ?' }), el('span', { text: 'Obligatoire' })]),
-          carteOptions,
-          noteWrap,
-        ]),
-        el('div', { className: 'lv-foot' }, [btnEnreg]),
       ]),
+      el('div', { className: 'lv-cap' }, [el('span', { text: 'OÙ EST-ELLE ?' }), el('span', { text: 'Obligatoire' })]),
+      carteOptions,
+      noteWrap,
     ]);
+    const pied = el('div', { className: 'lv-foot' }, [btnEnreg]);
 
     btnEnreg.addEventListener('click', async () => {
       const note = choix === 'decharge' ? null : noteInput.value.trim().slice(0, 200);
+      if (choix !== 'decharge' && !note) return;
       const ecartId = choix === 'decharge' ? null : (unite.ecart_id || uuid());
       await completerUnite(tour, unite, {
         depot_etat: choix,
@@ -191,11 +183,12 @@ async function afficherDechargement(tour, proto, existant, done) {
         ...(ecartId ? { ecart_id: ecartId } : {}),
       });
       await sauvegarderEtat(false);
-      modal.remove();
+      fermerFeuille(entreeManq);
       dessiner();
     });
 
-    document.body.append(modal);
+    entreeManq = ouvrirFeuille([entete, corps, pied], { label: `Unité ${unite.code}`, fermable: true });
+    entreeManq.sheet.classList.add('co-feuille');
   };
 
   const ouvrirScanner = async () => {
@@ -318,7 +311,7 @@ async function afficherDechargement(tour, proto, existant, done) {
     const peutValider = !obligatoire || restantes === 0;
     const btnValider = el('button', {
       type: 'button',
-      className: 'lv-pill',
+      className: `lv-pill ${peutValider ? 'k' : 'off'}`,
       attrs: peutValider ? {} : { disabled: 'disabled' },
       text: restantes > 0 && obligatoire
         ? `Valider · ${restantes} unité${restantes > 1 ? 's' : ''} à pointer`
@@ -327,7 +320,8 @@ async function afficherDechargement(tour, proto, existant, done) {
         click: async () => {
           if (!peutValider) return;
           await sauvegarderEtat(true);
-          overlay.remove();
+          valide = true;
+          fermerFeuille(feuilleDepot);
           show('Déchargement enregistré');
           done(true);
         },
@@ -346,43 +340,43 @@ async function afficherDechargement(tour, proto, existant, done) {
       !obligatoire && restantes > 0
         ? el('button', {
           type: 'button',
-          className: 'lv-pill lv-pill--w',
+          className: 'lv-pill w',
           text: 'Terminer sans décharger',
-          on: { click: () => { overlay.remove(); done(true); } },
+          on: { click: () => { valide = true; fermerFeuille(feuilleDepot); done(true); } },
         })
         : null,
       btnValider,
     ]);
 
-    overlay.replaceChildren(el('section', { className: 'lv-sheet', attrs: { 'aria-label': 'Déchargement au dépôt' } }, [
-      el('div', { className: 'lv-tb' }, [
-        el('h1', { className: 'lv-title', text: 'Déchargement au dépôt' }),
-        el('span', { className: 'lv-tag t-r', text: `● ${formaterHeure(new Date().toISOString())}` }),
-        el('button', {
-          type: 'button', className: 'lv-x', attrs: { 'aria-label': 'Fermer' },
-          on: { click: () => { overlay.remove(); done(false); } },
-        }, [el('span', {}, [iconeLv('fermer', { taille: 14 })])]),
-      ]),
-      el('div', { className: 'lv-body' }, [
-        el('div', { className: 'lv-card en-depot-compteur' }, [
-          el('div', { className: 'en-depot-chiffre' }, [
-            el('strong', { text: String(dechargees) }),
-            el('span', { text: `sur ${enlevees.length} unités déchargées` }),
-          ]),
-          el('div', { className: 'en-barre' }, [
-            el('div', { className: 'en-barre__rempli', style: { width: `${pct}%` } }),
-          ]),
-          el('button', {
-            type: 'button', className: 'lv-pill',
-            on: { click: () => void ouvrirScanner() },
-          }, [iconeLv('scan', { taille: 18, couleur: '#fff' }), document.createTextNode('Scanner les unités')]),
+    const entete = enteteFeuille('Déchargement au dépôt', {
+      tag: el('span', { className: 'lv-tag t-r', text: `● ${formaterHeure(new Date().toISOString())}` }),
+      fermer: () => fermerFeuille(feuilleDepot),
+    });
+    const corps = el('div', { className: 'lv-body' }, [
+      el('div', { className: 'lv-card en-depot-compteur' }, [
+        el('div', { className: 'en-depot-chiffre' }, [
+          el('strong', { text: String(dechargees) }),
+          el('span', { text: `sur ${enlevees.length} unités déchargées` }),
         ]),
-        el('div', { className: 'lv-cap' }, [el('span', { text: 'PAR EXPÉDITEUR' })]),
-        el('div', { className: 'lv-card co-carte' }, lignesGroupes),
+        el('div', { className: 'en-barre' }, [
+          el('div', { className: 'en-barre__rempli', style: { width: `${pct}%` } }),
+        ]),
+        el('button', {
+          type: 'button', className: 'lv-pill k en-btn-scan',
+          on: { click: () => void ouvrirScanner() },
+        }, [iconeLv('scanner', { taille: 18, couleur: '#fff' }), document.createTextNode('Scanner les unités')]),
       ]),
-      pied,
-    ]));
+      el('div', { className: 'lv-cap' }, [el('span', { text: 'PAR EXPÉDITEUR' })]),
+      el('div', { className: 'lv-card co-carte' }, lignesGroupes),
+    ]);
+
+    feuilleDepot?.sheet.replaceChildren(entete, corps, pied);
   };
 
+  feuilleDepot = ouvrirFeuille(document.createDocumentFragment(), {
+    label: 'Déchargement au dépôt',
+    fermable: true,
+    surFermer: () => { if (!valide) done(false); },
+  });
   dessiner();
 }

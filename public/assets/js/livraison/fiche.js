@@ -762,17 +762,16 @@ async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
     let toutVoir = aSignaler.length === 0;
     const peindreUnites = () => {
       const affichees = toutVoir ? [...aSignaler, ...normales] : aSignaler;
-      carteUnites.replaceChildren(
-        ...affichees.map(rendreLigne),
-        !toutVoir && normales.length > 0
-          ? el('button', {
-            type: 'button',
-            className: 'lv-row en-ajout-imprevue',
-            text: `Voir les ${unites.length} unités`,
-            on: { click: () => { toutVoir = true; peindreUnites(); } },
-          })
-          : null,
-      );
+      const enfants = [...affichees.map(rendreLigne)];
+      if (!toutVoir && normales.length > 0) {
+        enfants.push(el('button', {
+          type: 'button',
+          className: 'lv-row en-ajout-imprevue',
+          text: `Voir les ${unites.length} unités`,
+          on: { click: () => { toutVoir = true; peindreUnites(); } },
+        }));
+      }
+      carteUnites.replaceChildren(...enfants);
     };
     peindreUnites();
     corps.append(titreSection('UNITÉS'), carteUnites);
@@ -824,7 +823,7 @@ async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
   if (cardSig) corps.append(cardSig);
   if (zones) corps.append(...zones.surveilles);
 
-  if (!pesees) corps.append(bloc('scan_unites').fiche(null, { unites, definition: liv?.definition, activite }, 'telephone'));
+  if (!pesees && !collecte) corps.append(bloc('scan_unites').fiche(null, { unites, definition: liv?.definition, activite }, 'telephone'));
   if (zones) corps.append(...zones.autres);
 
   const blocCom = construireBlocCommentaire(liv);
@@ -1542,17 +1541,16 @@ async function ouvrirFicheBureauColis(root, fiche, blobsLocaux, surFermer) {
     let toutVoir = aSignaler.length === 0;
     const peindreUnites = () => {
       const affichees = toutVoir ? [...aSignaler, ...normales] : aSignaler;
-      carteUnites.replaceChildren(
-        ...affichees.map(rendreLigne),
-        !toutVoir && normales.length > 0
-          ? el('button', {
-            type: 'button',
-            className: 'lv-row en-ajout-imprevue',
-            text: `Voir les ${unites.length} unités`,
-            on: { click: () => { toutVoir = true; peindreUnites(); } },
-          })
-          : null,
-      );
+      const enfants = [...affichees.map(rendreLigne)];
+      if (!toutVoir && normales.length > 0) {
+        enfants.push(el('button', {
+          type: 'button',
+          className: 'lv-row en-ajout-imprevue',
+          text: `Voir les ${unites.length} unités`,
+          on: { click: () => { toutVoir = true; peindreUnites(); } },
+        }));
+      }
+      carteUnites.replaceChildren(...enfants);
     };
     peindreUnites();
     corps.append(titreSection('UNITÉS'), carteUnites);

@@ -12,7 +12,7 @@ import { setHomeRoute } from '../map.js';
 import { createStats } from '../ui/stats.js';
 import { dayLabel, houseTile, primaryButton, secondaryButton, sectionTitle, sheetHeader } from '../ui/clarte.js';
 import { nomArret } from '../v11.js';
-import { accord, estOuvert, estSensCollecte, estUniteFaite, motUnite, titreUnite, uniteActivite } from '../activite-config.js';
+import { accord, estOuvert, estSensCollecte, estUniteFaite, libelleActivite, motUnite, titreUnite, uniteActivite } from '../activite-config.js';
 import { codeCourt } from '../livraison/sscc.js';
 import { etatStatut } from '../livraison/unites.js';
 
@@ -73,7 +73,7 @@ function timeline(stop) {
       el('span', { text: nom }),
       detail ? el('span', { className: 'steps__meta', text: detail }) : null,
     ]),
-    el('span', { className: 'live-stop__state', text: STOP_LABELS[stop.status] ?? stop.status }),
+    el('span', { className: 'live-stop__state', text: stop.status === 'done' ? libelleActivite('fait_singulier', 'Livrée') : (STOP_LABELS[stop.status] ?? stop.status) }),
   ]);
 }
 
@@ -515,7 +515,7 @@ export function renderSummary(root, state) {
       { label: 'Sur place', value: formatDuration(totals.onSiteS) },
     ].filter(Boolean)),
     createStats([
-      { label: 'Livrées', value: String(totals.delivered), tone: 'success' },
+      { label: libelleActivite('fait_pluriel', 'Livrées'), value: String(totals.delivered), tone: 'success' },
       { label: 'Échecs', value: String(totals.failed), tone: 'danger' },
       // V1.1 L7/L8 : le temps de pause s'affiche à la place de « Non visités ».
       { label: 'Pauses', value: `${Math.round((Number(totals.pauseS) || 0) / 60)} min` },

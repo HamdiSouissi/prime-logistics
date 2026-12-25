@@ -9,7 +9,7 @@ import { formatHeure24 } from './ui/format.js';
 import { apiRequest, estReponseInchangee, formaterErreurApi } from './api.js';
 import { getEntreprise } from './auth.js';
 import { couleurTournee, initialesNom, nomCourt } from './bureau-format.js';
-import { accord, estOuvert, estSensCollecte, estUniteFaite, motUnite, titreUnite } from './activite-config.js';
+import { accord, estOuvert, estSensCollecte, estUniteFaite, libelleActivite, motUnite, titreUnite } from './activite-config.js';
 import { notifierBureau } from './liquid-glass.js';
 import { setState } from './state.js';
 import { encadreNouveau, ouvrirSignalement } from './screens/signalements.js';
@@ -881,7 +881,7 @@ function construireContenuFenetre(liste, { horsLigne, onClickTour, signalements,
       el('div', { className: 'num sd-kpi__val', text: String(chiffres.enCours) }),
     ]),
     el('div', { className: 'sd-kpi' }, [
-      el('div', { className: 'sub sd-kpi__lbl', text: 'Livrées' }),
+      el('div', { className: 'sub sd-kpi__lbl', text: libelleActivite('fait_pluriel', 'Livrées') }),
       el('div', { className: 'num sd-kpi__val is-ok', text: String(chiffres.livrees) }),
     ]),
     el('div', { className: 'sd-kpi' }, [

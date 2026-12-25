@@ -369,6 +369,9 @@ function retirerCercles() {
 /** Appelé quand un autre écran prend la place : les cercles quittent la carte. */
 export function quitterColis() {
   retirerCercles();
+  if (estOuvert('demandes')) {
+    void import('./collecte-bureau.js').then((m) => m.quitterCollecteBureau?.());
+  }
 }
 
 /** Ajout ou correction d'un colis (point existant ou nouveau point). */

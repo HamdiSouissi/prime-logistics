@@ -274,6 +274,8 @@ $router->register('demandes.liste', static function (Request $request) use ($ses
                 'type' => $d['point_type'],
                 'telephone' => $d['point_telephone'],
                 'email' => $d['point_email'],
+                'lat' => $d['point_lat'] !== null ? (float) $d['point_lat'] : null,
+                'lng' => $d['point_lng'] !== null ? (float) $d['point_lng'] : null,
             ],
             'tournee_nom' => $arret !== null ? ($arret['tournee_nom'] ?? 'Tournée libre') : ($plan['tournee'] ?? null),
             'chauffeur_nom' => $arret !== null ? $arret['chauffeur_nom'] : ($plan['chauffeur'] ?? null),
@@ -555,13 +557,15 @@ $router->register('demandes.save', static function (Request $request) use ($sess
         ];
         if ($demandeId !== null && $actuellePre !== null) {
             $serieId = $actuellePre['serie_id'] !== null ? (string) $actuellePre['serie_id'] : null;
+            $serieAvant = $serieId !== null ? $repo->trouverSerie($serieId) : null;
+            $ancienJourSemaine = $serieAvant !== null ? (int) $serieAvant['jour_semaine'] : null;
+            $nouveauJourSemaine = (int) (new \DateTimeImmutable($date))->format('N');
             if ($arreterRepetition && $serieId !== null) {
                 $repo->arreterSerie($serieId, (string) $actuellePre['date']);
                 $serieId = null;
             } elseif ($repeter) {
-                $jourSemaine = (int) (new \DateTimeImmutable($date))->format('N');
                 if ($serieId === null || $portee === 'suivantes') {
-                    $serieId = $repo->sauvegarderSerie($serieId, $donnees + ['jour_semaine' => $jourSemaine, 'unites' => $lignes, 'debut' => $date]);
+                    $serieId = $repo->sauvegarderSerie($serieId, $donnees + ['jour_semaine' => $nouveauJourSemaine, 'unites' => $lignes, 'debut' => $date]);
                 }
             }
             if ($changementDate) {
@@ -583,7 +587,9 @@ $router->register('demandes.save', static function (Request $request) use ($sess
                 $codes = $repo->synchroniserUnitesPourDemande($demandeId, $lieuId, $date, $lignes);
             }
             if ($portee === 'suivantes' && $serieId !== null) {
-                $repo->mettreAJourFuturesSerie($serieId, $date, $donnees, $lignes);
+                $jourChange = $ancienJourSemaine !== null && $ancienJourSemaine !== $nouveauJourSemaine;
+                $depuisDate = $jourChange ? min((string) $actuellePre['date'], $date) : $date;
+                $repo->mettreAJourFuturesSerie($serieId, $depuisDate, $donnees, $lignes, $jourChange, $demandeId);
             }
         } else {
             if ($repeter) {

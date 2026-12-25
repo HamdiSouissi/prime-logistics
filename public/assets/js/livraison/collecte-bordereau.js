@@ -1,11 +1,12 @@
 // V1.7.0.5 — Écran E6 « Collecte terminée / Bordereau » et aperçu local hors ligne (E11).
 import { el } from '../ui/dom.js';
 import { apiRequest } from '../api.js';
-import { getUtilisateur } from '../auth.js';
+import { getEntreprise, getUtilisateur } from '../auth.js';
 import { estEnLigne } from '../connectivite.js';
 import { show } from '../ui/island.js';
+import { nomArret } from '../v11.js';
 import { extraireDefautsParUnite } from './code-collecte.js';
-import { demanderTexte, formaterHeure, iconeLv } from './ui.js';
+import { demanderTexte, enteteFeuille, fermerFeuille, formaterHeure, iconeLv, ouvrirFeuille } from './ui.js';
 import { lirePhotoBlob } from './stockage.js';
 
 function formaterPoids(grammes) {
@@ -137,8 +138,12 @@ export async function ouvrirBordereauCollecte({ liv, arret, tour, unites = [], o
   peindreEtat();
 
   const user = getUtilisateur();
+  const entreprise = getEntreprise();
   const debutH = formaterHeure(arret?.arrivedAt || liv?.ouverte_le);
   const finH = formaterHeure(liv?.verrouille_le || new Date().toISOString());
+  const nomExp = nomArret(arret).nom || '—';
+  const adrExp = arret?.label && arret.label !== nomExp ? arret.label : (arret?.address || '');
+  const transporteurEl = el('b', { text: bServ?.transporteur?.nom || entreprise?.nom || 'Transporteur' });
 
   const papier = el('div', { className: 'en-papier' }, [
     el('div', { className: 'en-papier__tete' }, [
@@ -153,11 +158,11 @@ export async function ouvrirBordereauCollecte({ liv, arret, tour, unites = [], o
     ]),
     el('div', { className: 'en-papier__meta' }, [
       el('span', { className: 'lv-sub', text: 'Expéditeur' }),
-      el('b', { text: [arret?.label || arret?.name || '—', arret?.address || ''].filter(Boolean).join(', ') }),
+      el('b', { text: [nomExp, adrExp].filter(Boolean).join(', ') }),
     ]),
     el('div', { className: 'en-papier__meta' }, [
       el('span', { className: 'lv-sub', text: 'Transporteur' }),
-      el('b', { text: user?.entreprise_nom || 'Transporteur' }),
+      transporteurEl,
     ]),
     el('div', { className: 'en-papier__meta' }, [
       el('span', { className: 'lv-sub', text: 'Chauffeur' }),
@@ -192,13 +197,17 @@ export async function ouvrirBordereauCollecte({ liv, arret, tour, unites = [], o
   ]);
 
   let ferme = false;
+  let entree = null;
   const timers = [];
-  const fermer = () => {
+  const nettoyer = () => {
+    if (ferme) return;
     ferme = true;
     timers.forEach((t) => window.clearTimeout(t));
     if (sigUrl) URL.revokeObjectURL(sigUrl);
-    overlay.remove();
     onFermer?.();
+  };
+  const fermer = () => {
+    fermerFeuille(entree);
   };
 
   // Bouton « Envoyer à une autre adresse » (actif quand le bordereau existe côté serveur et réseau présent)
@@ -242,9 +251,10 @@ export async function ouvrirBordereauCollecte({ liv, arret, tour, unites = [], o
       const rep = await apiRequest('bordereaux.detail', { livraison_id: liv.id });
       const b = rep?.bordereau;
       if (ferme || !b) return;
-      bServ = { id: b.id, numero: b.numero, email: b.email, envoye_le: b.envoye_le };
+      bServ = { id: b.id, numero: b.numero, email: b.email, envoye_le: b.envoye_le, transporteur: b.transporteur };
       if (liv) liv.bordereau = bServ;
       emailActif = b.email || emailActif;
+      if (b.transporteur?.nom) transporteurEl.textContent = b.transporteur.nom;
       btnAutreAdresse.hidden = !(bServ?.id && estEnLigne());
       peindreEtat();
     } catch {
@@ -262,20 +272,14 @@ export async function ouvrirBordereauCollecte({ liv, arret, tour, unites = [], o
   const suivant = idx >= 0 && idx + 1 < stops.length ? idx + 2 : null;
   const textePied = labelSuivant ?? (suivant ? `Aller à l’arrêt ${suivant}` : 'Terminer');
 
-  const overlay = el('div', { className: 'lv-overlay en-bordereau-overlay' }, [
-    el('section', { className: 'lv-sheet', attrs: { 'aria-label': 'Collecte terminée' } }, [
-      el('div', { className: 'lv-tb' }, [
-        el('h1', { className: 'lv-title', text: 'Collecte terminée' }),
-        el('button', {
-          type: 'button', className: 'lv-x', attrs: { 'aria-label': 'Fermer' },
-          on: { click: fermer },
-        }, [el('span', {}, [iconeLv('fermer', { taille: 14 })])]),
-      ]),
-      el('div', { className: 'lv-body' }, [bandeauWrap, papier, btnAutreAdresse]),
-      el('div', { className: 'lv-foot' }, [
-        el('button', { type: 'button', className: 'lv-pill', text: textePied, on: { click: fermer } }),
-      ]),
-    ]),
+  const entete = enteteFeuille('Collecte terminée', { fermer });
+  const corps = el('div', { className: 'lv-body' }, [bandeauWrap, papier, btnAutreAdresse]);
+  const pied = el('div', { className: 'lv-foot' }, [
+    el('button', { type: 'button', className: 'lv-pill k', text: textePied, on: { click: fermer } }),
   ]);
-  document.body.append(overlay);
+  entree = ouvrirFeuille([entete, corps, pied], {
+    label: 'Collecte terminée',
+    fermable: true,
+    surFermer: nettoyer,
+  });
 }
