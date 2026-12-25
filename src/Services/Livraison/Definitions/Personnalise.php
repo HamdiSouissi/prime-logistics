@@ -431,14 +431,25 @@ final class Personnalise
 
         if ($type === 'reserves') {
             $types = [];
-            foreach (is_array($reglages['types'] ?? null) ? array_values($reglages['types']) : [] as $t) {
-                $propre = self::texteCourt($t, 40);
-                if ($propre !== '') {
-                    $types[] = $propre;
+            $vusTypes = [];
+            foreach (is_array($reglages['types'] ?? null) ? array_values($reglages['types']) : [] as $idx => $t) {
+                $propre = is_array($t) ? self::texteCourt($t['libelle'] ?? $t['label'] ?? null, 40) : self::texteCourt($t, 40);
+                $cle = mb_strtolower($propre, 'UTF-8');
+                if ($propre === '' || isset($vusTypes[$cle])) {
+                    continue;
                 }
+                $vusTypes[$cle] = true;
+                $codeType = is_array($t) && is_string($t['code'] ?? null) && preg_match('/^[a-z0-9_]{1,40}$/', $t['code']) === 1
+                    ? $t['code']
+                    : ('r' . (count($types) + 1));
+                $types[] = ['code' => $codeType, 'libelle' => $propre, 'actif' => true];
             }
             if ($types === []) {
-                $types = ['Manquant', 'Endommagé', 'Autre'];
+                $types = [
+                    ['code' => 'manquant', 'libelle' => 'Manquant', 'actif' => true],
+                    ['code' => 'endommage', 'libelle' => 'Endommagé', 'actif' => true],
+                    ['code' => 'autre', 'libelle' => 'Autre', 'actif' => true],
+                ];
             }
 
             return [$commun + [
@@ -471,6 +482,7 @@ final class Personnalise
                     'code' => $codeNom,
                     'bloc' => 'texte',
                     'role' => 'nom',
+                    'emplacement' => 'resume',
                     'libelle' => $libelleNom,
                     'obligatoire' => $obligatoire,
                 ],

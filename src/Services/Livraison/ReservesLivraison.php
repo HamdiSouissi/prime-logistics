@@ -34,7 +34,7 @@ final class ReservesLivraison
         $liste = [];
         foreach ($definition['etapes'] ?? [] as $etape) {
             foreach ($etape['actions'] ?? [] as $action) {
-                if (($action['bloc'] ?? '') === 'reserves') {
+                if (($action['bloc'] ?? '') === 'reserves' && MoteurProtocole::actionApplicable($action, $reponses)) {
                     $liste = [...$liste, ...Reserves::liste($reponses[(string) ($etape['code'] ?? '')][(string) ($action['code'] ?? '')] ?? [])];
                 }
             }
@@ -71,7 +71,7 @@ final class ReservesLivraison
             $ligne = [
                 'id' => $r['id'], 'type' => 'reserve', 'moment' => 'livraison',
                 'motif' => $r['libelle'] !== '' ? $r['libelle'] : 'Autre', 'note' => $r['description'],
-                'bacs' => (string) json_encode([$r['code']], JSON_UNESCAPED_UNICODE), 'media_id' => $r['media_id'],
+                'bacs' => (string) json_encode($r['code'] !== '' ? [$r['code']] : [], JSON_UNESCAPED_UNICODE), 'media_id' => $r['media_id'],
                 'releve_le' => date('Y-m-d H:i:s', $instant === false ? time() : $instant),
                 'tournee_id' => $arret['tournee_id'] ?? null, 'arret_id' => $arretId, 'lieu_id' => $arret['lieu_id'] ?? null,
                 'chauffeur_id' => $chauffeurId, 'livraison_id' => $livraisonId,

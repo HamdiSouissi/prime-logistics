@@ -796,8 +796,10 @@ export async function ouvrirFeuilleLivraison(stop) {
 
   /** Actions de clôture affichées par leur bloc (le nom et la signature ont leur propre vue). */
   function autresDeCloture(etapeDef) {
+    const aRoleNom = (etapeDef.actions || []).some((a) => a.bloc === 'texte' && a.role === 'nom');
     return (etapeDef.actions || []).filter((a) => blocConnu(a.bloc)
-      && !['resume', 'signature'].includes(a.bloc) && (a.bloc !== 'texte' || a.emplacement === 'resume')
+      && !['resume', 'signature'].includes(a.bloc)
+      && (a.bloc !== 'texte' || a.emplacement === 'resume' || (aRoleNom && a.role !== 'nom'))
       && actionApplicable(a, liv.reponses));
   }
 
@@ -808,7 +810,7 @@ export async function ouvrirFeuilleLivraison(stop) {
     if (etapeDef.libelle_validation) return etapeDef.libelle_validation;
     if (!cartes) return 'Valider l’étape';
     // Définition enregistrée avant 1.7.0.1 : le libellé n'était pas porté par l'étape.
-    if ((etapeDef.actions || []).some((a) => a.bloc === 'choix')) return 'Valider la remise';
+    if ((etapeDef.actions || []).some((a) => a.bloc === 'choix' && !a.emplacement)) return 'Valider la remise';
     return (!satisfaite && demanderAuxBlocs(etapeDef, 'libelleRestant')) || 'Valider l’étape';
   }
 
@@ -828,7 +830,8 @@ export async function ouvrirFeuilleLivraison(stop) {
       }
 
       const maintenantIso = new Date().toISOString();
-      const actTexte = (etapeDef.actions || []).find((a) => a.bloc === 'texte' && a.emplacement !== 'resume');
+      const actTexte = (etapeDef.actions || []).find((a) => a.bloc === 'texte' && a.role === 'nom')
+        ?? (etapeDef.actions || []).find((a) => a.bloc === 'texte' && a.emplacement !== 'resume');
       const actSig = (etapeDef.actions || []).find((a) => a.bloc === 'signature');
       const sigId = genererUuid();
 
@@ -1016,7 +1019,7 @@ export async function ouvrirFeuilleLivraison(stop) {
     contexte.etape = etapeDef ?? null;
     if (etapeDef?.regle === 'cloture') {
       const type = sousVueCloture === 'signature' ? 'signature' : 'resume';
-      const resumeDabord = type === 'resume' && def.code === 'collecte_enlevement';
+      const resumeDabord = type === 'resume' && Boolean(def.resume_en_premier || def.code === 'collecte_enlevement');
       contexte.commentaireApresCloture = resumeDabord;
       if (type === 'resume' && !resumeDabord) for (const action of autresDeCloture(etapeDef)) corps.append(bloc(action.bloc).rendre(action, contexte));
       corps.append(bloc(type).rendre((etapeDef.actions || []).find((a) => a.bloc === type), contexte));

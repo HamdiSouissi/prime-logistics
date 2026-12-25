@@ -6,6 +6,7 @@ import attente from './attente.js';
 import bordereau from './bordereau.js';
 import caseACocher from './case.js';
 import choix from './choix.js';
+import compteur from './compteur.js';
 import compteurListe from './compteur_liste.js';
 import compteurParPoint from './compteur_par_point.js';
 import listeBl from './liste_bl_modifiable.js';
@@ -22,7 +23,7 @@ import scelles from './scelles.js';
 import signature from './signature.js';
 import texte from './texte.js';
 
-const BLOCS = new Map([photo, compteurParPoint, saisieProduits, listeBl, resume, texte, signature, choix, scanUnites, mesure, compteurListe,
+const BLOCS = new Map([photo, compteurParPoint, saisieProduits, listeBl, resume, texte, signature, choix, scanUnites, mesure, compteurListe, compteur,
   caseACocher, scelles, remiseSurveillee, reprises, attente, quai, reserves, bordereau]
   .map((b) => [b.type, b]));
 
@@ -107,7 +108,21 @@ export function rendreEtape(contexte) {
     rendre(photos);
     rendre(autres);
   } else {
-    rendre(actions);
+    // En mode « blocs » avec style cartes, les cases consécutives forment une seule carte sous un titre commun (S10).
+    let i = 0;
+    while (i < actions.length) {
+      if (contexte.cartes && actions[i].bloc === 'case' && actions[i].bloc_id) {
+        const groupe = [];
+        while (i < actions.length && actions[i].bloc === 'case' && actions[i].bloc_id) {
+          groupe.push(actions[i]);
+          i++;
+        }
+        frag.append(caseACocher.rendreGroupe(groupe, contexte));
+      } else {
+        frag.append(bloc(actions[i].bloc).rendre(actions[i], contexte));
+        i++;
+      }
+    }
     return frag;
   }
   if (presentation === 'arrivee') rendre(autres);

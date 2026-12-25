@@ -6,10 +6,10 @@ import { titreSection } from './commun.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-/** Libellé du champ de précision, selon le mode choisi. */
+/** Libellé du champ de précision, selon le mode choisi (jamais un choix « question »). */
 function libellePrecision(contexte, etapeDef, action) {
   const { reponseEtape } = contexte;
-  const mode = (etapeDef.actions || []).find((a) => a.bloc === 'choix');
+  const mode = (etapeDef.actions || []).find((a) => a.bloc === 'choix' && !a.emplacement);
   const valeur = mode ? reponseEtape(etapeDef.code)[mode.code]?.valeur : null;
   return {
     voisin: 'NOM DU VOISIN ET ÉTAGE', relais: 'NOM DU POINT RELAIS', lieu_sur: 'ENDROIT EXACT',
@@ -37,7 +37,9 @@ export default {
         type: estEmail ? 'email' : 'text',
         maxlength: estEmail ? '160' : '120',
         'aria-label': action.libelle,
-        ...(estEmail ? { inputmode: 'email', autocomplete: 'email', placeholder: 'expediteur@exemple.fr' } : {}),
+        ...(estEmail
+          ? { inputmode: 'email', autocomplete: 'email', placeholder: 'expediteur@exemple.fr' }
+          : (action.exemple ? { placeholder: action.exemple } : {})),
       },
     });
     // Réceptionnaire du récapitulatif : propose le nom déjà saisi pour un bac surveillé.
@@ -65,6 +67,9 @@ export default {
       if (texte) rep[action.code] = { texte };
       else rep[action.code] = { texte: '' };
       if (!estEmail && !texte) delete rep[action.code];
+      if (action.role === 'nom') {
+        liv.responsable_nom = texte || null;
+      }
       majErreur();
       invaliderSiModifiee(etapeDef.code);
       void sauverLivraisonLocale(liv);
@@ -98,7 +103,7 @@ export default {
       champ.className = 'co-champ';
       frag.append(el('label', { className: 'co-bloc' }, [
         titreSection(
-          action.titre ?? (action.emplacement === 'resume' ? action.libelle.toLocaleUpperCase('fr-FR') : libellePrecision(contexte, etapeDef, action)),
+          action.titre ?? ((action.emplacement === 'resume' || action.bloc_id) ? action.libelle.toLocaleUpperCase('fr-FR') : libellePrecision(contexte, etapeDef, action)),
           action.obligatoire ? 'Obligatoire' : 'Facultatif',
         ),
         puces,

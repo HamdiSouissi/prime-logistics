@@ -26,7 +26,11 @@ final class Reserves implements Bloc
 
     public static function satisfait(array $action, array $reponse, Contexte $contexte): bool
     {
-        foreach (self::liste($reponse) as $r) {
+        $liste = self::liste($reponse);
+        if (($action['mode'] ?? '') === 'ensemble' && !empty($action['obligatoire']) && $liste === []) {
+            return false;
+        }
+        foreach ($liste as $r) {
             if ($r['type'] === '' || $r['description'] === '') {
                 return false;
             }

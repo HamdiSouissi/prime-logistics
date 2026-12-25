@@ -10,6 +10,16 @@ const SVG_CADENAS = '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="
 const SVG_LOUPE = '<path d="M20 20l-4-4"/><circle cx="11" cy="11" r="7"/>';
 const SVG_SCANNER = '<path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3"/><path d="M8 9v6M11 9v6M14 9v6M16 9v6"/>';
 const SVG_PLUS = '<path d="M12 5v14M5 12h14"/>';
+const SVG_MOINS = '<path d="M5 12h14"/>';
+const SVG_GRIP = '<circle cx="9" cy="6" r="1.2"/><circle cx="15" cy="6" r="1.2"/><circle cx="9" cy="12" r="1.2"/><circle cx="15" cy="12" r="1.2"/><circle cx="9" cy="18" r="1.2"/><circle cx="15" cy="18" r="1.2"/>';
+const SVG_POINTS = '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>';
+const SVG_OEIL = '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="3"/>';
+const SVG_HORLOGE = '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>';
+const SVG_POUBELLE = '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>';
+const SVG_COPIE = '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>';
+const SVG_THERMO = '<path d="M14 14.8V5a2 2 0 1 0-4 0v9.8a4 4 0 1 0 4 0z"/>';
+const SVG_STYLO = '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>';
+const SVG_LISTE = '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>';
 const SVG_FERMER = '<path d="M6 6l12 12M18 6L6 18"/>';
 const SVG_CHEVRON_DROIT = '<path d="M9 5l7 7-7 7"/>';
 const SVG_CHEVRON_BAS = '<path d="M6 9l6 6 6-6"/>';
@@ -43,11 +53,22 @@ export function iconeLv(type, { taille = 16, couleur = 'currentColor', epaisseur
   let sw = epaisseur ?? 2;
   switch (type) {
     case 'camera': corps = SVG_CAMERA; sw = epaisseur ?? 1.9; break;
-    case 'coche': corps = SVG_COCHE; sw = epaisseur ?? 3.5; break;
+    case 'coche':
+    case 'check': corps = SVG_COCHE; sw = epaisseur ?? 3.5; break;
     case 'cadenas': corps = SVG_CADENAS; sw = epaisseur ?? 2.2; break;
     case 'loupe': corps = SVG_LOUPE; sw = epaisseur ?? 2.2; break;
     case 'scanner': corps = SVG_SCANNER; sw = epaisseur ?? 2; break;
     case 'plus': corps = SVG_PLUS; sw = epaisseur ?? 2.6; break;
+    case 'moins': corps = SVG_MOINS; sw = epaisseur ?? 2.6; break;
+    case 'grip': corps = SVG_GRIP; sw = epaisseur ?? 2; break;
+    case 'points': corps = SVG_POINTS; sw = epaisseur ?? 2; break;
+    case 'oeil': corps = SVG_OEIL; sw = epaisseur ?? 2; break;
+    case 'horloge': corps = SVG_HORLOGE; sw = epaisseur ?? 2; break;
+    case 'poubelle': corps = SVG_POUBELLE; sw = epaisseur ?? 2; break;
+    case 'copie': corps = SVG_COPIE; sw = epaisseur ?? 2; break;
+    case 'thermo': corps = SVG_THERMO; sw = epaisseur ?? 2; break;
+    case 'stylo': corps = SVG_STYLO; sw = epaisseur ?? 2; break;
+    case 'liste': corps = SVG_LISTE; sw = epaisseur ?? 2; break;
     case 'fermer': corps = SVG_FERMER; sw = epaisseur ?? 2.8; break;
     case 'chevron-droit': corps = SVG_CHEVRON_DROIT; sw = epaisseur ?? 2.6; break;
     case 'chevron-bas': corps = SVG_CHEVRON_BAS; sw = epaisseur ?? 2.6; break;

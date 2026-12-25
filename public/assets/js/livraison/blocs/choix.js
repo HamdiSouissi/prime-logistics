@@ -10,7 +10,37 @@ function modeAvecSignature(def, code) {
   return (def.etapes || []).some((e) => (e.actions || []).some((a) => a.bloc === 'signature' && a.si?.valeurs?.includes(code)));
 }
 
-/** Changer de mode efface les réponses et photos des actions devenues inapplicables. */
+/** Une option ouvre-t-elle un autre bloc obligatoire (condition « si ») ? */
+function optionOuvreObligatoire(def, etapeCode, actionCode, optionCode) {
+  return (def.etapes || []).some((e) => (e.actions || []).some((a) => a.obligatoire
+    && a.si?.etape === etapeCode && a.si?.action === actionCode
+    && Array.isArray(a.si?.valeurs) && a.si.valeurs.includes(optionCode)));
+}
+
+/** Une réponse d'action contient-elle une saisie ou une preuve à effacer ? */
+function reponseRemplie(reponse) {
+  if (!reponse || typeof reponse !== 'object') return false;
+  if (reponse.media_id || reponse.coche === true || reponse.aucun === true) return true;
+  if (String(reponse.texte ?? reponse.numero ?? reponse.valeur ?? '').trim() !== '') return true;
+  if (reponse.lignes && typeof reponse.lignes === 'object' && Object.keys(reponse.lignes).length > 0) return true;
+  if (reponse.palettes && typeof reponse.palettes === 'object' && Object.keys(reponse.palettes).length > 0) return true;
+  return false;
+}
+
+/** Tous les identifiants de photos portés par une réponse (photo simple, mesure, réserves…). */
+function mediasDeReponse(reponse) {
+  const ids = [];
+  if (!reponse || typeof reponse !== 'object') return ids;
+  if (typeof reponse.media_id === 'string' && reponse.media_id) ids.push(reponse.media_id);
+  if (reponse.palettes && typeof reponse.palettes === 'object') {
+    for (const r of Object.values(reponse.palettes)) {
+      if (typeof r?.media_id === 'string' && r.media_id) ids.push(r.media_id);
+    }
+  }
+  return ids;
+}
+
+/** Changer de réponse efface toutes les réponses et photos des actions devenues inapplicables. */
 async function choisirOption(contexte, etapeDef, action, code) {
   const { liv, def, reponseEtape, invaliderSiModifiee, sauverLivraisonLocale, redessiner: dessiner } = contexte;
   const rep = reponseEtape(etapeDef.code);
@@ -20,26 +50,33 @@ async function choisirOption(contexte, etapeDef, action, code) {
   for (const e of def.etapes || []) {
     for (const a of e.actions || []) {
       const reponse = liv.reponses?.[e.code]?.[a.code];
-      const rempli = reponse?.media_id || String(reponse?.texte ?? reponse?.numero ?? reponse?.valeur ?? '').trim();
-      if (a.si && rempli && !actionApplicable(a, essai)) perimees.push({ etape: e.code, action: a, reponse });
+      if (a.si && reponseRemplie(reponse) && !actionApplicable(a, essai)) {
+        perimees.push({ etape: e.code, action: a, reponse });
+      }
     }
   }
   if (perimees.length) {
+    const estQuestion = action.emplacement === 'question';
     const oui = await confirmerAction({
-      titre: action.confirmation?.titre ?? 'Changer de mode ?',
-      texte: action.confirmation?.texte ?? 'Changer de mode efface la photo ou le nom déjà saisi.',
+      titre: action.confirmation?.titre ?? (estQuestion ? 'Changer de réponse ?' : 'Changer de mode ?'),
+      texte: action.confirmation?.texte ?? (estQuestion
+        ? 'Changer de réponse efface les réponses et photos déjà saisies qui en dépendent.'
+        : 'Changer de mode efface la photo ou le nom déjà saisi.'),
       labelConfirmer: 'Changer',
     });
     if (!oui) return;
   }
   rep[action.code] = { valeur: code };
+  const modPhoto = perimees.length ? await modulePhoto() : null;
   for (const perimee of perimees) {
-    delete liv.reponses[perimee.etape][perimee.action.code];
-    if (!perimee.reponse.media_id) continue;
-    liv.medias = (liv.medias ?? []).filter((m) => m.id !== perimee.reponse.media_id);
-    mediasUrls.delete(perimee.reponse.media_id);
-    const modPhoto = await modulePhoto();
-    await modPhoto?.supprimerPhotoLocale?.(perimee.reponse.media_id);
+    if (liv.reponses?.[perimee.etape]) {
+      delete liv.reponses[perimee.etape][perimee.action.code];
+    }
+    for (const mediaId of mediasDeReponse(perimee.reponse)) {
+      liv.medias = (liv.medias ?? []).filter((m) => m.id !== mediaId);
+      mediasUrls.delete(mediaId);
+      await modPhoto?.supprimerPhotoLocale?.(mediaId);
+    }
   }
   for (const e of def.etapes || []) invaliderSiModifiee(e.code);
   await sauverLivraisonLocale(liv);
@@ -107,7 +144,10 @@ export default {
       return frag;
     }
     if (cartes) {
-      frag.append(titreSection(action.titre ?? (action.code === 'mode' ? 'À QUI REMETTEZ-VOUS ?' : action.libelle.toLocaleUpperCase('fr-FR'))));
+      const titre = action.emplacement === 'question'
+        ? (action.libelle || '').toLocaleUpperCase('fr-FR')
+        : (action.titre ?? (action.code === 'mode' ? 'À QUI REMETTEZ-VOUS ?' : action.libelle.toLocaleUpperCase('fr-FR')));
+      frag.append(titreSection(titre, action.emplacement === 'question' && action.obligatoire ? 'Obligatoire' : ''));
     } else {
       frag.append(el('div', { className: 'lv-cap' }, [el('span', { text: action.libelle })]));
     }
@@ -123,7 +163,16 @@ export default {
     frag.append(el('div', { className: 'lv-card co-carte', attrs: { role: 'radiogroup', 'aria-label': action.libelle } },
       (action.options || []).map((option) => {
         const choisi = rep[action.code]?.valeur === option.code;
-        const detail = option.detail ?? (cartes && choisi && modeAvecSignature(def, option.code) ? 'Nom et signature demandés' : null);
+        let detail = option.detail ?? null;
+        if (!detail && cartes && choisi) {
+          if (action.emplacement === 'question') {
+            if (optionOuvreObligatoire(def, etapeDef.code, action.code, option.code)) {
+              detail = 'La raison est demandée';
+            }
+          } else if (modeAvecSignature(def, option.code)) {
+            detail = 'Nom et signature demandés';
+          }
+        }
         return ligneRadio(option.libelle, detail, choisi, () => void choisirOption(contexte, etapeDef, action, option.code));
       })));
     return frag;

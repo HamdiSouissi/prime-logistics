@@ -31,9 +31,12 @@ export default {
       ligneCom.style.fontSize = '13px';
       frag.append(ligneCom);
     }
-    const actTexte = (etapeDef.actions || []).find((a) => a.bloc === 'texte' && a.emplacement !== 'resume');
+    const actNomRole = (etapeDef.actions || []).find((a) => a.bloc === 'texte' && a.role === 'nom');
+    const actTexte = actNomRole ?? (etapeDef.actions || []).find((a) => a.bloc === 'texte' && a.emplacement !== 'resume');
     // Nom saisi sur le récapitulatif : la vue ne le redemande pas.
-    const actNom = (etapeDef.actions || []).find((a) => a.bloc === 'texte' && a.emplacement === 'resume' && a.format !== 'email');
+    const actNom = actNomRole
+      ? (actNomRole.emplacement === 'resume' ? actNomRole : null)
+      : (etapeDef.actions || []).find((a) => a.bloc === 'texte' && a.emplacement === 'resume' && a.format !== 'email');
     const nomSaisi = actNom ? String(reponseEtape(etapeDef.code)[actNom.code]?.texte ?? '') : '';
     etat.vueSignature?.detruire?.();
     etat.vueSignature = construireVueSignature({

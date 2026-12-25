@@ -5,8 +5,160 @@ import { estSensCollecte, estUniteFaite, libelleActivite, majuscule, motUnite, u
 import { extraireDefautsParUnite } from '../code-collecte.js';
 import { iconeLv } from '../ui.js';
 import { attenteDe, formaterDuree } from './attente.js';
-import { totauxLivraison } from '../regles.js';
+import { actionApplicable, totauxLivraison } from '../regles.js';
+import { formaterMesure, depasse } from './mesure.js';
+import { listeReserves } from './reserves.js';
 import { titreSection } from './commun.js';
+
+/** Résumé « reponses » (déroulé personnalisé, S12) : une ligne par réponse visible, puis Photos. */
+function resumeReponses(contexte) {
+  const { def, liv } = contexte;
+  const lignes = [];
+  let nbPhotos = 0;
+  const textesConsommes = new Set();
+
+  // Repère les textes conditionnels directement rattachés à un choix (ex. « Pourquoi ? » sous « Non »).
+  const textesDeChoix = new Map();
+  for (const e of def.etapes || []) {
+    for (const a of e.actions || []) {
+      if (a.bloc === 'texte' && a.si && a.visible_fiche !== false && actionApplicable(a, liv.reponses)) {
+        const val = String(liv.reponses?.[e.code]?.[a.code]?.texte ?? '').trim();
+        if (val) {
+          const cle = `${a.si.etape}:${a.si.action}`;
+          if (!textesDeChoix.has(cle)) textesDeChoix.set(cle, []);
+          textesDeChoix.get(cle).push({ cle: `${e.code}:${a.code}`, texte: val });
+        }
+      }
+    }
+  }
+
+  for (const e of def.etapes || []) {
+    const repE = liv.reponses?.[e.code] ?? {};
+    const casesCochees = [];
+    const viderCases = () => {
+      if (!casesCochees.length) return;
+      lignes.push(el('div', { className: 'lv-row pe-res-row' }, [
+        el('span', { className: 'lv-grow pa-fort', text: casesCochees.join(', ') }),
+        el('span', { className: 'pe-res-ok' }, [iconeLv('check', { taille: 18, epaisseur: 3 })]),
+      ]));
+      casesCochees.length = 0;
+    };
+
+    for (const a of e.actions || []) {
+      if (a.bloc === 'resume' || a.bloc === 'signature' || a.role === 'nom') continue;
+      if (!actionApplicable(a, liv.reponses)) continue;
+      const rep = repE[a.code] ?? {};
+
+      if (a.bloc === 'photo') {
+        if (rep.media_id) nbPhotos++;
+        continue;
+      }
+      if (a.visible_fiche === false) continue;
+
+      if (a.bloc === 'case') {
+        if (rep.coche === true) casesCochees.push(a.libelle);
+        continue;
+      }
+      viderCases();
+
+      if (a.bloc === 'choix') {
+        const opt = (a.options || []).find((o) => o.code === rep.valeur);
+        if (!opt) continue;
+        const cleChoix = `${e.code}:${a.code}`;
+        const rattaches = textesDeChoix.get(cleChoix) ?? [];
+        for (const r of rattaches) textesConsommes.add(r.cle);
+        const sous = rattaches.map((r) => r.texte).join(' · ');
+        const tagCls = rattaches.length ? 't-o' : 't-n';
+        lignes.push(el('div', { className: 'lv-row pe-res-row' }, [
+          el('span', { className: 'lv-grow' }, [
+            el('span', { className: 'pa-fort', text: a.libelle }),
+            sous ? el('span', { className: 'lv-sub co-bloc', text: sous }) : null,
+          ]),
+          el('span', { className: `lv-tag ${tagCls}`, text: opt.libelle }),
+        ]));
+      } else if (a.bloc === 'texte') {
+        if (textesConsommes.has(`${e.code}:${a.code}`)) continue;
+        const val = String(rep.texte ?? '').trim();
+        if (!val) continue;
+        lignes.push(el('div', { className: 'lv-row pe-res-row' }, [
+          el('span', { className: 'lv-grow' }, [
+            el('span', { className: 'pa-fort', text: a.libelle }),
+            el('span', { className: 'lv-sub co-bloc', text: val }),
+          ]),
+        ]));
+      } else if (a.bloc === 'mesure') {
+        if (typeof rep.valeur !== 'number') continue;
+        if (rep.media_id) nbPhotos++;
+        const haut = depasse(a, rep.valeur);
+        lignes.push(el('div', { className: 'lv-row pe-res-row' }, [
+          el('span', { className: 'lv-grow' }, [
+            el('span', { className: 'pa-fort', text: a.libelle }),
+            rep.note ? el('span', { className: 'lv-sub co-bloc', text: String(rep.note) }) : null,
+          ]),
+          el('span', { className: `lv-tag ${haut ? 't-r' : 't-g'}`, text: `${formaterMesure(rep.valeur)} °C` }),
+        ]));
+      } else if (a.bloc === 'compteur') {
+        const cols = Array.isArray(a.colonnes) && a.colonnes.length ? a.colonnes : ['Quantité'];
+        if (rep.aucun === true) {
+          lignes.push(el('div', { className: 'lv-row pe-res-row' }, [
+            el('span', { className: 'lv-grow pa-fort', text: a.libelle }),
+            el('span', { className: 'lv-sub', text: 'Aucun' }),
+          ]));
+        } else {
+          for (const l of a.lignes || []) {
+            const vals = Array.isArray(rep.lignes?.[l.code]) ? rep.lignes[l.code] : [];
+            if (!vals.some((v) => Number(v) > 0)) continue;
+            const txtVal = cols.length > 1
+              ? cols.map((c, idx) => `${c} ${vals[idx] ?? 0}`).join(' · ')
+              : String(vals[0] ?? 0);
+            lignes.push(el('div', { className: 'lv-row pe-res-row' }, [
+              el('span', { className: 'lv-grow pa-fort', text: l.libelle }),
+              el('b', { text: txtVal }),
+            ]));
+          }
+        }
+      } else if (a.bloc === 'scan_unites') {
+        const liste = contexte.colisDuPoint?.() ?? [];
+        const faits = liste.filter((u) => estUniteFaite(u)).length;
+        if (liste.length) {
+          lignes.push(el('div', { className: 'lv-row pe-res-row' }, [
+            el('span', { className: 'lv-grow pa-fort', text: majuscule(motUnite(2)) }),
+            el('b', { text: `${faits} sur ${liste.length}` }),
+          ]));
+        }
+      } else if (a.bloc === 'liste_bl_modifiable') {
+        const bl = (liv.lignes || []).filter((l) => l.type === 'bl');
+        if (bl.length) {
+          const ecarts = bl.filter((l) => l.quantite_livree !== l.quantite_prevue).length;
+          lignes.push(el('div', { className: 'lv-row pe-res-row' }, [
+            el('span', { className: 'lv-grow pa-fort', text: a.libelle || 'Bon de livraison' }),
+            el('b', { text: ecarts ? `${ecarts} écart${ecarts > 1 ? 's' : ''}` : `${bl.length} ligne${bl.length > 1 ? 's' : ''}` }),
+          ]));
+        }
+      } else if (a.bloc === 'reserves') {
+        const res = listeReserves(rep);
+        if (res.length) {
+          nbPhotos += res.filter((r) => Boolean(r.media_id)).length;
+          lignes.push(el('div', { className: 'lv-row pe-res-row' }, [
+            el('span', { className: 'lv-grow pa-fort', text: a.libelle || 'Réserves' }),
+            el('span', { className: 'lv-tag t-o', text: String(res.length) }),
+          ]));
+        }
+      }
+    }
+    viderCases();
+    nbPhotos += Array.isArray(repE._photos_libres?.media_ids) ? repE._photos_libres.media_ids.length : 0;
+  }
+
+  lignes.push(el('div', { className: 'lv-row pe-res-row' }, [
+    el('span', { className: 'lv-grow pa-fort', text: 'Photos' }),
+    el('b', { text: String(nbPhotos) }),
+  ]));
+
+  const frag = document.createDocumentFragment();
+  frag.append(titreSection('RÉSUMÉ'), el('div', { className: 'lv-card co-carte' }, lignes));
+  return frag;
+}
 
 /** Résumé spécifique collecte (E5) : Enlevées, Poids (+ sans poids), Pas prête, détail & réserves. */
 function resumeCollecte(contexte, liste) {
@@ -104,6 +256,14 @@ export default {
     const { etape: etapeDef, liv, etat, reponseEtape, sauverLivraisonLocale, resumerBloc } = contexte;
     const frag = document.createDocumentFragment();
     const tableaux = Array.isArray(action?.tableaux) ? action.tableaux : ['bl'];
+    if (tableaux.includes('reponses')) {
+      frag.append(resumeReponses(contexte));
+      if (contexte.commentaireApresCloture) {
+        return frag;
+      }
+      frag.append(rendreCommentaire(contexte));
+      return frag;
+    }
     contexte.totaux = totauxLivraison(liv.lignes);
     const ajouter = (type) => {
       const node = resumerBloc(type);

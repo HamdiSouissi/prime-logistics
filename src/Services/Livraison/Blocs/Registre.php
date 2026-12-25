@@ -18,6 +18,7 @@ final class Registre
         'scan_unites' => ScanUnites::class,
         'mesure' => Mesure::class,
         'compteur_liste' => CompteurListe::class,
+        'compteur' => Compteur::class,
         'case' => CaseACocher::class,
         'scelles' => Scelles::class,
         'remise_surveillee' => RemiseSurveillee::class,
@@ -30,7 +31,7 @@ final class Registre
 
     public const TYPES = [
         'photo', 'compteur_par_point', 'saisie_produits', 'liste_bl_modifiable',
-        'resume', 'texte', 'signature', 'choix', 'scan_unites', 'mesure', 'compteur_liste',
+        'resume', 'texte', 'signature', 'choix', 'scan_unites', 'mesure', 'compteur_liste', 'compteur',
         'case', 'scelles', 'remise_surveillee', 'reprises',
         'attente', 'quai', 'reserves', 'bordereau',
     ];

@@ -22,6 +22,7 @@ final class Collecte
             'code' => 'collecte_enlevement',
             'nom' => 'Collecte chez l’expéditeur',
             'presentation' => 'cartes',
+            'resume_en_premier' => true,
             'aide' => null,
             'aide_etapes' => [],
             'etapes' => [
