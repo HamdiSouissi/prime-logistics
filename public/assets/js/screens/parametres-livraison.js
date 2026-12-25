@@ -869,22 +869,6 @@ function dessiner(root) {
   }
 
   const corps = el('div', { className: 'win-body lv-body' });
-  if (donnees.zones) {
-    corps.append(...construireZones(), ...construireControles());
-    root.append(tb, corps);
-    return;
-  }
-  if (actionsDuBloc('reserves').length) {
-    corps.append(...construireAttente(), ...construireContenants(), ...construireTypesReserve(), ...construireControlesPalettes(), carteConservation());
-    root.append(tb, corps);
-    return;
-  }
-  if (actionsDuBloc('bordereau').length) {
-    corps.append(...construireCollecte());
-    root.append(tb, corps);
-    return;
-  }
-  const reglagesControle = actionsDuBloc('mesure').length > 0 || actionsDuBloc('compteur_liste').length > 0;
   // Les motifs d'écart du BL n'existent que pour les activités avec des produits.
   const motifs = donnees.activite_def?.modules?.produits !== false
     ? [el('p', { className: 'lv-cap', text: 'MOTIFS D’ÉCART DU BL' }), construireCarteMotifs()] : [];
@@ -910,6 +894,22 @@ function dessiner(root) {
     root.append(tb, corps);
     return;
   }
+  if (donnees.zones) {
+    corps.append(...construireZones(), ...construireControles());
+    root.append(tb, corps);
+    return;
+  }
+  if (actionsDuBloc('reserves').length) {
+    corps.append(...construireAttente(), ...construireContenants(), ...construireTypesReserve(), ...construireControlesPalettes(), carteConservation());
+    root.append(tb, corps);
+    return;
+  }
+  if (actionsDuBloc('bordereau').length) {
+    corps.append(...construireCollecte());
+    root.append(tb, corps);
+    return;
+  }
+  const reglagesControle = actionsDuBloc('mesure').length > 0 || actionsDuBloc('compteur_liste').length > 0;
   if (reglagesControle) corps.append(...construireSeuils(), ...construireContenants(), ...motifs, ...construireEtapesObligatoires());
 
   corps.append(

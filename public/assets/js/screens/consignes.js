@@ -19,7 +19,7 @@ let client = null;
 /** Écran qui affiche la liste comme onglet « Supports » (palettes), à redessiner avec elle. */
 let hote = null;
 
-const supports = () => estOuvert('reserves');
+const supports = () => estOuvert('reserves') && estOuvert('consignes');
 
 const sansAccents = (t) => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const enDate = (sql) => new Date(String(sql).replace(' ', 'T'));

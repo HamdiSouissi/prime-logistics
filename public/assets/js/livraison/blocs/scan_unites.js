@@ -170,11 +170,11 @@ function ouvrirFeuilleColis(contexte, unite) {
     ['livre', etatStatut('livre').texte, null],
     ['reserve', `${etatStatut('livre').texte} avec réserve`, 'Type, description et photo'],
     ['refuse', etatStatut('refuse').texte, 'Par le destinataire'],
-    ['manquant', etatStatut('manquant').texte, accord('Absent du camion', 'Palette entière absente')],
+    ['manquant', etatStatut('manquant').texte, uniteActivite().nature === 'palette' ? 'Palette entière absente' : accord('Absent du camion', 'Absente du camion')],
     ['retour', 'À ramener', accord('Pas remis aujourd’hui', 'Pas livrée aujourd’hui')],
   ] : [
-    ['livre', 'Remis', null], ['refuse', 'Refusé', 'Par le destinataire'],
-    ['avarie', 'Abîmé', null], ['retour', 'À ramener', 'Pas remis aujourd’hui'],
+    ['livre', etatStatut('livre').texte, null], ['refuse', etatStatut('refuse').texte, 'Par le destinataire'],
+    ['avarie', etatStatut('avarie').texte, null], ['retour', 'À ramener', accord('Pas remis aujourd’hui', 'Pas livrée aujourd’hui')],
   ];
   const corps = el('div', { className: 'lv-body' });
   const pied = el('div', { className: 'lv-foot' });

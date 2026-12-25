@@ -9,7 +9,7 @@ import { formatHeure24 } from './ui/format.js';
 import { apiRequest, estReponseInchangee, formaterErreurApi } from './api.js';
 import { getEntreprise } from './auth.js';
 import { couleurTournee, initialesNom, nomCourt } from './bureau-format.js';
-import { accord, estOuvert, estSensCollecte, estUniteFaite, libelleActivite, motUnite, titreUnite } from './activite-config.js';
+import { aBlocActif, accord, estOuvert, estSensCollecte, estUniteFaite, libelleActivite, motUnite, titreUnite } from './activite-config.js';
 import { notifierBureau } from './liquid-glass.js';
 import { setState } from './state.js';
 import { encadreNouveau, ouvrirSignalement } from './screens/signalements.js';
@@ -732,7 +732,8 @@ function contenuFenetreColis(liste, { horsLigne, onClickTour, signalements = [],
     el('small', { text: libelle }),
     el('b', { className: classe, text: valeur }),
   ]);
-  const attendent = new Set(reserves ? attentesEnCours(donnees).map((x) => String(x.tour.id)) : []);
+  const avecAttente = aBlocActif('attente');
+  const attendent = new Set(avecAttente ? attentesEnCours(donnees).map((x) => String(x.tour.id)) : []);
   const cartes = [...enCours, ...pasParties].map((tour) => carteTourneeColis(tour, onClickTour ? () => onClickTour(tour) : null, attendent.has(String(tour.id))));
   const reservesDuJour = reserves ? signalements.filter((s) => s.type === 'reserve'
     && new Date(String(s.releve_le).replace(' ', 'T')).toDateString() === aujourdhui) : [];
@@ -742,7 +743,9 @@ function contenuFenetreColis(liste, { horsLigne, onClickTour, signalements = [],
     el('div', { className: 'gc co-chiffres co-direct__chiffres' }, reserves ? [
       chiffre(`${titreUnite()} ${accord('remis', 'livrées')}`, `${nbRemis(colis)}/${colis.length}`, 'is-vert'),
       chiffre('Réserves', String(reservesDuJour.length), reservesDuJour.length ? 'is-brun' : ''),
-      chiffre('Attente du jour', dureeAttente(attenteDuJour(donnees))),
+      avecAttente
+        ? chiffre('Attente du jour', dureeAttente(attenteDuJour(donnees)))
+        : chiffre('En cours', String(enCours.length)),
     ] : collecte ? [
       chiffre('Unités enlevées', `${nbRemis(colis)}/${colis.length}`, 'is-vert'),
       chiffre('Échecs', String(totalEchecs), totalEchecs ? 'is-rouge' : ''),
@@ -757,7 +760,7 @@ function contenuFenetreColis(liste, { horsLigne, onClickTour, signalements = [],
     horsLigne ? bandeauHorsLigne() : null,
     collecte ? encadreCreneauDanger(liste) : null,
     avecSignalements ? encadreNouveau(signalements, null, (id) => void ouvrirSignalement(id, apresAlerteVue)) : null,
-    reserves ? encadreAttente(donnees) : null,
+    avecAttente ? encadreAttente(donnees) : null,
     cartes.length > 0 ? el('div', { className: 'co-titre' }, [el('span', { text: 'TOURNÉES EN COURS' })]) : null,
     el('div', { className: 'sd-list' }, cartes.length > 0
       ? cartes

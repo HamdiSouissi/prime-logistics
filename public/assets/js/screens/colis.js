@@ -8,7 +8,7 @@ import { ouvrirAlerte } from '../ui/lg-alert.js';
 import { enteteFeuille, fermerFeuille, iconeLv, ouvrirFeuille } from '../livraison/ui.js';
 import { ouvrirScanner } from '../livraison/scan.js';
 import { etatStatut } from '../livraison/unites.js';
-import { accord, estOuvert, estUniteFaite, libelleTypePoint, motUnite, titreUnite, uniteActivite } from '../activite-config.js';
+import { aBlocActif, aChargement, accord, estOuvert, estUniteFaite, libelleTypePoint, motUnite, titreUnite, uniteActivite } from '../activite-config.js';
 import { etiquettePlage, tagZone, zonesDe } from '../livraison/zones.js';
 import { blocsSignalements, encadreNouveau, ouvrirSignalement } from './signalements.js';
 import { encadreAttente, vueReserves } from './palettes-bureau.js';
@@ -19,12 +19,22 @@ import { getMapInstance } from '../map.js';
 
 // Fonction : l'accord dépend de l'activité, connue après la connexion.
 const filtresSimples = () => [
-  ['', accord('Tous', 'Toutes')], ['attendu', 'À charger'], ['charge', accord('Chargés', 'Chargées')], ['livre', accord('Remis', 'Livrées')],
+  ['', accord('Tous', 'Toutes')],
+  ...(aChargement()
+    ? [['attendu', 'À charger'], ['charge', accord('Chargés', 'Chargées')]]
+    : [['attendu', accord('Attendus', 'Attendues')]]),
+  ['livre', accord('Remis', 'Livrées')],
   ['ramener', 'Retours'], ['manquant', accord('Manquants', 'Manquantes')],
 ];
 const A_RAMENER = ['retour', 'refuse', 'avarie'];
-/** Activité à réserves : onglets Réserves et Supports, attente à quai. */
+/** Activité à réserves : onglet Réserves. */
 const avecReserves = () => estOuvert('reserves');
+/** Onglet « Supports » : seulement si les consignes sont aussi ouvertes (ex. Palettes). */
+const avecSupports = () => estOuvert('reserves') && estOuvert('consignes');
+/** Attente à quai : seulement si un bloc `attente` existe dans les protocoles actifs. */
+const avecAttente = () => aBlocActif('attente');
+/** Unité de nature palette (ex. code SSCC). */
+const estPalette = () => uniteActivite().nature === 'palette';
 let direct = null; // Dernière réponse live.today, pour l'attente.
 let minuterie = 0;
 
@@ -75,7 +85,7 @@ async function charger() {
     erreur = e?.message ?? 'Impossible de charger les colis.';
   }
   if (estOuvert('signalements') || avecReserves()) await chargerSignalements(false);
-  if (avecReserves()) await chargerAttente();
+  if (avecAttente()) await chargerAttente();
   if (racine && !racine.hidden) dessiner();
 }
 
@@ -89,7 +99,7 @@ async function chargerAttente() {
 
 /** Chaque minute, tant que l'écran des palettes est ouvert : l'attente avance. */
 function surveillerAttente() {
-  if (minuterie || !avecReserves()) return;
+  if (minuterie || !avecAttente()) return;
   minuterie = window.setInterval(async () => {
     if (getState().screen !== SCREENS.COLIS) { window.clearInterval(minuterie); minuterie = 0; return; }
     await chargerAttente();
@@ -659,9 +669,10 @@ function dessiner() {
 
   const barre = barreTitre({ titre: titreUnite() });
   const reserves = avecReserves();
+  const aSupports = avecSupports();
   let supports = null;
-  if (reserves) supports = vueSupports(() => { if (racine && !racine.hidden && getState().screen === SCREENS.COLIS) dessiner(); });
-  if (!reserves && onglet === 'supports') onglet = 'jour';
+  if (aSupports) supports = vueSupports(() => { if (racine && !racine.hidden && getState().screen === SCREENS.COLIS) dessiner(); });
+  if (!aSupports && onglet === 'supports') onglet = 'jour';
   if (donnees) barre.querySelector('.tb-title')?.append(el('span', { className: 'lv-tag t-n co-compte', text: String(donnees.total ?? 0) }));
 
   const choix = (cle, texte) => el('button', {
@@ -678,7 +689,7 @@ function dessiner() {
     ...(avecSignalements ? [choix('signalements', `Signalements${signal.compteurs ? ` · ${signal.compteurs.a_traiter}` : ''}`)] : []),
     ...(reserves ? [
       choix('signalements', `Réserves${signal.compteurs ? ` · ${signal.compteurs.a_traiter}` : ''}`),
-      choix('supports', `Supports${supports.total !== null ? ` · ${supports.total}` : ''}`),
+      ...(aSupports ? [choix('supports', `Supports${supports.total !== null ? ` · ${supports.total}` : ''}`)] : [choix('replan', `À replanifier${donnees ? ` · ${donnees.a_replanifier?.length ?? 0}` : ''}`)]),
     ] : [choix('replan', `À replanifier${donnees ? ` · ${donnees.a_replanifier?.length ?? 0}` : ''}`)]),
   ]);
 
@@ -747,7 +758,14 @@ function vueJour() {
   const totaux = donnees?.totaux ?? {};
   // Un filtre d'une autre activité ou d'une zone disparue revient à « Tous ».
   const filtres = avecReserves()
-    ? [['', 'Toutes'], ['attendu', 'À charger'], ['charge', 'Chargées'], ['livre', 'Livrées'], ['reserve', 'Réserves']]
+    ? [
+      ['', accord('Tous', 'Toutes')],
+      ...(aChargement()
+        ? [['attendu', 'À charger'], ['charge', accord('Chargés', 'Chargées')]]
+        : [['attendu', accord('Attendus', 'Attendues')]]),
+      ['livre', accord('Remis', 'Livrées')],
+      ['reserve', 'Réserves'],
+    ]
     : filtresDuJour();
   if (donnees && !filtres.some(([cle]) => cle === filtre)) filtre = '';
   const chiffres = [
@@ -759,7 +777,7 @@ function vueJour() {
     [accord('Manquants', 'Manquantes'), totaux.manquant ?? 0, 'is-rouge'],
   ];
   const reserves = avecReserves();
-  const invite = reserves ? 'Code SSCC, client' : 'Code, destinataire, adresse';
+  const invite = estPalette() ? 'Code SSCC, client' : 'Code, destinataire, adresse';
   const champRecherche = el('input', {
     attrs: { id: 'lg-colis-search', type: 'search', placeholder: invite, 'aria-label': invite, value: recherche },
   });
@@ -821,7 +839,7 @@ function vueJour() {
       el('span', { className: 'lv-grow', text: `${aReprendre} ${motUnite(aReprendre)} à replanifier` }),
       el('button', { type: 'button', className: 'lv-link', text: 'Voir', on: { click: () => { onglet = 'replan'; dessiner(); } } }),
     ]) : null,
-    reserves && jour === dateLocaleIso() ? encadreAttente(direct) : null,
+    avecAttente() && jour === dateLocaleIso() ? encadreAttente(direct) : null,
     estOuvert('signalements') ? encadreNouveau(signal.liste, signal.compteurs?.nouveaux, (id) => void ouvrirSignalement(id, rafraichirSignalements)) : null,
     encadre,
     el('label', { className: 'co-recherche' }, [iconeLv('loupe', { taille: 16, couleur: '#6C6C70', epaisseur: 2.2 }), champRecherche]),

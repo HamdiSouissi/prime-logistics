@@ -130,3 +130,21 @@ export function estOuvert(module) {
 export function derouleActif() {
   return Boolean(getConfigLivraison()?.protocoles);
 }
+
+/** Vrai si au moins un protocole actif contient une action du bloc demandé. */
+export function aBlocActif(bloc) {
+  const protos = getConfigLivraison()?.protocoles ?? {};
+  for (const proto of Object.values(protos)) {
+    for (const etape of proto?.definition?.etapes ?? []) {
+      for (const action of etape?.actions ?? []) {
+        if (action?.bloc === bloc) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/** Vrai si l'activité active a un protocole de chargement au dépôt. */
+export function aChargement() {
+  return Boolean(getConfigLivraison()?.protocoles?.chargement);
+}

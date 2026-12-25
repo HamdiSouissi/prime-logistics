@@ -329,7 +329,7 @@ final class DerouleService
             'unite' => [
                 'singulier' => mb_substr((string) ($def['unite']['singulier'] ?? 'colis'), 0, 30, 'UTF-8'),
                 'pluriel' => mb_substr((string) ($def['unite']['pluriel'] ?? 'colis'), 0, 30, 'UTF-8'),
-                'genre' => in_array((string) ($def['unite']['singulier'] ?? ''), ['cagette', 'palette', 'caisse'], true) ? 'f' : 'm',
+                'genre' => in_array((string) ($def['unite']['singulier'] ?? ''), ['cagette', 'palette', 'caisse', 'unité'], true) ? 'f' : 'm',
             ],
         ];
         if (mb_strtolower($mots['magasin']['nom'], 'UTF-8') === mb_strtolower($mots['boutique']['nom'], 'UTF-8')) {

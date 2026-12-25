@@ -157,13 +157,33 @@ final class Activites
             'magasin' => $mots['magasin'],
             'boutique' => $mots['boutique'],
         ];
+        $genre = $mots['unite']['genre'];
         $base['unite'] = [
             'nature' => 'colis',
             'singulier' => $mots['unite']['singulier'],
             'pluriel' => $mots['unite']['pluriel'],
-            'genre' => $mots['unite']['genre'],
+            'genre' => $genre,
             'colonne' => mb_strtoupper(mb_substr($mots['unite']['pluriel'], 0, 1, 'UTF-8'), 'UTF-8')
                 . mb_substr($mots['unite']['pluriel'], 1, 10, 'UTF-8'),
+            'statuts' => $genre === 'f' ? [
+                'attendu' => 'Attendue',
+                'charge' => 'Chargée',
+                'manquant' => 'Manquante',
+                'livre' => 'Livrée',
+                'refuse' => 'Refusée',
+                'avarie' => 'Abîmée',
+                'retour' => 'À ramener',
+                'collecte' => 'Collectée',
+            ] : [
+                'attendu' => 'Attendu',
+                'charge' => 'Chargé',
+                'manquant' => 'Manquant',
+                'livre' => 'Remis',
+                'refuse' => 'Refusé',
+                'avarie' => 'Abîmé',
+                'retour' => 'À ramener',
+                'collecte' => 'Collecté',
+            ],
         ];
         $motifs = Definitions\Personnalise::motifsEchecDepuisContenu($contenu);
         if ($motifs !== []) {
