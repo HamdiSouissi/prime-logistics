@@ -34,6 +34,7 @@ require __DIR__ . '/Metier/Proprietaire.php';
 require __DIR__ . '/Metier/Meteo.php';
 require __DIR__ . '/Metier/TraficTuiles.php';
 require __DIR__ . '/Metier/Livraison.php';
+require __DIR__ . '/Metier/Deroule.php';
 require __DIR__ . '/Metier/Unites.php';
 require __DIR__ . '/Metier/Demandes.php';
 require __DIR__ . '/Metier/Consignes.php';

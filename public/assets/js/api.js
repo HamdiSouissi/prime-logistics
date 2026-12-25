@@ -22,6 +22,7 @@ const WRITE_ACTIONS = new Set([
   'tourneelibre.creer', 'tourneelibre.reutiliser', 'tourneelibre.renommer', 'tourneelibre.supprimer',
   'migration.import_device',
   'activite.choisir', 'protocoles.parametres.save', 'signalements.ouvrir', 'signalements.clore',
+  'deroule.creer', 'deroule.enregistrer', 'deroule.publier', 'deroule.reprendre',
   'chargement.enregistrer', 'livraison.enregistrer', 'livraison.verrouiller', 'medias.upload',
   'produits.save', 'produits.desactiver', 'produits.import.analyser', 'produits.import.valider',
   'preparation.point.save', 'points.deplacer',
