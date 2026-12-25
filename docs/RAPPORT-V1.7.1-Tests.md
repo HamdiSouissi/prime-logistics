@@ -64,8 +64,24 @@ Non suivis :
 
 ---
 
-## Lot 2 — Socle commun
-*(À exécuter)*
+## Lot 2 — Socle commun (`ActivitesTest.php`, `activites.test.mjs`)
+
+| Cas | Résultat | Suite |
+|---|---|---|
+| Migrations `001→032` sur base vide (1re + 2e exécution idempotente) | **exécuté OK** | `ActivitesTest.php` |
+| Migrations `026→032` sur base arrêtée à `025` et déjà remplie : données intactes (entreprise, lieu, livraison, produit) + idempotence | **exécuté OK** | `ActivitesTest.php` |
+| Tables `unites`, `activites_reglages`, `consignes_mouvements`, `signalements`, `demandes_series`, `demandes_enlevement`, `bordereaux`, `deroules_brouillons`, `deroules_versions` présentes après `032` | **exécuté OK** | `ActivitesTest.php` |
+| 8 types disponibles (`produits_frais`, `depose`, `colis`, `chr`, `pharmacie`, `palettes`, `collecte`, `personnalise`) | **exécuté OK** | `ActivitesTest.php` |
+| Contrôle serveur du forfait sur les modules/fonctions exigés par chaque type (`unites.liste`, `demandes.liste`, `consignes.soldes`, `signalements.liste`, `bordereaux.detail`, `ecarts.retrouver`, `produits.save`, `deroule.lire`, `preparation.semaine`, `produits.modele`) + `modules.unites` `verrouille` / `ouvert` | **exécuté OK** | `ActivitesTest.php` |
+| Changement de type refusé pendant une tournée en cours (`409 TOURNEES_EN_COURS`) | **exécuté OK** | `ActivitesTest.php` |
+| Aller-retour `produits_frais → colis → produits_frais` : protocole magasin v3, motifs d'échec et durées (27/14) intacts | **exécuté OK** | `ActivitesTest.php` |
+| Livraison ouverte figée sur son `protocole_id` / `protocole_version` après changement des paramètres CHR | **exécuté OK** | `ActivitesTest.php` |
+| Ancienne fiche CHR garde ses mots et sa définition après passage à Colis | **exécuté OK** | `ActivitesTest.php` |
+| Parité moteur PHP / JS (`obligationsEtapeSatisfaite`, `actionApplicable`, `extraireDefautsParUnite` sur 5 cas dont `EN-AAAAA :` et `EN-AAAAA-2`) | **exécuté OK** | `ActivitesTest.php` |
+| Étapes (`ouverture`, `groupe_libre`, `cloture`), seuils `-18,0` / `-18.0` / `-17,9` et plage `2,0–8,0` / `1,9` / `8,1`, `activiteDeDefinition`, deux corrections Collecte | **exécuté OK** | `activites.test.mjs` |
+| Téléphone hors ligne avec ancienne configuration en cache IndexedDB : config restituée, aucun écran vide, 0 erreur JS | **exécuté OK** | `activites.test.mjs` |
+
+Bilans : `ActivitesTest.php` **75/75 OK** · `activites.test.mjs` **16/16 OK**. Aucun défaut de code trouvé dans le lot 2.
 
 ## Lot 3 — Parcours complets des 8 types
 *(À exécuter)*
