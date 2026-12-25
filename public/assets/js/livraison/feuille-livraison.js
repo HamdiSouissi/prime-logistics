@@ -986,14 +986,29 @@ export async function ouvrirFeuilleLivraison(stop) {
     const enRemise = etapeDef?.actions?.some((a) => a.bloc === 'choix' && !a.emplacement);
     const enLignes = (def.etapes || []).some((e) => (e.actions || []).some((a) => a.saisie === 'feuille'));
     const nbProduits = (liv.lignes || []).filter((l) => l.type === 'bl').length;
+    const aScanUnites = (def.etapes || []).some((e) => (e.actions || []).some((a) => a.bloc === 'scan_unites'));
+    const aBlModifiable = (def.etapes || []).some((e) => (e.actions || []).some((a) => a.bloc === 'liste_bl_modifiable'));
+    const nbUnites = colisDuPoint().filter((u) => !enRemise || estUniteFaite(u)).length;
+    let pastilleEntete = enLignes ? `${nbProduits} produit${nbProduits > 1 ? 's' : ''}` : null;
+    if (def.fiche === 'etapes') {
+      if (aScanUnites) {
+        const u = def.mots?.unite;
+        const motU = u ? (nbUnites > 1 ? (u.pluriel || u.singulier || 'colis') : (u.singulier || 'colis')) : null;
+        pastilleEntete = motU ? `${nbUnites} ${motU}` : null;
+      } else if (aBlModifiable) {
+        pastilleEntete = `${nbProduits} produit${nbProduits > 1 ? 's' : ''}`;
+      } else {
+        pastilleEntete = false;
+      }
+    }
     const corps = el('div', { className: 'lv-body' }, [
       cartes
         ? enteteColis({
-          pastille: enLignes ? `${nbProduits} produit${nbProduits > 1 ? 's' : ''}` : null,
+          pastille: pastilleEntete,
           numero: indexArret,
           nom: nomDuPoint,
           sous: [adresseDuPoint, libCas(), numeroPoint ? `N° ${numeroPoint}` : null].filter(Boolean).join(' · '),
-          nombre: colisDuPoint().filter((u) => !enRemise || estUniteFaite(u)).length,
+          nombre: nbUnites,
         })
         : entetePoint({ numero: numeroPoint, type: arret.type, nom: nomDuPoint }, `${adresseDuPoint} · ${libCas()}`, { pastilles: { cagettes: cagettesDuPoint } }),
       barre,

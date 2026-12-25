@@ -40,5 +40,8 @@ const PAR_REGLE = {
 export function aideEtape(codeProtocole, etape) {
   if (!etape) return '';
   if (typeof etape.aide === 'string' && etape.aide.trim() !== '') return etape.aide.trim();
-  return AIDES[codeProtocole]?.[etape.code] ?? PAR_REGLE[etape.regle] ?? '';
+  if (AIDES[codeProtocole]?.[etape.code]) return AIDES[codeProtocole][etape.code];
+  // Aucune aide automatique qui parle de signature quand il n'y en a pas dans la clôture.
+  if (etape.regle === 'cloture' && !(etape.actions || []).some((a) => a.bloc === 'signature')) return '';
+  return PAR_REGLE[etape.regle] ?? '';
 }

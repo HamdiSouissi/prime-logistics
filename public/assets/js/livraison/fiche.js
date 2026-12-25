@@ -21,10 +21,12 @@ import {
 } from './ui.js';
 import { libelleActivite } from '../activite-config.js';
 import { motifCourt, totauxLivraison } from './moteur.js';
+import { actionApplicable } from './regles.js';
 import { bloc, utiliseBloc } from './blocs/index.js';
 import { tableauConsignes } from './blocs/compteur_liste.js';
 import { formaterDuree } from './blocs/attente.js';
-import { reservesDe } from './blocs/reserves.js';
+import { formaterMesure, depasse } from './blocs/mesure.js';
+import { listeReserves, reservesDe } from './blocs/reserves.js';
 import { codeCourt } from './sscc.js';
 import { nomCourtPrenomInit } from './blocs/pdf.js';
 import { dateLocaleIso } from '../ui/format.js';
@@ -320,8 +322,14 @@ function construireBlocCommentaire(liv) {
   return frag;
 }
 
+/** V1.7.0.6 : fiche par étapes (déroulé personnalisé, S13). */
+function estFicheEtapes(fiche) {
+  return fiche?.livraison?.definition?.fiche === 'etapes';
+}
+
 /** V1.7.0.1 : fiche d'une remise de colis (tableau des colis à la place du BL). */
 function estFicheColis(fiche) {
+  if (estFicheEtapes(fiche)) return false;
   // Fiche des colis : liée au bloc de scan, pas au style « cartes » que d'autres activités partagent.
   if (utiliseBloc(fiche.livraison?.definition, 'scan_unites')) return true;
   return Boolean(fiche.unites?.length) && !(fiche.livraison?.lignes ?? []).length;
@@ -360,8 +368,275 @@ function construireTableauxResumeLecture(lignes, inclutPerimes, aPrepa) {
 
 /** V1.7.0.2 — Fiche d'une activité à mesures ou à consignes : liée aux blocs, pas à l'activité. */
 function estFicheControle(fiche) {
+  if (estFicheEtapes(fiche)) return false;
   const def = fiche.livraison?.definition;
   return utiliseBloc(def, 'mesure') || utiliseBloc(def, 'compteur_liste');
+}
+
+/**
+ * V1.7.0.6 — Construit les sections par étape (S13) : dans l'ordre, photos, réponses, puis signature.
+ * Utilisé à l'identique sur mobile, bureau et PDF. Respecte visible_fiche, conditions « si » et definition.mots.
+ */
+async function construireSectionsEtapes(fiche, blobsLocaux, { pourPdf = false } = {}) {
+  const liv = fiche.livraison;
+  const def = liv?.definition;
+  const mots = def?.mots ?? null;
+  const frag = document.createDocumentFragment();
+  if (!def?.etapes?.length) return frag;
+
+  const textesDeChoix = new Map();
+  const textesConsommes = new Set();
+  for (const e of def.etapes) {
+    for (const a of e.actions || []) {
+      if (a.bloc === 'texte' && a.si && a.visible_fiche !== false && actionApplicable(a, liv.reponses)) {
+        const val = String(liv.reponses?.[e.code]?.[a.code]?.texte ?? '').trim();
+        if (val) {
+          const cle = `${a.si.etape}:${a.si.action}`;
+          if (!textesDeChoix.has(cle)) textesDeChoix.set(cle, []);
+          textesDeChoix.get(cle).push({ cle: `${e.code}:${a.code}`, texte: val });
+        }
+      }
+    }
+  }
+
+  for (const etape of def.etapes) {
+    const repE = liv.reponses?.[etape.code] ?? {};
+    const photosNoeuds = [];
+    const lignesNoeuds = [];
+    const casesCochees = [];
+    let aSignature = false;
+
+    const viderCases = () => {
+      if (!casesCochees.length) return;
+      lignesNoeuds.push(el('div', { className: 'lv-row pe-res-row' }, [
+        el('span', { className: 'lv-grow pa-fort', text: casesCochees.join(', ') }),
+        el('span', { className: 'pe-res-ok' }, [iconeLv('coche', { taille: 17, epaisseur: 3 })]),
+      ]));
+      casesCochees.length = 0;
+    };
+
+    for (const a of etape.actions || []) {
+      if (a.bloc === 'resume' || a.role === 'nom') continue;
+      if (!actionApplicable(a, liv.reponses)) continue;
+      const rep = repE[a.code] ?? {};
+
+      if (a.bloc === 'signature') {
+        aSignature = true;
+        continue;
+      }
+
+      if (a.bloc === 'photo') {
+        if (a.visible_fiche === false || !rep.media_id) continue;
+        const media = (liv.medias || []).find((m) => m.id === rep.media_id);
+        const src = media ? await resoudreSrcMedia(media, blobsLocaux) : null;
+        if (src) {
+          photosNoeuds.push(el('div', { className: 'pe-fiche-photo' }, [
+            el('img', { attrs: { src, alt: a.libelle_fiche || a.libelle || 'Photo' } }),
+            el('div', { className: 'pe-fiche-photo__cap', text: [a.libelle_fiche || a.libelle, media?.pris_le ? `Prise à ${formaterHeure(media.pris_le)}` : ''].filter(Boolean).join(' · ') }),
+          ]));
+        }
+        continue;
+      }
+
+      if (a.visible_fiche === false) continue;
+
+      if (a.bloc === 'case') {
+        if (rep.coche === true) casesCochees.push(a.libelle);
+        continue;
+      }
+      viderCases();
+
+      if (a.bloc === 'choix') {
+        const opt = (a.options || []).find((o) => o.code === rep.valeur);
+        if (!opt) continue;
+        const rattaches = textesDeChoix.get(`${etape.code}:${a.code}`) ?? [];
+        for (const r of rattaches) textesConsommes.add(r.cle);
+        const sous = rattaches.map((r) => r.texte).join(' · ');
+        lignesNoeuds.push(el('div', { className: 'lv-row pe-res-row' }, [
+          el('span', { className: 'lv-grow' }, [
+            el('span', { className: 'pa-fort', text: a.libelle }),
+            sous ? el('span', { className: 'lv-sub co-bloc', text: sous }) : null,
+          ]),
+          el('span', { className: `lv-tag ${rattaches.length ? 't-o' : 't-n'}`, text: opt.libelle }),
+        ]));
+      } else if (a.bloc === 'texte') {
+        if (textesConsommes.has(`${etape.code}:${a.code}`)) continue;
+        const val = String(rep.texte ?? '').trim();
+        if (!val) continue;
+        lignesNoeuds.push(el('div', { className: 'lv-row pe-res-row' }, [
+          el('span', { className: 'lv-grow' }, [
+            el('span', { className: 'pa-fort', text: a.libelle }),
+            el('span', { className: 'lv-sub co-bloc', text: val }),
+          ]),
+        ]));
+      } else if (a.bloc === 'mesure') {
+        if (typeof rep.valeur !== 'number') continue;
+        if (rep.media_id) {
+          const media = (liv.medias || []).find((m) => m.id === rep.media_id);
+          const src = media ? await resoudreSrcMedia(media, blobsLocaux) : null;
+          if (src) {
+            photosNoeuds.push(el('div', { className: 'pe-fiche-photo' }, [
+              el('img', { attrs: { src, alt: a.libelle || 'Température' } }),
+              el('div', { className: 'pe-fiche-photo__cap', text: `${a.libelle} · ${formaterMesure(rep.valeur)} °C` }),
+            ]));
+          }
+        }
+        const haut = depasse(a, rep.valeur);
+        lignesNoeuds.push(el('div', { className: 'lv-row pe-res-row' }, [
+          el('span', { className: 'lv-grow' }, [
+            el('span', { className: 'pa-fort', text: a.libelle }),
+            rep.note ? el('span', { className: 'lv-sub co-bloc', text: String(rep.note) }) : null,
+          ]),
+          el('span', { className: `lv-tag ${haut ? 't-r' : 't-g'}`, text: `${formaterMesure(rep.valeur)} °C` }),
+        ]));
+      } else if (a.bloc === 'compteur') {
+        const cols = Array.isArray(a.colonnes) && a.colonnes.length ? a.colonnes : ['Quantité'];
+        if (rep.aucun === true) {
+          lignesNoeuds.push(el('div', { className: 'lv-row pe-res-row' }, [
+            el('span', { className: 'lv-grow pa-fort', text: a.libelle }),
+            el('span', { className: 'lv-sub', text: 'Aucun' }),
+          ]));
+        } else {
+          for (const l of a.lignes || []) {
+            const vals = Array.isArray(rep.lignes?.[l.code]) ? rep.lignes[l.code] : [];
+            if (!vals.some((v) => Number(v) > 0)) continue;
+            const txtVal = cols.length > 1
+              ? cols.map((c, idx) => `${c} ${vals[idx] ?? 0}`).join(' · ')
+              : String(vals[0] ?? 0);
+            lignesNoeuds.push(el('div', { className: 'lv-row pe-res-row' }, [
+              el('span', { className: 'lv-grow pa-fort', text: l.libelle }),
+              el('b', { text: txtVal }),
+            ]));
+          }
+        }
+      } else if (a.bloc === 'scan_unites') {
+        const unites = fiche.unites || [];
+        if (unites.length) {
+          const livrees = unites.filter((u) => u.statut === 'livre' || u.statut === 'collecte').length;
+          const plur = mots?.unite?.pluriel || 'unités';
+          lignesNoeuds.push(el('div', { className: 'lv-row pe-res-row' }, [
+            el('span', { className: 'lv-grow pa-fort', text: `${plur.charAt(0).toLocaleUpperCase('fr-FR')}${plur.slice(1)}` }),
+            el('b', { text: `${livrees} sur ${unites.length}` }),
+          ]));
+        }
+      } else if (a.bloc === 'liste_bl_modifiable') {
+        const bl = (liv.lignes || []).filter((l) => l.type === 'bl');
+        if (bl.length) {
+          const ecarts = bl.filter((l) => l.qte_finale !== l.qte_initiale).length;
+          lignesNoeuds.push(el('div', { className: 'lv-row pe-res-row' }, [
+            el('span', { className: 'lv-grow pa-fort', text: a.libelle || 'Bon de livraison' }),
+            el('b', { text: ecarts ? `${ecarts} écart${ecarts > 1 ? 's' : ''}` : `${bl.length} ligne${bl.length > 1 ? 's' : ''}` }),
+          ]));
+        }
+      } else if (a.bloc === 'reserves') {
+        for (const r of listeReserves(rep)) {
+          if (r.media_id) {
+            const media = (liv.medias || []).find((m) => m.id === r.media_id);
+            const src = media ? await resoudreSrcMedia(media, blobsLocaux) : null;
+            if (src) {
+              photosNoeuds.push(el('div', { className: 'pe-fiche-photo' }, [
+                el('img', { attrs: { src, alt: r.libelle || 'Réserve' } }),
+                el('div', { className: 'pe-fiche-photo__cap', text: [r.libelle, r.code].filter(Boolean).join(' · ') }),
+              ]));
+            }
+          }
+          lignesNoeuds.push(el('div', { className: 'lv-row pe-res-row' }, [
+            el('span', { className: 'lv-grow' }, [
+              el('span', { className: 'pa-fort', text: [r.libelle || 'Réserve', r.code].filter(Boolean).join(' · ') }),
+              el('span', { className: 'lv-sub co-bloc', text: r.description }),
+            ]),
+          ]));
+        }
+      }
+    }
+    viderCases();
+
+    for (const mid of Array.isArray(repE._photos_libres?.media_ids) ? repE._photos_libres.media_ids : []) {
+      const media = (liv.medias || []).find((m) => m.id === mid);
+      const src = media ? await resoudreSrcMedia(media, blobsLocaux) : null;
+      if (src) {
+        photosNoeuds.push(el('div', { className: 'pe-fiche-photo' }, [
+          el('img', { attrs: { src, alt: 'Photo en plus' } }),
+          el('div', { className: 'pe-fiche-photo__cap', text: `Photo en plus${media?.pris_le ? ` · ${formaterHeure(media.pris_le)}` : ''}` }),
+        ]));
+      }
+    }
+
+    const com = String(repE._commentaire?.texte ?? '').trim();
+    if (com) {
+      lignesNoeuds.push(el('div', { className: 'lv-row pe-res-row' }, [
+        el('span', { className: 'lv-grow' }, [
+          el('span', { className: 'pa-fort', text: 'Commentaire' }),
+          el('span', { className: 'lv-sub co-bloc', text: com }),
+        ]),
+      ]));
+    }
+
+    const cardSig = aSignature
+      ? await construireBlocSignature(fiche, blobsLocaux, { w: pourPdf ? 110 : 96, h: 46, complet: true })
+      : null;
+
+    if (!photosNoeuds.length && !lignesNoeuds.length && !cardSig) continue;
+
+    const titreSec = `${etape.code} · ${(etape.nom || '').toLocaleUpperCase('fr-FR')}`;
+    const enfants = [];
+    if (photosNoeuds.length) {
+      enfants.push(el('div', { className: 'pe-fiche-photos', style: { padding: '8px' } }, photosNoeuds));
+    }
+    enfants.push(...lignesNoeuds);
+
+    const section = el('div', { className: 'pe-fiche-section' }, [
+      pourPdf
+        ? el('div', { className: 'imp-sec-head' }, [el('h2', { text: titreSec })])
+        : el('div', { className: 'lv-cap' }, [el('span', { text: titreSec })]),
+      enfants.length ? el('div', { className: 'lv-card' }, enfants) : null,
+      cardSig,
+    ]);
+    frag.append(section);
+  }
+
+  return frag;
+}
+
+/** S13 — Fiche mobile par étapes. */
+async function ouvrirFicheMobileEtapes(fiche, blobsLocaux, surFermer) {
+  let feuille = null;
+  const liv = fiche.livraison;
+  const arret = fiche.arret || {};
+  const point = fiche.point || {};
+  const hArr = formaterHeure(liv?.ouverte_le || arret.arrivee_reelle);
+  const hFin = formaterHeure(liv?.verrouille_le || arret.fin_sur_place);
+  const dur = dureeMinutes(liv?.ouverte_le || arret.arrivee_reelle, liv?.verrouille_le || arret.fin_sur_place);
+  const jour = formaterJourCourt(fiche.tournee?.date || liv?.ouverte_le);
+  const sousPoint = [jour, hArr && hFin ? `${hArr} → ${hFin}` : (hArr || hFin)].filter(Boolean).join(' · ');
+
+  const sections = await construireSectionsEtapes(fiche, blobsLocaux, { pourPdf: false });
+  const badgeVerrou = liv?.statut === 'verrouillee'
+    ? el('span', { className: 'lv-tag t-g' }, [iconeLv('cadenas', { taille: 12 }), document.createTextNode('Verrouillée')])
+    : null;
+
+  feuille = ouvrirFeuille([
+    enteteFeuille(`Livraison · arrêt ${numeroArret(arret)}`, { badge: badgeVerrou, fermer: () => fermerFeuille(feuille) }),
+    el('div', { className: 'lv-body' }, [
+      enteteColis({
+        numero: numeroArret(arret),
+        nom: point.nom || 'Point',
+        sous: sousPoint,
+        pastille: dur !== null ? `${dur} min` : false,
+      }),
+      sections,
+    ]),
+    el('div', { className: 'lv-foot' }, [
+      el('button', { type: 'button', className: 'lv-pill w', text: 'Fermer', on: { click: () => fermerFeuille(feuille) } }),
+    ]),
+  ], {
+    label: `Livraison · arrêt ${numeroArret(arret)}`,
+    fermable: true,
+    surFermer: () => {
+      viderUrlsBlobs();
+      surFermer?.();
+    },
+  });
 }
 
 /** Ce que chaque bloc de mesure ou de consignes apporte à la fiche, lu dans la définition enregistrée. */
@@ -874,6 +1149,7 @@ async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
 }
 
 async function ouvrirFicheMobile(fiche, blobsLocaux, surFermer) {
+  if (estFicheEtapes(fiche)) return ouvrirFicheMobileEtapes(fiche, blobsLocaux, surFermer);
   if (estFicheColis(fiche)) return ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer);
   if (estFicheControle(fiche)) return ouvrirFicheMobileControle(fiche, blobsLocaux, surFermer);
   let feuille = null;
@@ -1245,6 +1521,21 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
     el('div', { className: 'imp-kpi-lbl', text: 'PHOTOS' }),
     el('div', { className: 'imp-kpi-val', text: String(toutesPhotos.length) }),
   ]));
+  if (estFicheEtapes(fiche)) {
+    const sectionsPdf = await construireSectionsEtapes(fiche, blobsLocaux, { pourPdf: true });
+    corpsImpression.append(sectionsPdf);
+    wrap.append(corpsImpression);
+    document.getElementById('lv-impression')?.remove();
+    document.body.append(wrap);
+    const nettoyer = () => {
+      wrap.remove();
+      window.removeEventListener('afterprint', nettoyer);
+    };
+    window.addEventListener('afterprint', nettoyer);
+    window.print();
+    return;
+  }
+
   const estColis = estFicheColis(fiche);
   const remise = remiseColis(liv);
   if (!estColis) corpsImpression.append(el('section', { className: `imp-kpis ${inclutPerimes ? 'c4' : 'c3'}` }, kpis));
@@ -1781,6 +2072,22 @@ async function ouvrirFicheBureau(fiche, blobsLocaux, surFermer) {
       for (const t of tuilesCh) gCh.append(creerTuileDom(t, { ratio: '4/3', tempTop: '20%', tempSize: '14px' }));
       colG.append(gCh);
     }
+  }
+
+  if (estFicheEtapes(fiche)) {
+    const sectionsBureau = await construireSectionsEtapes(fiche, blobsLocaux, { pourPdf: false });
+    const corpsEtapes = el('div', { className: 'win-body' }, [sectionsBureau]);
+    corpsEtapes.style.cssText = 'display:flex;flex-direction:column;gap:12px;padding:14px;overflow-y:auto;flex:1;min-height:0';
+    win.append(tb, corpsEtapes);
+    root.append(win);
+    fenetreBureauActive = win;
+    rendreFenetreLibre(win, {
+      cleGeo: 'pl.bureau.fiche.v1',
+      titreReduit: `${point.nom || 'Point'} · arrêt ${numeroArret(arret)}`,
+      geoDefaut: () => ({ x: 424, y: 44, w: Math.min(720, window.innerWidth - 440), h: window.innerHeight - 144 }),
+      surFermer: fermerFicheBureau,
+    });
+    return;
   }
 
   const hArr = formaterHeure(liv?.ouverte_le || arret.arrivee_reelle);

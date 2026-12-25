@@ -203,10 +203,12 @@ export function enteteColis({ numero, nom, sous = '', nombre = 0, pastille = nul
       el('div', { className: 'co-entete__nom', text: String(nom ?? '') }),
       sous ? el('div', { className: 'lv-sub', text: sous }) : null,
     ]),
-    el('span', { className: 'co-pastille' }, [
-      iconeLv('colis', { taille: 15, couleur: '#0A4A9E' }),
-      el('span', { text: pastille ?? `${nombre} ${motUnite(nombre)}` }),
-    ]),
+    pastille === false
+      ? null
+      : el('span', { className: 'co-pastille' }, [
+        iconeLv('colis', { taille: 15, couleur: '#0A4A9E' }),
+        el('span', { text: pastille ?? `${nombre} ${motUnite(nombre)}` }),
+      ]),
   ]);
 }
 
