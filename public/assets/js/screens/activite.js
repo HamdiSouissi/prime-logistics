@@ -77,8 +77,24 @@ async function enregistrer(activite) {
   }
 }
 
+function estActiviteLibre(activite) {
+  return activite?.protocoles?.magasin === 'personnalise_magasin';
+}
+
+function sousTitreActivite(activite) {
+  if (!estActiviteLibre(activite)) return activite.sous;
+  const resume = activite.resume ?? {};
+  const types = ['magasin', 'boutique'].filter((t) => resume[t]);
+  if (!types.length) return 'À créer';
+  return types.map((t) => `${activite.types?.[t]?.nom ?? t} · ${resume[t].etapes} étapes`).join(', ');
+}
+
 function choisir(activite, root) {
   const actuelle = getConfigLivraison()?.activite ?? null;
+  if (estActiviteLibre(activite) && !Object.keys(activite.resume ?? {}).length) {
+    setState({ screen: SCREENS.DEROULE });
+    return;
+  }
   if (actuelle === activite.code) return;
   const appliquer = async () => { if (await enregistrer(activite)) renderActivite(root); };
   if (actuelle === null && !activite.classement) {
@@ -114,7 +130,7 @@ function ligneActivite(activite, root) {
     on: { click: () => choisir(activite, root) },
   }, [
     carre(activite.code, choisie ? 'vert' : 'noir'),
-    texte(activite.nom, activite.sous),
+    texte(activite.nom, sousTitreActivite(activite)),
     choisie ? svg(SVG_COCHE_RONDE) : el('span', { className: 'ac-rond', attrs: { 'aria-hidden': 'true' } }),
   ]);
 }
@@ -162,6 +178,13 @@ export function renderActivite(root) {
     el('p', { className: 'ac-cap', text: `INCLUS AVEC ${nomCourt.toLocaleUpperCase('fr')}` }),
     el('div', { className: 'ac-gc' }, inclus.map((t, i) => ligneInclus(t, courante.inclus_forfait?.[i] ?? null))),
     el('div', { className: 'ac-gc' }, [
+      el('button', {
+        type: 'button',
+        className: 'ac-row',
+        on: {
+          click: () => setState({ screen: SCREENS.DEROULE }),
+        },
+      }, [carre('personnalise', 'noir'), texte('Mon déroulé', sousTitreActivite(activites.find((a) => estActiviteLibre(a)) ?? { sous: 'Votre propre déroulé' })), svg(SVG_CHEVRON)]),
       el('button', {
         type: 'button',
         className: 'ac-row',

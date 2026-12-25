@@ -82,6 +82,7 @@ const SOURCES = {
   historique: () => import('./screens/historique.js'),
   activite: () => import('./screens/activite.js'),
   parametreslivraison: () => import('./screens/parametres-livraison.js'),
+  deroule: () => import('./screens/deroule.js'),
   produits: () => import('./screens/produits.js'),
   colis: () => import('./screens/colis.js'),
   consignes: () => import('./screens/consignes.js'),
@@ -113,7 +114,7 @@ const MODULES_ECRAN = {
   [SCREENS.EN_DIRECT]: ['bureau'], [SCREENS.POINTS]: ['bureau'], [SCREENS.STATISTIQUES]: ['statistiques'],
   [SCREENS.REPARTITION]: ['repartition'], [SCREENS.TOURNEE_LIBRE]: ['tourneelibre'],
   [SCREENS.HISTORIQUE]: ['historique'], [SCREENS.ACTIVITE]: ['activite'],
-  [SCREENS.PARAMETRES_LIVRAISON]: ['parametreslivraison'], [SCREENS.PRODUITS]: ['produits'], [SCREENS.COLIS]: ['colis'],
+  [SCREENS.PARAMETRES_LIVRAISON]: ['parametreslivraison'], [SCREENS.DEROULE]: ['deroule'], [SCREENS.PRODUITS]: ['produits'], [SCREENS.COLIS]: ['colis'],
   [SCREENS.CONSIGNES]: ['consignes'],
   [SCREENS.PREPARATION]: ['preparation'],
 };
@@ -258,6 +259,7 @@ const roots = {
   points: document.getElementById('points-screen'),
   activite: document.getElementById('activite-screen'),
   parametreslivraison: document.getElementById('parametreslivraison-screen'),
+  deroule: document.getElementById('deroule-screen'),
   produits: document.getElementById('produits-screen'),
   colis: document.getElementById('colis-screen'),
   consignes: document.getElementById('consignes-screen'),
@@ -787,6 +789,7 @@ function render() {
   masquerSiNonSortant(roots.points, state.screen !== SCREENS.POINTS);
   if (roots.activite) masquerSiNonSortant(roots.activite, state.screen !== SCREENS.ACTIVITE);
   if (roots.parametreslivraison) masquerSiNonSortant(roots.parametreslivraison, state.screen !== SCREENS.PARAMETRES_LIVRAISON);
+  if (roots.deroule) masquerSiNonSortant(roots.deroule, state.screen !== SCREENS.DEROULE);
   if (roots.produits) masquerSiNonSortant(roots.produits, state.screen !== SCREENS.PRODUITS);
   if (roots.colis) masquerSiNonSortant(roots.colis, state.screen !== SCREENS.COLIS);
   if (roots.consignes) masquerSiNonSortant(roots.consignes, state.screen !== SCREENS.CONSIGNES);
@@ -843,6 +846,11 @@ function render() {
   if (state.screen === SCREENS.ACTIVITE && roots.activite) safeRender(() => mod.activite.renderActivite(roots.activite));
   if (state.screen === SCREENS.PARAMETRES_LIVRAISON && roots.parametreslivraison) {
     safeRender(() => mod.parametreslivraison.renderParametresLivraison(roots.parametreslivraison));
+  }
+  if (state.screen === SCREENS.DEROULE && roots.deroule) {
+    safeRender(() => mod.deroule.renderDeroule(roots.deroule));
+  } else {
+    void mod.deroule?.quitterDeroule?.();
   }
   if (state.screen === SCREENS.PRODUITS && roots.produits) {
     safeRender(() => mod.produits.renderProduits(roots.produits));

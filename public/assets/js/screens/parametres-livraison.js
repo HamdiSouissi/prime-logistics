@@ -888,6 +888,28 @@ function dessiner(root) {
   // Les motifs d'écart du BL n'existent que pour les activités avec des produits.
   const motifs = donnees.activite_def?.modules?.produits !== false
     ? [el('p', { className: 'lv-cap', text: 'MOTIFS D’ÉCART DU BL' }), construireCarteMotifs()] : [];
+  if (donnees.activite_def?.protocoles?.magasin === 'personnalise_magasin') {
+    corps.append(
+      el('p', { className: 'lv-cap', text: 'MON DÉROULÉ' }),
+      el('div', { className: 'lv-card' }, [
+        el('button', {
+          type: 'button',
+          className: 'lv-row',
+          on: { click: () => setState({ screen: SCREENS.DEROULE }) },
+        }, [
+          el('div', { className: 'lv-grow' }, [
+            el('div', { className: 'lv-ttl', text: 'Modifier mon déroulé' }),
+            el('div', { className: 'lv-sub', text: 'Étapes, blocs, types de points et motifs d’échec se règlent dans Mon déroulé.' }),
+          ]),
+          iconeLv('chevron-droit', { taille: 12, couleur: '#8A8A8E', epaisseur: 2.6 }),
+        ]),
+      ]),
+      ...motifs,
+      carteConservation(),
+    );
+    root.append(tb, corps);
+    return;
+  }
   if (reglagesControle) corps.append(...construireSeuils(), ...construireContenants(), ...motifs, ...construireEtapesObligatoires());
 
   corps.append(
