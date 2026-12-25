@@ -59,6 +59,25 @@ export function activiteDeDefinition(def, repli = activiteCourante()) {
       genre,
       colonne: majuscule(pluriel),
       statut_fait: 'livre',
+      statuts: genre === 'f' ? {
+        attendu: 'Attendue',
+        charge: 'Chargée',
+        manquant: 'Manquante',
+        livre: 'Livrée',
+        refuse: 'Refusée',
+        avarie: 'Abîmée',
+        retour: 'À ramener',
+        collecte: 'Collectée',
+      } : {
+        attendu: 'Attendu',
+        charge: 'Chargé',
+        manquant: 'Manquant',
+        livre: 'Remis',
+        refuse: 'Refusé',
+        avarie: 'Abîmé',
+        retour: 'À ramener',
+        collecte: 'Collecté',
+      },
     },
   };
 }

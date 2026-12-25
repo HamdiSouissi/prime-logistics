@@ -1,5 +1,13 @@
 # Changelog — Prime Logistics
 
+## [1.7.0.6] — correctifs, troisième passe — 2026-12-25
+
+Assets en `v286`. Aucune migration nouvelle.
+
+- Accords d'unité (`activite-config.js`, `scan_unites.js`) : ajout des `statuts` selon le genre dans `activiteDeDefinition()` (mêmes libellés que `Activites.php`) et passage de l'activité dans le résultat du scan (`etatStatut('livre', act)`).
+- Fiche Collecte au bureau et en PDF (`fiche.js`, `scan_unites.js`) : titre « Collecte · arrêt N », chiffres « Enlevées », « Poids » et « Au dépôt » (si déchargement), liste unique des unités signalant les réserves, bouton « Bordereau » au bureau, et en-tête de colonne « Unité » dans le PDF de collecte (Palettes conserve « Palette (SSCC) »).
+- Bouton « Essayer comme un chauffeur » sur téléphone (`deroule.js`) : ajout de la classe `lv-pill--bloc`.
+
 ## [1.7.0.6] — correctifs, deuxième passe — 2026-12-25
 
 Assets en `v285`. Aucune migration nouvelle.

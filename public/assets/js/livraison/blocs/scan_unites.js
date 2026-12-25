@@ -1,7 +1,7 @@
 // Bloc « scan_unites » : colis à charger ou à remettre.
 
 import { el } from '../../ui/dom.js';
-import { accord, activiteCourante, activiteDeDefinition, estUniteFaite, majuscule, motUnite, statutFait, uniteActivite } from '../../activite-config.js';
+import { accord, activiteCourante, activiteDeDefinition, estSensCollecte, estUniteFaite, majuscule, motUnite, statutFait, uniteActivite } from '../../activite-config.js';
 import { rendreEnlevement } from './enlevement-ui.js';
 import {
   bacSaisi, etiquettePlage, motifRefus, noterRefusAutomatiques, oublierRefusAutomatique, refusAutomatiques,
@@ -93,7 +93,7 @@ async function surCodeColis(contexte, brut) {
   if (unite && (unite.lieu_id === arret.placeId || unite.arret_id === arret.id)) {
     if (unite.statut === 'livre') return { ton: 'alerte', titre: `Déjà ${etatStatut('livre', act).texte.toLocaleLowerCase('fr-FR')}`, detail: lieuArret(), pastille: 'deja' };
     const refus = refusDe(contexte, unite);
-    if (refus) return { ton: 'erreur', titre: `${Mot()} refusé`, detail: texteRefus(refus) };
+    if (refus) return { ton: 'erreur', titre: `${Mot(act)} ${accord('refusé', 'refusée', act)}`, detail: texteRefus(refus) };
     // La série se ferme et la remise du bac surveillé s'ouvre.
     if (aSigner(contexte, unite)) {
       contexte.etat.surveilleAOuvrir = unite;
@@ -105,7 +105,7 @@ async function surCodeColis(contexte, brut) {
     // Rescannée après « Manquante » : la réserve d'absence n'a plus d'objet.
     if (reserveDe(contexte, unite)?.absente) await retirerReserve(contexte, unite);
     await sauverColis(contexte);
-    return { ton: 'ok', titre: etatStatut('livre').texte, detail: lieuArret() };
+    return { ton: 'ok', titre: etatStatut('livre', act).texte, detail: lieuArret() };
   }
   if (unite?.lieu_id) {
     const index = stops.findIndex((s) => s.placeId === unite.lieu_id);
@@ -835,7 +835,7 @@ export default {
         ? 'Avec réserve' : etatStatut(u.statut, activite).texte);
       const ton = (u) => (estUniteFaite(u, activite) && donnees.reservees?.has(u.code) ? 't-o' : etatStatut(u.statut, activite).ton);
       const kilos = (u) => (u.poids_g ? `${Math.round(u.poids_g / 1000).toLocaleString('fr-FR')} kg` : '—');
-      const entete = ['Palette (SSCC)', 'Poids', 'Statut', ...(support === 'pdf' ? ['Motif'] : [])];
+      const entete = [estSensCollecte(activite) ? 'Unité' : 'Palette (SSCC)', 'Poids', 'Statut', ...(support === 'pdf' ? ['Motif'] : [])];
       const table = el('table', { className: support === 'pdf' ? 'imp-tbl' : null }, [
         el('thead', {}, [el('tr', {}, entete.map((t) => el('th', { text: t, attrs: { scope: 'col' } })))]),
         el('tbody', {}, unites.map((u) => el('tr', {}, [

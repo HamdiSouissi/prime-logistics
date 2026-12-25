@@ -856,7 +856,7 @@ function dessinerMobile(root) {
 
   corps.append(el('button', {
     type: 'button',
-    className: 'lv-pill w',
+    className: 'lv-pill w lv-pill--bloc',
     on: { click: () => ouvrirEssaiModale(c, etat.typeCourant) },
   }, [iconeLv('oeil', { taille: 18 }), document.createTextNode('Essayer comme un chauffeur')]));
 
