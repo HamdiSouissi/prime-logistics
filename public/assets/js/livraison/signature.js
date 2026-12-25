@@ -18,6 +18,7 @@ export function construireVueSignature({
   surChangementNom = null,
   surEtatSignature = null,
   sansNom = false,
+  indiceSignature = null,
 } = {}) {
   let nomCourant = String(nomInitial ?? '').trim().slice(0, 120);
   const traces = [];
@@ -31,7 +32,7 @@ export function construireVueSignature({
       maxlength: '120',
       autocomplete: 'off',
       placeholder: 'Prénom et nom',
-      'aria-label': 'Nom du responsable',
+      'aria-label': libelleResponsable || 'Nom',
     },
   });
   champNom.style.fontWeight = '600';
@@ -57,9 +58,9 @@ export function construireVueSignature({
   canvas.style.touchAction = 'none';
   canvas.style.display = 'block';
   canvas.setAttribute('role', 'img');
-  canvas.setAttribute('aria-label', 'Cadre de signature du responsable');
+  canvas.setAttribute('aria-label', 'Cadre de signature');
 
-  const indice = el('span', { text: 'Le responsable signe dans le cadre' });
+  const indice = el('span', { text: indiceSignature || 'Le responsable signe dans le cadre' });
   indice.style.cssText = 'position:absolute;left:14px;bottom:10px;font-size:12px;color:#6C6C70;pointer-events:none';
 
   const btnEffacer = el('button', {

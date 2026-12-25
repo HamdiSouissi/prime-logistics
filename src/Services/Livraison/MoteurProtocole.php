@@ -76,8 +76,10 @@ final class MoteurProtocole
 
         foreach ($etapeDef['actions'] ?? [] as $action) {
             // Une mesure à zone facultative est quand même jugée (voir Mesure).
-            $parZone = ($action['bloc'] ?? '') === 'mesure' && isset($action['zone']);
-            if ((empty($action['obligatoire']) && !$parZone) || !self::actionApplicable($action, $reponses)) {
+            // Un bon de livraison facultatif est aussi jugé (vide il passe, mais tout écart exige un motif).
+            $toujoursJuge = (($action['bloc'] ?? '') === 'mesure' && isset($action['zone']))
+                || ($action['bloc'] ?? '') === 'liste_bl_modifiable';
+            if ((empty($action['obligatoire']) && !$toujoursJuge) || !self::actionApplicable($action, $reponses)) {
                 continue;
             }
             $code = (string) ($action['code'] ?? '');

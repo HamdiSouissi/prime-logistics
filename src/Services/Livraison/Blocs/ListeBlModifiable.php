@@ -29,7 +29,11 @@ final class ListeBlModifiable implements Bloc
             }
         }
 
-        return $nombre > 0 && self::refusRespecte($action, $contexte);
+        if ($nombre === 0) {
+            return empty($action['obligatoire']);
+        }
+
+        return self::refusRespecte($action, $contexte);
     }
 
     /** Après un refus pour température (action « refus »), une ligne au moins porte le motif prévu. */

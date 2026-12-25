@@ -1,7 +1,7 @@
 // Bloc « resume » : récapitulatif de clôture et commentaire.
 
 import { el } from '../../ui/dom.js';
-import { estSensCollecte, estUniteFaite, libelleActivite, majuscule, motUnite, uniteActivite } from '../../activite-config.js';
+import { activiteDeDefinition, estSensCollecte, estUniteFaite, libelleActivite, majuscule, motUnite, uniteActivite } from '../../activite-config.js';
 import { extraireDefautsParUnite } from '../code-collecte.js';
 import { iconeLv } from '../ui.js';
 import { attenteDe, formaterDuree } from './attente.js';
@@ -118,11 +118,12 @@ function resumeReponses(contexte) {
           }
         }
       } else if (a.bloc === 'scan_unites') {
+        const act = activiteDeDefinition(contexte.def);
         const liste = contexte.colisDuPoint?.() ?? [];
-        const faits = liste.filter((u) => estUniteFaite(u)).length;
+        const faits = liste.filter((u) => estUniteFaite(u, act)).length;
         if (liste.length) {
           lignes.push(el('div', { className: 'lv-row pe-res-row' }, [
-            el('span', { className: 'lv-grow pa-fort', text: majuscule(motUnite(2)) }),
+            el('span', { className: 'lv-grow pa-fort', text: majuscule(motUnite(2, act)) }),
             el('b', { text: `${faits} sur ${liste.length}` }),
           ]));
         }
@@ -231,7 +232,8 @@ function resumeCollecte(contexte, liste) {
 
 /** Unités pesées : « 6 sur 6 », le poids remis et l'attente en tête du résumé. */
 function tuiles(contexte, liste) {
-  const remis = liste.filter((u) => estUniteFaite(u));
+  const act = activiteDeDefinition(contexte.def);
+  const remis = liste.filter((u) => estUniteFaite(u, act));
   const grammes = remis.reduce((somme, u) => somme + (Number(u.poids_g) || 0), 0);
   const attente = attenteDe(contexte.def, contexte.liv);
   const tuile = (titre, valeur, classe = '') => el('div', { className: 'pa-tuile' }, [
@@ -239,7 +241,7 @@ function tuiles(contexte, liste) {
     el('strong', { className: classe, text: valeur }),
   ]);
   return el('div', { className: 'lv-card pa-tuiles' }, [
-    tuile(majuscule(motUnite(2)), `${remis.length} sur ${liste.length}`, remis.length === liste.length ? 'is-ok' : 'is-ecart'),
+    tuile(majuscule(motUnite(2, act)), `${remis.length} sur ${liste.length}`, remis.length === liste.length ? 'is-ok' : 'is-ecart'),
     grammes > 0 ? tuile('Poids', `${Math.round(grammes / 1000).toLocaleString('fr-FR')} kg`) : null,
     attente ? tuile('Attente', formaterDuree(attente.minutes), 'is-ecart') : null,
   ].filter(Boolean));

@@ -141,7 +141,7 @@ export default {
   satisfait(action, reponse, contexte) {
     if (!refusRespecte(action, contexte)) return false;
     const bl = (contexte?.lignes || []).filter((l) => l.type === 'bl');
-    if (bl.length === 0) return false;
+    if (bl.length === 0) return !action?.obligatoire;
     return bl.every((l) => {
       if (l.qte_initiale === null || l.qte_initiale === undefined) return true;
       if (Number(l.qte_finale) === Number(l.qte_initiale)) return true;

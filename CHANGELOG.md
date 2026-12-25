@@ -1,5 +1,13 @@
 # Changelog — Prime Logistics
 
+## [1.7.0.6] — correctifs, deuxième passe — 2026-12-25
+
+Assets en `v285`. Aucune migration nouvelle.
+
+- Bloquants (A1 à A4) : conservation de l'objet `etat.brouillon` après enregistrement (fermeture des feuilles ouvertes sur conflit/publication/reprise), correction des `ReferenceError` dans `ouvrirFicheBureauColis` (Colis, Palettes, Collecte) et `sectionsZones` (Pharmacie) avec contrôle ESLint `no-undef` à zéro erreur, mention « Terminée sans signature » sans heure ni « Envoi en cours… » lorsqu'une livraison Personnalisé est verrouillée sans média de signature.
+- Correctifs (B1 à B6) : lecture homogène de `motif` et `note` d'échec (`string` ou `{valeur}`) sur toutes les activités, encadré d'échec motif + note au bureau et en PDF pour Personnalisé sans étape de clôture vide, obligation de motif sur tout écart d'un bon de livraison facultatif (mobile et serveur, sans refuser les livraisons déjà terminées hors ligne avec une version antérieure), boutons « Passer à la signature » et « Terminer sans signature » empilés verticalement (390 et 360 px), hauteur minimale 44 px (`flex:none`) sur « Ajouter une réserve », « Prendre la photo » et « Ajouter un motif », mots du brouillon / de la livraison propagés dans `scan_unites.js` et `resume.js`.
+- Finitions (C1 à C7) : accords féminins (`bilanRemis`, `libStatut` sans doublon de statut), textes d'aide et cadre de signature sans « responsable » en Personnalisé, vrais pluriels dans l'éditeur, « Prévu X · livré Y » sur la fiche, absence de point médian orphelin dans l'onglet Réserves, mention « Jamais publié » dans S8 avant première publication, adaptation de la hauteur du cadre téléphone d'aperçu à 1280 × 800.
+
 ## [1.7.0.6] — correctifs après contrôle navigateur — 2026-12-25
 
 Assets en `v284`. Aucune migration nouvelle.

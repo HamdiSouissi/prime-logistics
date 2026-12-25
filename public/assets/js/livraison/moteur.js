@@ -8,7 +8,9 @@ export { MOTIFS_COURTS, actionApplicable, motifCourt, totauxLivraison } from './
 /** Vérifie si une action donnée est satisfaite selon les règles du §2.1. */
 export function obligationsActionSatisfaite(action, valeur, lignes = [], arretsTournee = [], unites = [], reponses = {}) {
   // Une mesure à zone facultative est quand même jugée : hors plage, elle exige note, décision et photo.
-  if (!action?.obligatoire && !(action?.bloc === 'mesure' && action.zone)) return true;
+  // Un bon de livraison facultatif est aussi jugé : vide il passe, mais tout écart saisi exige son motif.
+  const toujoursJuge = (action?.bloc === 'mesure' && action.zone) || action?.bloc === 'liste_bl_modifiable';
+  if (!action?.obligatoire && !toujoursJuge) return true;
   const val = valeur && typeof valeur === 'object' ? valeur : {};
   return bloc(action.bloc).satisfait(action, val, { lignes, arretsTournee, unites, reponses });
 }

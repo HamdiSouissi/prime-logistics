@@ -57,7 +57,7 @@ const pastille = (s) => {
   return el('span', { className: `lv-tag ${(STATUTS_SIGNALEMENT[s.statut] ?? STATUTS_SIGNALEMENT.nouveau)[1]}`, text: texte });
 };
 
-const titreReserve = (s) => `${s.motif || 'Réserve'} · ${codeCourt(s.bacs[0] ?? '')}`;
+const titreReserve = (s) => [s.motif || 'Réserve', codeCourt(s.bacs?.[0] ?? '')].filter(Boolean).join(' · ');
 
 /** Onglet « Réserves » : à traiter, traitées, export. */
 export function vueReserves({ liste, suite, erreur }, { surChangement, surPlus }) {

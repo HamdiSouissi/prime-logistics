@@ -43,5 +43,12 @@ export function aideEtape(codeProtocole, etape) {
   if (AIDES[codeProtocole]?.[etape.code]) return AIDES[codeProtocole][etape.code];
   // Aucune aide automatique qui parle de signature quand il n'y en a pas dans la clôture.
   if (etape.regle === 'cloture' && !(etape.actions || []).some((a) => a.bloc === 'signature')) return '';
+  if (etape.regle === 'cloture' && String(codeProtocole || '').startsWith('personnalise_')) {
+    const actNom = (etape.actions || []).find((a) => a.bloc === 'texte' && a.role === 'nom');
+    const libNom = String(actNom?.libelle ?? '').trim();
+    return libNom
+      ? `Relisez le résumé, saisissez « ${libNom} » puis faites signer. Après la signature, la livraison ne peut plus être modifiée.`
+      : 'Relisez le résumé, saisissez le nom puis faites signer. Après la signature, la livraison ne peut plus être modifiée.';
+  }
   return PAR_REGLE[etape.regle] ?? '';
 }

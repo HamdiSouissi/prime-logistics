@@ -38,11 +38,14 @@ export default {
       ? (actNomRole.emplacement === 'resume' ? actNomRole : null)
       : (etapeDef.actions || []).find((a) => a.bloc === 'texte' && a.emplacement === 'resume' && a.format !== 'email');
     const nomSaisi = actNom ? String(reponseEtape(etapeDef.code)[actNom.code]?.texte ?? '') : '';
+    const estPerso = contexte.def?.fiche === 'etapes';
+    const libNom = actTexte?.libelle || (estPerso ? 'Destinataire' : 'Responsable');
     etat.vueSignature?.detruire?.();
     etat.vueSignature = construireVueSignature({
-      libelleResponsable: nomSaisi || actTexte?.libelle || (contexte.def?.fiche === 'etapes' ? 'Destinataire' : 'Responsable'),
+      libelleResponsable: nomSaisi || libNom,
       nomInitial: nomSaisi || liv.responsable_nom || nomRespInitial || '',
       sansNom: Boolean(actNom && nomSaisi.trim() !== ''),
+      indiceSignature: estPerso ? `Signature (${libNom}) dans le cadre` : null,
       surChangementNom: (nom) => {
         liv.responsable_nom = nom;
         if (actTexte) {
@@ -78,6 +81,15 @@ async function carteSignature(donnees) {
   }
   // La signature du réceptionnaire, pas celle d'un bac surveillé : par le code de son action.
   const sigMedia = mediaSignature(liv);
+  const aRefSignature = (liv?.definition?.etapes ?? []).some((e) => (e.actions ?? [])
+    .some((a) => a.bloc === 'signature' && Boolean(liv.reponses?.[e.code]?.[a.code]?.media_id)));
+  if (liv?.definition?.fiche === 'etapes' && !sigMedia && !aRefSignature) {
+    return el('div', { className: 'lv-card' }, [
+      el('div', { className: 'lv-row' }, [
+        el('span', { className: 'lv-sub', text: 'Terminée sans signature' }),
+      ]),
+    ]);
+  }
   const srcSig = sigMedia ? await resoudreSrcMedia(sigMedia, blobsLocaux) : null;
   const heureSig = formaterHeure(liv.verrouille_le || sigMedia?.pris_le || '');
   let nomResp = liv.responsable_nom || '—';

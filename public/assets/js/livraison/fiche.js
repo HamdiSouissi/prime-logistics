@@ -39,6 +39,35 @@ import { encadreSignalement } from './signalements.js';
 /** Activité de la tournée consultée ; les tournées d'avant 1.7.0.1 sans activité suivent l'actuelle. */
 const activiteDeLaFiche = (fiche) => fiche.tournee?.activite_def ?? activiteCourante();
 
+/** Extrait un texte d'une valeur d'échec pouvant être une chaîne ou un objet { valeur / texte } renvoyé par le serveur. */
+function texteEchec(valeur) {
+  if (typeof valeur === 'string') return valeur.trim();
+  if (valeur && typeof valeur === 'object') {
+    const v = valeur.valeur ?? valeur.texte ?? '';
+    return typeof v === 'string' ? v.trim() : '';
+  }
+  return '';
+}
+
+function infosEchec(arret, liv) {
+  return {
+    motif: texteEchec(arret?.motif_echec) || texteEchec(liv?.reponses?._echec?.motif),
+    note: texteEchec(arret?.note) || texteEchec(liv?.reponses?._echec?.note),
+  };
+}
+
+function construireCarteEchec(arret, liv, classe = 'lv-card') {
+  const { motif, note } = infosEchec(arret, liv);
+  return el('div', { className: classe }, [
+    el('div', { className: 'lv-row' }, [
+      el('div', { className: 'lv-grow' }, [
+        el('div', { className: 'lv-ttl', text: `Motif : ${motif || 'Échec'}` }),
+        note ? el('div', { className: 'lv-sub', text: note }) : null,
+      ]),
+    ]),
+  ]);
+}
+
 /** « 3 cagettes » : quantité chargée pour le point, dans l'unité de l'activité de la tournée. */
 function texteQuantite(fiche, nombre) {
   const unite = uniteActivite(activiteDeLaFiche(fiche));
@@ -518,11 +547,19 @@ async function construireSectionsEtapes(fiche, blobsLocaux, { pourPdf = false } 
             el('span', { className: 'lv-grow pa-fort', text: `${plur.charAt(0).toLocaleUpperCase('fr-FR')}${plur.slice(1)}` }),
             el('b', { text: `${livrees} sur ${unites.length}` }),
           ]));
-          // D2 : lister les unités non livrées (code, statut, motif).
+          // D2 : lister les unités non livrées (code, motif, statut accordé).
           const nonLivrees = unites.filter((u) => u.statut !== 'livre' && u.statut !== 'collecte');
-          const libStatut = { refuse: 'Refusé', avarie: 'Endommagé', retour: 'Retour dépôt', manquant: 'Manquant', attendu: 'Attendu', charge: 'Chargé' };
+          const fem = mots?.unite?.genre === 'f';
+          const libStatut = {
+            refuse: fem ? 'Refusée' : 'Refusé',
+            avarie: fem ? 'Endommagée' : 'Endommagé',
+            retour: 'Retour dépôt',
+            manquant: fem ? 'Manquante' : 'Manquant',
+            attendu: fem ? 'Attendue' : 'Attendu',
+            charge: fem ? 'Chargée' : 'Chargé',
+          };
           for (const u of nonLivrees) {
-            const detail = [libStatut[u.statut] || u.statut, u.motif, u.note].filter(Boolean).join(' · ');
+            const detail = [u.motif, u.note].filter(Boolean).join(' · ');
             lignesNoeuds.push(el('div', { className: 'lv-row pe-res-row' }, [
               el('span', { className: 'lv-grow' }, [
                 el('span', { className: 'mono', text: u.code }),
@@ -543,8 +580,10 @@ async function construireSectionsEtapes(fiche, blobsLocaux, { pourPdf = false } 
           ]));
           // D2 : lister les produits en écart (prévu, livré, motif).
           for (const l of ecarts) {
-            const qInit = l.qte_initiale !== null && l.qte_initiale !== undefined ? `${l.qte_initiale} prévu → ` : 'Ajouté : ';
-            const sous = [`${qInit}${l.qte_finale} livré`, l.motif, l.note].filter(Boolean).join(' · ');
+            const qTexte = l.qte_initiale !== null && l.qte_initiale !== undefined
+              ? `Prévu ${l.qte_initiale} · livré ${l.qte_finale}`
+              : `Ajouté · livré ${l.qte_finale}`;
+            const sous = [qTexte, l.motif, l.note].filter(Boolean).join(' · ');
             lignesNoeuds.push(el('div', { className: 'lv-row pe-res-row' }, [
               el('span', { className: 'lv-grow' }, [
                 el('span', { text: l.libelle }),
@@ -597,7 +636,8 @@ async function construireSectionsEtapes(fiche, blobsLocaux, { pourPdf = false } 
       ]));
     }
 
-    const cardSig = aSignature
+    const estEchecFiche = fiche.arret?.statut === 'echec' || liv?.statut === 'echec';
+    const cardSig = aSignature && !estEchecFiche
       ? await construireBlocSignature(fiche, blobsLocaux, { w: pourPdf ? 110 : 96, h: 46, complet: true })
       : null;
 
@@ -637,14 +677,7 @@ async function ouvrirFicheMobileEtapes(fiche, blobsLocaux, surFermer) {
 
   const sections = await construireSectionsEtapes(fiche, blobsLocaux, { pourPdf: false });
   const estEchec = arret.statut === 'echec' || liv?.statut === 'echec';
-  const carteEchec = estEchec ? el('div', { className: 'lv-card' }, [
-    el('div', { className: 'lv-row' }, [
-      el('div', { className: 'lv-grow' }, [
-        el('div', { className: 'lv-ttl', text: `Motif : ${arret.motif_echec || liv?.reponses?._echec?.motif || 'Échec'}` }),
-        (arret.note || liv?.reponses?._echec?.note) ? el('div', { className: 'lv-sub', text: arret.note || liv?.reponses?._echec?.note }) : null,
-      ]),
-    ]),
-  ]) : null;
+  const carteEchec = estEchec ? construireCarteEchec(arret, liv) : null;
   const tagVerrou = liv?.statut === 'verrouillee'
     ? el('span', { className: 'lv-tag t-g' }, [iconeLv('cadenas', { taille: 12 }), document.createTextNode('Verrouillée')])
     : (estEchec ? el('span', { className: 'lv-tag t-r', text: 'Échec' }) : null);
@@ -702,6 +735,7 @@ function encadresSignalements(fiche) {
 
 async function sectionsZones(fiche, blobsLocaux) {
   const liv = fiche.livraison;
+  const activite = activiteDeLaFiche(fiche);
   const preuvesDe = (porteur) => (porteur?.definition?.etapes ?? []).flatMap((etape) => (etape.actions ?? [])
     .filter((a) => ['mesure', 'remise_surveillee', 'reprises', 'case'].includes(a.bloc))
     .map((a) => bloc(a.bloc).fiche?.(a, { liv: porteur, etape, reponse: porteur.reponses?.[etape.code]?.[a.code] }, 'preuve'))
@@ -843,12 +877,7 @@ async function ouvrirFicheMobileControle(fiche, blobsLocaux, surFermer) {
   const corps = el('div', { className: 'lv-body' }, [entetePoint(point, sous)]);
 
   if (arret.statut === 'echec' || liv?.statut === 'echec') {
-    const motif = arret.motif_echec || liv?.reponses?._echec?.motif || 'Échec';
-    const note = arret.note || liv?.reponses?._echec?.note || '';
-    corps.append(el('div', { className: 'lv-card' }, [el('div', { className: 'lv-row' }, [el('div', { className: 'lv-grow' }, [
-      el('div', { className: 'lv-ttl', text: `Motif : ${motif}` }),
-      note ? el('div', { className: 'lv-sub', text: note }) : null,
-    ])])]));
+    corps.append(construireCarteEchec(arret, liv));
   }
 
   const preuves = preuvesControle(liv);
@@ -1035,16 +1064,7 @@ async function ouvrirFicheMobileColis(fiche, blobsLocaux, surFermer) {
   ]);
 
   if (arret.statut === 'echec' || liv?.statut === 'echec') {
-    const motif = arret.motif_echec || liv?.reponses?._echec?.motif || 'Échec';
-    const note = arret.note || liv?.reponses?._echec?.note || '';
-    corps.append(el('div', { className: 'lv-card co-carte' }, [
-      el('div', { className: 'lv-row' }, [
-        el('div', { className: 'lv-grow' }, [
-          el('div', { className: 'lv-ttl', text: `Motif : ${motif}` }),
-          note ? el('div', { className: 'lv-sub', text: note }) : null,
-        ]),
-      ]),
-    ]));
+    corps.append(construireCarteEchec(arret, liv, 'lv-card co-carte'));
   }
 
   // Avec des réserves, elles sont rendues en cartes : pas d'encadrés de signalement en plus.
@@ -1219,16 +1239,7 @@ async function ouvrirFicheMobile(fiche, blobsLocaux, surFermer) {
   ].filter(Boolean));
 
   if (arret.statut === 'echec' || liv?.statut === 'echec') {
-    const motif = arret.motif_echec || liv?.reponses?._echec?.motif || 'Échec';
-    const note = arret.note || liv?.reponses?._echec?.note || '';
-    corps.append(el('div', { className: 'lv-card' }, [
-      el('div', { className: 'lv-row' }, [
-        el('div', { className: 'lv-grow' }, [
-          el('div', { className: 'lv-ttl', text: `Motif : ${motif}` }),
-          note ? el('div', { className: 'lv-sub', text: note }) : null,
-        ]),
-      ]),
-    ]));
+    corps.append(construireCarteEchec(arret, liv));
   }
 
   const tuiles = await preparerTuilesPhotos(
@@ -1481,7 +1492,7 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
       text: `Validée et verrouillée${hFin ? ` · ${hFin}` : ''}`,
     });
   } else if (statutLiv === 'echec' || arret?.statut === 'echec') {
-    const motifEchec = arret.motif_echec || liv?.reponses?._echec?.motif || '';
+    const { motif: motifEchec } = infosEchec(arret, liv);
     pastille = el('span', {
       className: 'imp-badge imp-badge--ko',
       text: `${libelleActivite('echec', 'Échec de livraison')}${motifEchec ? ` · ${motifEchec}` : ''}`,
@@ -1557,6 +1568,9 @@ export async function lancerImpressionPdf(fiche, blobsLocaux = new Map()) {
     el('div', { className: 'imp-kpi-val', text: String(toutesPhotos.length) }),
   ]));
   if (estFicheEtapes(fiche)) {
+    if (statutLiv === 'echec' || arret?.statut === 'echec') {
+      corpsImpression.append(construireCarteEchec(arret, liv));
+    }
     const sectionsPdf = await construireSectionsEtapes(fiche, blobsLocaux, { pourPdf: true });
     corpsImpression.append(sectionsPdf);
   } else {
@@ -1833,7 +1847,9 @@ async function ouvrirFicheBureauColis(root, fiche, blobsLocaux, surFermer) {
   const cardSig = remise.sansSignature ? null : await construireBlocSignature(fiche, blobsLocaux, { w: 110, h: 50, complet: false });
   if (cardSig) gauche.append(cardSig);
   const unite = uniteActivite(activite);
-  const pesees = Boolean(unite.poids);
+  const collecte = estSensCollecte(activite);
+  const pesees = Boolean(unite.poids) && !collecte;
+  const titreSection = (texte, droite = '') => el('div', { className: 'lv-cap' }, [el('span', { text: texte }), el('span', { text: droite })]);
   if (!utiliseBloc(liv?.definition, 'reserves')) gauche.prepend(...encadresSignalements(fiche));
   if (collecte && unites.length) {
     const repB = Object.values(liv?.reponses ?? {}).find((r) => r?.defaut || r?.emballage) ?? {};
@@ -1871,7 +1887,7 @@ async function ouvrirFicheBureauColis(root, fiche, blobsLocaux, surFermer) {
       carteUnites.replaceChildren(...enfants);
     };
     peindreUnites();
-    corps.append(titreSection('UNITÉS'), carteUnites);
+    gauche.append(titreSection('UNITÉS'), carteUnites);
   }
   if (pesees) {
     const heuresSuivies = heuresPesees(liv, arret);
@@ -1928,10 +1944,9 @@ async function ouvrirFicheBureauColis(root, fiche, blobsLocaux, surFermer) {
   const droite = el('div', { className: 'co-fb__col' }, [carteCases]);
   const estEchec = arret.statut === 'echec' || liv?.statut === 'echec';
   if (estEchec) {
-    const motif = arret.motif_echec || liv?.reponses?._echec?.motif || 'Échec';
-    const note = arret.note || liv?.reponses?._echec?.note || '';
+    const { motif, note } = infosEchec(arret, liv);
     droite.append(el('div', { className: 'lv-card co-fb__echec' }, [
-      el('b', { text: `Motif : ${motif}` }),
+      el('b', { text: `Motif : ${motif || 'Échec'}` }),
       note ? el('span', { text: note }) : null,
     ]));
   }
@@ -2101,7 +2116,10 @@ async function ouvrirFicheBureau(fiche, blobsLocaux, surFermer) {
 
   if (estFicheEtapes(fiche)) {
     const sectionsBureau = await construireSectionsEtapes(fiche, blobsLocaux, { pourPdf: false });
-    const corpsEtapes = el('div', { className: 'win-body' }, [sectionsBureau]);
+    const corpsEtapes = el('div', { className: 'win-body' }, [
+      estEchec ? construireCarteEchec(arret, liv) : null,
+      sectionsBureau,
+    ]);
     corpsEtapes.style.cssText = 'display:flex;flex-direction:column;gap:12px;padding:14px;overflow-y:auto;flex:1;min-height:0';
     win.append(tb, corpsEtapes);
     root.append(win);
@@ -2209,8 +2227,8 @@ export async function ouvrirFicheLivraison({ arretId, stop = null, tour = null, 
             arrivee_reelle: stop?.arrivedAt ?? livLocale.ouverte_le,
             fin_sur_place: stop?.doneAt ?? stop?.failedAt ?? livLocale.cloturee_le,
             statut: stop?.status === 'failed' ? 'echec' : 'livre',
-            motif_echec: stop?.failReason ?? livLocale.reponses?._echec?.motif ?? null,
-            note: stop?.failNote ?? livLocale.reponses?._echec?.note ?? null,
+            motif_echec: texteEchec(stop?.failReason) || texteEchec(livLocale.reponses?._echec?.motif) || null,
+            note: texteEchec(stop?.failNote) || texteEchec(livLocale.reponses?._echec?.note) || null,
           },
           livraison: {
             ...livLocale,

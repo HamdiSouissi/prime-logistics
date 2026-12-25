@@ -5,7 +5,7 @@ import { apiRequest, formaterErreurApi } from '../api.js';
 import { chargerConfigLivraison, setConfigLivraison } from '../auth.js';
 import { barreTitre, notifierBureau } from '../liquid-glass.js';
 import { ouvrirAlerte } from '../ui/lg-alert.js';
-import { barreEtapes, enteteColis, enteteFeuille, fermerFeuille, iconeLv, ouvrirFeuille } from '../livraison/ui.js';
+import { barreEtapes, enteteColis, enteteFeuille, fermerFeuille, fermerToutesFeuilles, iconeLv, ouvrirFeuille } from '../livraison/ui.js';
 import { bloc, rendreEtape } from '../livraison/blocs/index.js';
 import { rendreCommentaire } from '../livraison/blocs/resume.js';
 import { actionApplicable } from '../livraison/regles.js';
@@ -161,9 +161,6 @@ async function envoyerSauvegarde() {
       etat.revision = res.revision;
       etat.majLe = res.maj_le;
       etat.majParNom = res.maj_par_nom;
-      if (!etat.replanifierEnvoi && !etat.minuterieSave && res.brouillon) {
-        etat.brouillon = res.brouillon;
-      }
       etat.statutSave = 'ok';
       majBadgeStatut();
     } catch (err) {
@@ -204,11 +201,13 @@ function gererConflit(details) {
         libelle: 'Reprendre sa version',
         role: 'cancel',
         onClick: () => {
+          fermerToutesFeuilles();
           etat.brouillon = details.brouillon;
           etat.revision = details.revision;
           etat.baseVersion = details.base_version;
           etat.majLe = details.maj_le;
           etat.majParNom = details.maj_par_nom;
+          etat.blocSelectionneId = null;
           etat.statutSave = 'ok';
           dessiner();
         },
@@ -441,6 +440,7 @@ function construireApercuTelephone(contenu, type, etapeIndex, {
   const actSig = (etapeDef.actions || []).find((a) => a.bloc === 'signature');
   const avecSignature = Boolean(actSig) && actionApplicable(actSig, liv.reponses);
   const piedBoutons = [];
+  const sigFacultativePied = etapeDef.regle === 'cloture' && sousVue !== 'signature' && avecSignature && !actSig.obligatoire;
   if (etapeDef.regle === 'cloture' && sousVue === 'signature') {
     btnPied = el('button', {
       type: 'button',
@@ -453,14 +453,6 @@ function construireApercuTelephone(contenu, type, etapeIndex, {
   } else {
     if (etapeDef.regle !== 'cloture') {
       piedBoutons.push(el('button', { type: 'button', className: 'lv-pill w', style: { flex: 'none', padding: '0 18px', color: '#A4262C' }, text: 'Échec' }));
-    } else if (avecSignature && !actSig.obligatoire) {
-      btnPiedSec = el('button', {
-        type: 'button',
-        className: 'lv-pill w',
-        text: 'Terminer sans signature',
-        on: { click: () => { if (!btnPiedSec.disabled) surTerminer?.(); } },
-      });
-      piedBoutons.push(btnPiedSec);
     }
     const txtPied = etapeDef.regle === 'cloture'
       ? (avecSignature ? 'Passer à la signature' : 'Terminer la livraison')
@@ -484,6 +476,15 @@ function construireApercuTelephone(contenu, type, etapeIndex, {
       },
     });
     piedBoutons.push(btnPied);
+    if (sigFacultativePied) {
+      btnPiedSec = el('button', {
+        type: 'button',
+        className: 'lv-pill w',
+        text: 'Terminer sans signature',
+        on: { click: () => { if (!btnPiedSec.disabled) surTerminer?.(); } },
+      });
+      piedBoutons.push(btnPiedSec);
+    }
   }
   majPied();
 
@@ -493,7 +494,7 @@ function construireApercuTelephone(contenu, type, etapeIndex, {
       el('span', { className: 'lv-tag t-n', text: exigerObligations ? 'Essai' : 'Aperçu' }),
     ]),
     corps,
-    el('div', { className: 'lv-foot' }, piedBoutons),
+    el('div', { className: sigFacultativePied ? 'lv-foot lv-foot--pile' : 'lv-foot' }, piedBoutons),
   ]);
 }
 
@@ -638,7 +639,9 @@ async function lancerPublication(note) {
     etat.versions = res.versions || [];
     etat.contenuPublie = res.contenu_publie;
     if (!etat.replanifierEnvoi && !etat.minuterieSave && res.contenu_publie) {
+      fermerToutesFeuilles();
       etat.brouillon = structuredClone(res.contenu_publie);
+      etat.blocSelectionneId = null;
     }
     etat.versionUtilisee = etat.versions.find((v) => v.numero === res.numero) ?? { numero: res.numero };
     etat.activiteCourante = res.activite_courante;
@@ -1118,6 +1121,7 @@ function dessinerBureau(root) {
             const faire = async () => {
               try {
                 const res = await apiRequest('deroule.reprendre', { numero, revision: etat.revision });
+                fermerToutesFeuilles();
                 etat.brouillon = res.brouillon;
                 etat.revision = res.revision;
                 etat.baseVersion = res.base_version;

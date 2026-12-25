@@ -125,7 +125,7 @@ export function ouvrirReserve(contexte, unite, { absente = false } = {}) {
     };
     const dessinerPhoto = () => {
       if (!media) {
-        zonePhoto.replaceChildren(el('button', { type: 'button', className: 'lv-pill w co-pill', text: 'Prendre la photo', on: { click: () => void prendre() } }));
+        zonePhoto.replaceChildren(el('button', { type: 'button', className: 'lv-pill w co-pill lv-pill--bloc', text: 'Prendre la photo', on: { click: () => void prendre() } }));
         return;
       }
       const url = mediasUrls.get(media.id) || media.blobUrl || null;
@@ -264,7 +264,7 @@ function ouvrirReserveEnsemble(contexte, action, existante = null) {
     };
     const dessinerPhoto = () => {
       if (!media) {
-        zonePhoto.replaceChildren(el('button', { type: 'button', className: 'lv-pill w co-pill', text: 'Prendre la photo', on: { click: () => void prendre() } }));
+        zonePhoto.replaceChildren(el('button', { type: 'button', className: 'lv-pill w co-pill lv-pill--bloc', text: 'Prendre la photo', on: { click: () => void prendre() } }));
         return;
       }
       const url = mediasUrls.get(media.id) || media.blobUrl || null;
@@ -393,7 +393,7 @@ export default {
     if (liste.length < 20) {
       frag.append(el('button', {
         type: 'button',
-        className: 'lv-pill w co-pill',
+        className: 'lv-pill w co-pill lv-pill--bloc',
         text: 'Ajouter une réserve',
         on: {
           click: () => void ouvrirReserveEnsemble(contexte, action, null).then((ok) => {

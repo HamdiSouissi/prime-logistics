@@ -39,6 +39,30 @@ export function activiteCourante() {
   return cfg.activite_def ?? CACHE_ANCIEN;
 }
 
+/** Définition d'activité portée par un déroulé personnalisé (`def.mots`), sinon l'activité courante. */
+export function activiteDeDefinition(def, repli = activiteCourante()) {
+  if (!def?.mots?.unite) return repli;
+  const u = def.mots.unite;
+  const singulier = String(u.singulier || '').trim() || 'colis';
+  const pluriel = String(u.pluriel || '').trim() || singulier;
+  const genre = u.genre === 'f' ? 'f' : 'm';
+  return {
+    ...repli,
+    types: {
+      magasin: { nom: def.mots.magasin?.nom || repli.types?.magasin?.nom || 'Point' },
+      boutique: { nom: def.mots.boutique?.nom || repli.types?.boutique?.nom || 'Point' },
+    },
+    unite: {
+      nature: 'personnalise',
+      singulier,
+      pluriel,
+      genre,
+      colonne: majuscule(pluriel),
+      statut_fait: 'livre',
+    },
+  };
+}
+
 /** « Magasin », « Professionnel »… pour le type stocké `magasin` ou `boutique`. */
 export function libelleTypePoint(type, definition = activiteCourante()) {
   const cle = type === 'boutique' ? 'boutique' : 'magasin';

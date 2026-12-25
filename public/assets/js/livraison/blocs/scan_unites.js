@@ -1,7 +1,7 @@
 // Bloc « scan_unites » : colis à charger ou à remettre.
 
 import { el } from '../../ui/dom.js';
-import { accord, activiteCourante, estUniteFaite, majuscule, motUnite, statutFait, uniteActivite } from '../../activite-config.js';
+import { accord, activiteCourante, activiteDeDefinition, estUniteFaite, majuscule, motUnite, statutFait, uniteActivite } from '../../activite-config.js';
 import { rendreEnlevement } from './enlevement-ui.js';
 import {
   bacSaisi, etiquettePlage, motifRefus, noterRefusAutomatiques, oublierRefusAutomatique, refusAutomatiques,
@@ -23,9 +23,10 @@ import { ligneRadio, titreSection } from './commun.js';
 
 const STATUTS_FINAUX = new Set(['livre', 'refuse', 'avarie', 'retour']);
 
-// Les mots de l'activité : « colis », « bac »…
-const mot = (n = 1) => motUnite(n);
-const Mot = () => majuscule(motUnite(1));
+// Les mots de l'activité : « colis », « bac », ou ceux du brouillon / de la livraison personnalisée.
+const actDe = (contexte) => activiteDeDefinition(contexte?.def);
+const mot = (n = 1, act = activiteCourante()) => motUnite(n, act);
+const Mot = (act = activiteCourante()) => majuscule(motUnite(1, act));
 
 const sauverColis = (contexte) => contexte.sauverColis();
 
@@ -39,10 +40,13 @@ function poidsTotal(liste) {
   return grammes > 0 ? `${Math.round(grammes / 1000).toLocaleString('fr-FR')} kg` : '';
 }
 
-/** « 5 remis sur 6 » ; avec les poids : « 5 sur 6 · 2 345 kg ». */
-function bilanRemis(liste) {
-  const remis = liste.filter((u) => estUniteFaite(u));
-  if (!uniteActivite().poids) return `${remis.length} remis sur ${liste.length}`;
+/** « 5 remis sur 6 » ou « 2 livrées sur 2 » ; avec les poids : « 5 sur 6 · 2 345 kg ». */
+function bilanRemis(liste, act = activiteCourante()) {
+  const remis = liste.filter((u) => estUniteFaite(u, act));
+  if (!uniteActivite(act).poids) {
+    const motFait = remis.length > 1 ? accord('remis', 'livrées', act) : accord('remis', 'livrée', act);
+    return `${remis.length} ${motFait} sur ${liste.length}`;
+  }
   return [`${remis.length} sur ${liste.length}`, poidsTotal(remis)].filter(Boolean).join(' · ');
 }
 
@@ -67,26 +71,27 @@ async function changerColis(contexte, unite, champs) {
   dessiner();
 }
 
-function tagColis(unite, contexte = null) {
+function tagColis(unite, contexte = null, act = actDe(contexte)) {
   // « Chargé » ou « attendu » = encore à remettre sur cette feuille.
   if (unite.statut === 'attendu' || unite.statut === 'charge') {
-    return el('span', { className: 'lv-tag t-n', text: uniteActivite().a_remettre ?? 'À remettre' });
+    return el('span', { className: 'lv-tag t-n', text: uniteActivite(act).a_remettre ?? 'À remettre' });
   }
   // « Avec réserve » est un affichage : la palette reste livrée.
   if (unite.statut === 'livre' && contexte && reserveDe(contexte, unite)) return el('span', { className: 'lv-tag t-o', text: 'Avec réserve' });
-  const etat = etatStatut(unite.statut);
+  const etat = etatStatut(unite.statut, act);
   return el('span', { className: `lv-tag ${etat.ton}`, text: etat.texte });
 }
 
 /** Lecture d'un code pendant la remise. */
 async function surCodeColis(contexte, brut) {
   const { tour, arret, nomDuPoint } = contexte;
+  const act = actDe(contexte);
   const code = resoudreCode(tour, brut);
   const stops = tour?.stops ?? [];
   const lieuArret = () => `Arrêt ${stops.findIndex((s) => s.id === arret.id) + 1} · ${nomDuPoint}`;
   const unite = chercherParCode(tour, code);
   if (unite && (unite.lieu_id === arret.placeId || unite.arret_id === arret.id)) {
-    if (unite.statut === 'livre') return { ton: 'alerte', titre: `Déjà ${etatStatut('livre').texte.toLocaleLowerCase('fr-FR')}`, detail: lieuArret(), pastille: 'deja' };
+    if (unite.statut === 'livre') return { ton: 'alerte', titre: `Déjà ${etatStatut('livre', act).texte.toLocaleLowerCase('fr-FR')}`, detail: lieuArret(), pastille: 'deja' };
     const refus = refusDe(contexte, unite);
     if (refus) return { ton: 'erreur', titre: `${Mot()} refusé`, detail: texteRefus(refus) };
     // La série se ferme et la remise du bac surveillé s'ouvre.
@@ -108,11 +113,11 @@ async function surCodeColis(contexte, brut) {
     return {
       ton: 'erreur',
       titre: 'Pas pour cet arrêt',
-      detail: autre ? `Arrêt ${index + 1} · ${nomArret(autre).nom}` : `${accord('Ce', 'Cette')} ${mot()} est pour un autre point`,
-      actions: [{ libelle: `Scanner ${accord('un autre', 'une autre')} ${mot()}`, principal: true }],
+      detail: autre ? `Arrêt ${index + 1} · ${nomArret(autre).nom}` : `${accord('Ce', 'Cette', act)} ${mot(1, act)} est pour un autre point`,
+      actions: [{ libelle: `Scanner ${accord('un autre', 'une autre', act)} ${mot(1, act)}`, principal: true }],
     };
   }
-  const inconnu = { ton: 'alerte', titre: `${Mot()} ${accord('inconnu', 'inconnue')}`, detail: 'Absent de votre liste du jour', pastille: 'inconnu' };
+  const inconnu = { ton: 'alerte', titre: `${Mot(act)} ${accord('inconnu', 'inconnue', act)}`, detail: 'Absent de votre liste du jour', pastille: 'inconnu' };
   if (!arret.placeId) return { ...inconnu, actions: [{ libelle: 'Rescanner', principal: true }] };
   return {
     ...inconnu,
@@ -132,13 +137,13 @@ async function surCodeColis(contexte, brut) {
             if (refus) noterRefusAutomatiques(contexte.liv, [...refusAutomatiques(contexte.liv.reponses), code]);
             await sauverColis(contexte);
             contexte.redessiner();
-            if (refus) return { ton: 'erreur', titre: `${Mot()} refusé`, detail: texteRefus(refus) };
-            return { ton: 'ok', titre: surveille ? 'Ajouté · à signer' : accord('Ajouté et remis', 'Ajoutée et livrée'), detail: lieuArret() };
+            if (refus) return { ton: 'erreur', titre: `${Mot(act)} ${accord('refusé', 'refusée', act)}`, detail: texteRefus(refus) };
+            return { ton: 'ok', titre: surveille ? 'Ajouté · à signer' : accord('Ajouté et remis', 'Ajoutée et livrée', act), detail: lieuArret() };
           };
           if (!zones.length) return ajouter(null, false);
           // Zone puis « Bac surveillé » : une zone non relevée rouvre le contrôle, sans rien effacer.
           return {
-            ton: 'alerte', titre: `Zone du ${mot()} ?`, pastille: 'inconnu',
+            ton: 'alerte', titre: `Zone ${accord('du', 'de la', act)} ${mot(1, act)} ?`, pastille: 'inconnu',
             actions: zones.map((z) => ({
               libelle: `${z.libelle} · ${etiquettePlage(z)}`,
               onClick: async () => ({
@@ -159,22 +164,23 @@ async function surCodeColis(contexte, brut) {
 /** Feuille d'un colis : un appui choisit, « Enregistrer » applique. */
 function ouvrirFeuilleColis(contexte, unite) {
   const { cfg, nomDuPoint } = contexte;
+  const act = actDe(contexte);
   // Motifs actifs de l'entreprise ; un cache d'avant 1.7.0.1 les tirait de l'activité.
-  const actifs = cfg.modules ? cfg.motifs_bl : activiteCourante().motifs_bl;
+  const actifs = cfg?.modules ? cfg.motifs_bl : act.motifs_bl;
   const motifs = actifs?.length
     ? actifs
     : ['Refusé par le destinataire', 'Emballage abîmé', 'Erreur de commande', 'Autre'];
   const avecReserves = Boolean(actionReserves(contexte.etape));
   const reserve = avecReserves ? reserveDe(contexte, unite) : null;
   const statuts = avecReserves ? [
-    ['livre', etatStatut('livre').texte, null],
-    ['reserve', `${etatStatut('livre').texte} avec réserve`, 'Type, description et photo'],
-    ['refuse', etatStatut('refuse').texte, 'Par le destinataire'],
-    ['manquant', etatStatut('manquant').texte, uniteActivite().nature === 'palette' ? 'Palette entière absente' : accord('Absent du camion', 'Absente du camion')],
-    ['retour', 'À ramener', accord('Pas remis aujourd’hui', 'Pas livrée aujourd’hui')],
+    ['livre', etatStatut('livre', act).texte, null],
+    ['reserve', `${etatStatut('livre', act).texte} avec réserve`, 'Type, description et photo'],
+    ['refuse', etatStatut('refuse', act).texte, 'Par le destinataire'],
+    ['manquant', etatStatut('manquant', act).texte, uniteActivite(act).nature === 'palette' ? 'Palette entière absente' : accord('Absent du camion', 'Absente du camion', act)],
+    ['retour', 'À ramener', accord('Pas remis aujourd’hui', 'Pas livrée aujourd’hui', act)],
   ] : [
-    ['livre', etatStatut('livre').texte, null], ['refuse', etatStatut('refuse').texte, 'Par le destinataire'],
-    ['avarie', etatStatut('avarie').texte, null], ['retour', 'À ramener', accord('Pas remis aujourd’hui', 'Pas livrée aujourd’hui')],
+    ['livre', etatStatut('livre', act).texte, null], ['refuse', etatStatut('refuse', act).texte, 'Par le destinataire'],
+    ['avarie', etatStatut('avarie', act).texte, null], ['retour', 'À ramener', accord('Pas remis aujourd’hui', 'Pas livrée aujourd’hui', act)],
   ];
   const corps = el('div', { className: 'lv-body' });
   const pied = el('div', { className: 'lv-foot' });
@@ -255,7 +261,7 @@ function ouvrirFeuilleColis(contexte, unite) {
   };
 
   rendre();
-  const titre = `${Mot()} ${codeAffiche(unite, contexte.colisDuPoint())}`;
+  const titre = `${Mot(act)} ${codeAffiche(unite, contexte.colisDuPoint(), act)}`;
   modale = ouvrirFeuille([
     enteteFeuille(titre, { fermer: () => modale && fermerFeuille(modale) }),
     corps,
@@ -266,6 +272,7 @@ function ouvrirFeuilleColis(contexte, unite) {
 
 /** Ligne d'un colis de l'arrêt : code, contenu et poids, statut. */
 function ligneColis(contexte, unite, { ailleurs = false } = {}) {
+  const act = actDe(contexte);
   const barre = unite.statut === 'manquant' && !ailleurs;
   const detail = detailColis(unite);
   const reserve = !ailleurs && actionReserves(contexte.etape) ? reserveDe(contexte, unite) : null;
@@ -275,7 +282,7 @@ function ligneColis(contexte, unite, { ailleurs = false } = {}) {
     on: { click: () => ouvrirFeuilleColis(contexte, unite) },
   }, [
     el('span', { className: 'lv-grow' }, [
-      el('span', { className: `co-code co-bloc${barre ? ' lv-strike' : ''}`, text: codeAffiche(unite, [...contexte.colisDuPoint(), ...contexte.colisAutreCamion()]) }),
+      el('span', { className: `co-code co-bloc${barre ? ' lv-strike' : ''}`, text: codeAffiche(unite, [...contexte.colisDuPoint(), ...contexte.colisAutreCamion()], act) }),
       detail ? el('span', { className: `lv-sub co-bloc${barre ? ' lv-strike' : ''}`, text: detail }) : null,
       unite.motif && !ailleurs
         ? el('span', { className: 'lv-sub co-bloc', text: unite.note ? `${unite.motif} · ${unite.note}` : unite.motif })
@@ -283,13 +290,14 @@ function ligneColis(contexte, unite, { ailleurs = false } = {}) {
       reserve ? el('span', { className: 'co-bloc pa-motif', text: `${reserve.libelle} · ${reserve.description}` }) : null,
     ]),
     tagZone(contexte.def, unite),
-    ailleurs ? el('span', { className: 'lv-tag t-n', text: 'Autre camion' }) : tagColis(unite, contexte),
+    ailleurs ? el('span', { className: 'lv-tag t-n', text: 'Autre camion' }) : tagColis(unite, contexte, act),
     iconeLv('chevron-droit', { taille: 13, couleur: '#8A8A8E' }),
   ]);
 }
 
 function blocColis(contexte) {
   const { arret, colisDuPoint, colisAutreCamion, redessiner: dessiner } = contexte;
+  const act = actDe(contexte);
   const frag = document.createDocumentFragment();
   const colis = colisDuPoint();
   frag.append(el('button', {
@@ -299,7 +307,7 @@ function blocColis(contexte) {
       click: async () => {
         contexte.etat.surveilleAOuvrir = null;
         await ouvrirScannerSerie({
-          titre: `${accord('Remettre', 'Scanner')} les ${mot(2)}`,
+          titre: `${accord('Remettre', 'Scanner', act)} les ${mot(2, act)}`,
           compteur: () => `${colisDuPoint().filter((u) => u.statut === 'livre').length} sur ${colisDuPoint().length}`,
           surCode: (code) => surCodeColis(contexte, code),
         });
@@ -307,11 +315,11 @@ function blocColis(contexte) {
         if (contexte.etat.surveilleAOuvrir) ouvrirBacSurveille(contexte, contexte.etat.surveilleAOuvrir);
       },
     },
-  }, [iconeLv('scanner', { taille: 20, couleur: '#fff', epaisseur: 2 }), document.createTextNode(`Scanner ${accord('un', 'une')} ${mot()}`)]));
-  frag.append(titreSection(`${mot(2).toLocaleUpperCase('fr-FR')} DE L’ARRÊT`, bilanRemis(colis)));
+  }, [iconeLv('scanner', { taille: 20, couleur: '#fff', epaisseur: 2 }), document.createTextNode(`Scanner ${accord('un', 'une', act)} ${mot(1, act)}`)]));
+  frag.append(titreSection(`${mot(2, act).toLocaleUpperCase('fr-FR')} DE L’ARRÊT`, bilanRemis(colis, act)));
   const carte = el('div', { className: 'lv-card co-carte' });
   if (colis.length === 0 && colisAutreCamion().length === 0) {
-    carte.append(el('div', { className: 'lv-row' }, [el('span', { className: 'lv-sub', text: `${accord('Aucun', 'Aucune')} ${mot()} ${accord('annoncé', 'annoncée')}. Scannez les ${mot(2)} ${accord('remis', 'livrées')}.` })]));
+    carte.append(el('div', { className: 'lv-row' }, [el('span', { className: 'lv-sub', text: `${accord('Aucun', 'Aucune', act)} ${mot(1, act)} ${accord('annoncé', 'annoncée', act)}. Scannez les ${mot(2, act)} ${accord('remis', 'livrées', act)}.` })]));
   }
   for (const unite of colis) carte.append(ligneColis(contexte, unite));
   // Colis chargés dans un autre camion : visibles en gris, ni exigés ni comptés.
@@ -333,21 +341,22 @@ function blocColis(contexte) {
 /** Récapitulatif « COLIS » de la clôture. */
 function tableauColis(contexte) {
   const { colisDuPoint } = contexte;
+  const act = actDe(contexte);
   const frag = document.createDocumentFragment();
   const colis = colisDuPoint();
-  frag.append(titreSection(mot(2).toLocaleUpperCase('fr-FR'), zonesDe(contexte.def).length || uniteActivite().poids
-    ? bilanRemis(colis) : 'Statut'));
+  frag.append(titreSection(mot(2, act).toLocaleUpperCase('fr-FR'), zonesDe(contexte.def).length || uniteActivite(act).poids
+    ? bilanRemis(colis, act) : 'Statut'));
   const carte = el('div', { className: 'lv-card co-carte' });
   for (const unite of colis) {
     carte.append(el('div', { className: 'lv-row' }, [
-      el('span', { className: 'lv-grow co-code', text: codeAffiche(unite, colis) }),
+      el('span', { className: 'lv-grow co-code', text: codeAffiche(unite, colis, act) }),
       tagZone(contexte.def, unite),
       unite.surveille && unite.statut === 'livre' ? el('span', { className: 'lv-sub', text: 'Signé à part' })
-        : tagColis(unite, actionReserves(contexte.etape) ? contexte : null),
+        : tagColis(unite, actionReserves(contexte.etape) ? contexte : null, act),
     ]));
   }
   if (!zonesDe(contexte.def).length) carte.append(el('div', { className: 'lv-row co-total' }, [
-    el('span', { className: 'lv-grow', text: `Total ${accord('remis', 'livré')}` }),
+    el('span', { className: 'lv-grow', text: `Total ${accord('remis', 'livré', act)}` }),
     el('strong', { text: `${colis.filter((u) => u.statut === 'livre').length} sur ${colis.length}` }),
   ]));
   frag.append(carte);
@@ -443,18 +452,20 @@ export default {
   /** Aucun colis remis et plus rien à traiter : le pied propose de déclarer un échec. */
   echecPropose(action, contexte) {
     if (action.mode === 'chargement' || action.mode === 'depot') return null;
+    const act = actDe(contexte);
     const colis = contexte.colisDuPoint();
-    const aucun = colis.length > 0 && !colis.some((u) => estUniteFaite(u))
+    const aucun = colis.length > 0 && !colis.some((u) => estUniteFaite(u, act))
       && colis.every((u) => u.statut !== 'attendu' && u.statut !== 'charge');
     if (!aucun) return null;
     if (action.mode === 'enlevement') return 'Aucune unité enlevée · déclarer un échec';
-    return `${accord('Aucun', 'Aucune')} ${mot()} ${accord('remis', 'livrée')} · déclarer un échec`;
+    return `${accord('Aucun', 'Aucune', act)} ${mot(1, act)} ${accord('remis', 'livrée', act)} · déclarer un échec`;
   },
 
   /** Libellé du bouton tant que des colis restent à traiter. */
   libelleRestant(action, contexte) {
+    const act = actDe(contexte);
     const restants = contexte.colisDuPoint().filter((u) => u.statut === 'attendu' || u.statut === 'charge').length;
-    return restants > 0 ? `${restants} ${mot(restants)} à traiter` : null;
+    return restants > 0 ? `${restants} ${mot(restants, act)} à traiter` : null;
   },
 
   libelleManque(action, contexte) {

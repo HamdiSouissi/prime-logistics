@@ -1233,12 +1233,46 @@ $router->register('livraison.verrouiller', static function (Request $request) us
     );
 
     if (!$check['ok']) {
-        Response::error(
-            'OBLIGATIONS_MANQUANTES',
-            'Des actions obligatoires ne sont pas complètes.',
-            409,
-            ['manquantes' => $check['manquantes']]
-        );
+        // Une livraison déjà terminée hors ligne avec une version antérieure du code (verrouille_le antérieur)
+        // n'est pas refusée si seuls des bons de livraison facultatifs manquent de motif d'écart.
+        $dateDeploiement = @filemtime(__DIR__ . '/../../Services/Livraison/Blocs/ListeBlModifiable.php');
+        $horodatageVerrou = strtotime($verrouilleLe);
+        $seulementBlFacultatif = $dateDeploiement !== false
+            && $horodatageVerrou !== false
+            && $horodatageVerrou < $dateDeploiement
+            && count($check['manquantes']) > 0;
+        if ($seulementBlFacultatif) {
+            foreach ($check['manquantes'] as $m) {
+                $trouveBlFacultatif = false;
+                foreach ($proto['definition']['etapes'] ?? [] as $etapeDef) {
+                    if ((string) ($etapeDef['code'] ?? '') !== (string) ($m['etape'] ?? '')) {
+                        continue;
+                    }
+                    foreach ($etapeDef['actions'] ?? [] as $actDef) {
+                        if (
+                            (string) ($actDef['code'] ?? '') === (string) ($m['action'] ?? '')
+                            && ($actDef['bloc'] ?? '') === 'liste_bl_modifiable'
+                            && empty($actDef['obligatoire'])
+                        ) {
+                            $trouveBlFacultatif = true;
+                            break 2;
+                        }
+                    }
+                }
+                if (!$trouveBlFacultatif) {
+                    $seulementBlFacultatif = false;
+                    break;
+                }
+            }
+        }
+        if (!$seulementBlFacultatif) {
+            Response::error(
+                'OBLIGATIONS_MANQUANTES',
+                'Des actions obligatoires ne sont pas complètes.',
+                409,
+                ['manquantes' => $check['manquantes']]
+            );
+        }
     }
 
     foreach ($proto['definition']['etapes'] ?? [] as $etape) {

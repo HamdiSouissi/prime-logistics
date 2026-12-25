@@ -760,7 +760,7 @@ export async function ouvrirFeuilleLivraison(stop) {
         btnPrincipalPied.className = `lv-pill ${pret ? 'k' : 'off'}`;
         btnPrincipalPied.disabled = !pret;
       } else if (autresDeCloture(etapeDef).length) {
-        const pret = autresDeCloture(etapeDef).every((a) => (!a.obligatoire && a.format !== 'email')
+        const pret = autresDeCloture(etapeDef).every((a) => (!a.obligatoire && a.format !== 'email' && a.bloc !== 'liste_bl_modifiable')
           || bloc(a.bloc).satisfait(a, liv.reponses?.[etapeDef.code]?.[a.code] ?? {}, { lignes: liv.lignes, reponses: liv.reponses, unites: colisDuPoint() }));
         btnPrincipalPied.className = `lv-pill ${pret ? 'k' : 'off'}${cartes ? ' co-pill' : ''}`;
         btnPrincipalPied.disabled = !pret;
@@ -1097,20 +1097,6 @@ export async function ouvrirFeuilleLivraison(stop) {
         const actSig = (etapeDef.actions || []).find((a) => a.bloc === 'signature');
         const avecSignature = Boolean(actSig) && actionApplicable(actSig, liv.reponses);
         const sigFacultative = avecSignature && !actSig.obligatoire;
-        if (sigFacultative) {
-          btnSecondaireCloture = el('button', {
-            type: 'button',
-            className: 'lv-pill w',
-            text: 'Terminer sans signature',
-            on: {
-              click: () => {
-                etat.flushCommentaire?.();
-                void terminerSansSignature(etapeDef);
-              },
-            },
-          });
-          pied.append(btnSecondaireCloture);
-        }
         btnPrincipalPied = el('button', {
           type: 'button',
           className: 'lv-pill k',
@@ -1129,6 +1115,21 @@ export async function ouvrirFeuilleLivraison(stop) {
           ? [document.createTextNode('Passer à la signature'), iconeLv('chevron-droit', { taille: 14, couleur: '#fff' })]
           : [document.createTextNode(libelleActivite('terminer', 'Terminer la livraison'))]);
         pied.append(btnPrincipalPied);
+        if (sigFacultative) {
+          pied.classList.add('lv-foot--pile');
+          btnSecondaireCloture = el('button', {
+            type: 'button',
+            className: 'lv-pill w',
+            text: 'Terminer sans signature',
+            on: {
+              click: () => {
+                etat.flushCommentaire?.();
+                void terminerSansSignature(etapeDef);
+              },
+            },
+          });
+          pied.append(btnSecondaireCloture);
+        }
       }
     } else {
       const btnEchec = el('button', {

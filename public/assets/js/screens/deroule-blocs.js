@@ -57,10 +57,16 @@ export function resumeBloc(bloc, etapes) {
     case 'choix': return `Choix · ${(reg.options || []).map((o) => o.label).filter(Boolean).join(', ') || 'à compléter'}`;
     case 'texte': return reg.exemple ? `Texte · ex. ${reg.exemple}` : 'Texte libre';
     case 'mesure': return `Température · max ${reg.seuil_max ?? 4} °C${reg.photo_obligatoire ? ' · photo obligatoire' : ''}`;
-    case 'compteur': return `Compteur · ${(reg.lignes || []).length} ligne(s), de 0 à ${reg.max ?? 99}`;
+    case 'compteur': {
+      const n = (reg.lignes || []).length;
+      return `Compteur · ${n} ligne${n > 1 ? 's' : ''}, de 0 à ${reg.max ?? 99}`;
+    }
     case 'liste_bl_modifiable': return 'Bon de livraison modifiable';
     case 'scan_unites': return 'Scan des unités à la remise';
-    case 'reserves': return `Réserves · ${(reg.types || []).length} type(s)`;
+    case 'reserves': {
+      const n = (reg.types || []).length;
+      return `Réserves · ${n} type${n > 1 ? 's' : ''}`;
+    }
     case 'resume': return 'Récapitulatif automatique · fixe';
     case 'signature': return `Nom (« ${reg.libelle_nom || 'Nom du client'} ») et signature`;
     default: return bloc.type;
@@ -613,7 +619,7 @@ export function ouvrirMotifsEchec({ motifs, surEnregistrer }) {
     ]));
     if (copie.length < 9) {
       liste.append(el('button', {
-        type: 'button', className: 'lv-pill w', text: 'Ajouter un motif',
+        type: 'button', className: 'lv-pill w lv-pill--bloc', text: 'Ajouter un motif',
         on: { click: () => { copie.push({ id: `m_${Date.now().toString(36)}`, label: '' }); dessiner(); } },
       }));
     }
@@ -813,14 +819,23 @@ export function ouvrirVersions({ versions, versionUtilisee, nbChangements, majLe
     return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   };
 
+  const jamaisPublie = !versionUtilisee && !(versions || []).length;
   const rangees = [
     el('div', { className: 'lv-row', style: { background: '#fff' } }, [
       el('span', { className: 'lv-grow' }, [
         el('b', { text: 'Brouillon' }),
         el('br'),
-        el('span', { className: 'lv-sub', text: `${majLe ? `Enregistré à ${fmtHeure(majLe)} · ` : ''}${nbChangements} changement${nbChangements > 1 ? 's' : ''}` }),
+        el('span', {
+          className: 'lv-sub',
+          text: jamaisPublie
+            ? (majLe ? `Enregistré à ${fmtHeure(majLe)}` : 'Aucune version publiée')
+            : `${majLe ? `Enregistré à ${fmtHeure(majLe)} · ` : ''}${nbChangements} changement${nbChangements > 1 ? 's' : ''}`,
+        }),
       ]),
-      el('span', { className: `lv-tag ${nbChangements > 0 ? 't-o' : 't-n'}`, text: nbChangements > 0 ? 'Pas publié' : 'À jour' }),
+      el('span', {
+        className: `lv-tag ${jamaisPublie || nbChangements > 0 ? 't-o' : 't-n'}`,
+        text: jamaisPublie ? 'Jamais publié' : (nbChangements > 0 ? 'Pas publié' : 'À jour'),
+      }),
     ]),
   ];
 
