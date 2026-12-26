@@ -100,7 +100,9 @@ final class Facturation
             $debut = $debut === null ? $d : min($debut, $d);
             $fin = max((int) $fin, $f);
             $detail[] = [
-                'designation' => (string) ($element['description'] ?? 'Prime Logistics'),
+                // Stripe répète la quantité et le prix (« 3 × Nom (à €55.00 / mois) ») : les colonnes les donnent déjà.
+                // Les autres libellés (prorata d'un changement de forfait) restent tels quels.
+                'designation' => preg_replace('/^\d+\s*×\s*(.+?)\s*\((?:à|at)\s[^()]*\/[^()]*\)$/u', '$1', (string) ($element['description'] ?? 'Prime Logistics')),
                 'debut' => $d > 0 ? date('Y-m-d', $d) : null,
                 'fin' => $f > 0 ? date('Y-m-d', $f) : null,
                 'quantite' => $quantite,
