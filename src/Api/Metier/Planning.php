@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+use PrimeLogistics\Services\Livraison\ConfigurationLivraison;
 use PrimeLogistics\Config;
 use PrimeLogistics\Services\Forfaits\ForfaitService;
 use PrimeLogistics\Services\Forfaits\Limites;
@@ -98,7 +99,8 @@ $router->register('planning.week', static function (Request $request) use ($sess
     $dureesAff = $statsService->dureesEstimeesAffectations($entrepriseId, $rows);
 
     $entreprise = (new EntreprisesRepository($pdo, $entrepriseId))->find();
-    $activiteActive = !empty($entreprise['activite']);
+    $activiteActive = !empty($entreprise['activite'])
+        && !empty(ConfigurationLivraison::definitionPour($pdo, $entrepriseId, (string) $entreprise['activite'])['modules']['preparation']);
     // V1.6 : points réels par affectation (déplacements du jour compris).
     $lieuxParTourneePrep = $rows !== []
         ? (new \PrimeLogistics\Repositories\PointsAffectationRepository($pdo, $entrepriseId))->lieuxEffectifs($rows)

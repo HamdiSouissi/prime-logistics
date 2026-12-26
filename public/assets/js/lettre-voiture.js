@@ -4,6 +4,7 @@ import { ouvrirPanneau } from './ui/lg-panel.js';
 import { apiRequest, formaterErreurApi } from './api.js';
 import { ecrireCache, lireCache, purgerCacheParPrefixe } from './sync-queue.js';
 import { ouvrirProfilTransport } from './ui/profil-transport.js';
+import { titreUnite } from './activite-config.js';
 
 const SEPT_JOURS_MS = 7 * 24 * 3600 * 1000;
 const SECTION_DE_CHAMP = {
@@ -70,7 +71,7 @@ function blocLettre(donnees, numero, livraisons = {}) {
       ? bloc('Destinataire', [ligne('Nom', donnees.destinataires?.[0]?.nom), ligne('Adresse', donnees.destinataires?.[0]?.adresse)])
       : bloc('Destinataires', [el('p', { className: 'lv-ligne', text: `Voir l’état récapitulatif : ${nbDest} destinataire${nbDest > 1 ? 's' : ''}` })]),
     bloc('Marchandise', [
-      ligne('Nature', donnees.nature), ligne('Cagettes', String(donnees.total_cagettes ?? 0)),
+      ligne('Nature', donnees.nature), ligne(donnees.unite === 'colis' ? 'Colis' : 'Cagettes', String(donnees.total_cagettes ?? 0)),
       ligne('Poids', donnees.total_poids_kg != null ? `${donnees.total_poids_kg} kg` : 'non renseigné'),
     ]),
   ]);
@@ -94,7 +95,7 @@ function blocLettre(donnees, numero, livraisons = {}) {
     }
   } else {
     const table = el('table', { className: 'lv-table' }, [
-      el('thead', {}, [el('tr', {}, ['N°', 'Destinataire', 'Adresse', 'Nature', 'Cagettes', 'Poids (kg)', 'Livraison'].map((h) => el('th', { text: h })))]),
+      el('thead', {}, [el('tr', {}, ['N°', 'Destinataire', 'Adresse', 'Nature', donnees.unite === 'colis' ? 'Colis' : 'Cagettes', 'Poids (kg)', 'Livraison'].map((h) => el('th', { text: h })))]),
       ...(donnees.destinataires ?? []).map((p, i) => {
         const liv = p.lieu_id ? livs[p.lieu_id] : null;
         const texteLiv = liv?.heure
@@ -230,7 +231,7 @@ export function ouvrirLettreVoiture({ type = 'tournee', tourneeId = null, affect
           className: 'lv-input',
           attrs: {
             type: 'number', min: '0', inputmode: 'numeric',
-            placeholder: 'Cagettes', 'aria-label': m.libelle, id: `lv-q-${m.lieu_id}`,
+            placeholder: titreUnite(), 'aria-label': m.libelle, id: `lv-q-${m.lieu_id}`,
             value: quantites[m.lieu_id]?.cagettes ?? '',
           },
         });

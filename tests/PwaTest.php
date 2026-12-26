@@ -180,18 +180,20 @@ foreach (['prime-logistics-lockup.svg', 'prime-logistics-lockup-white.svg'] as $
 $check('anciens lockups supprimés et non référencés', $obsolete === [], implode(', ', array_unique($obsolete)));
 
 $tokensCss = (string) file_get_contents($root . '/public/assets/css/tokens.css');
+$chargeurPhp = (string) file_get_contents($root . '/src/Vues/chargeur.php');
 $check(
     'nouveau rouge, arrêts rouges et chargeur clair',
     str_contains((string) file_get_contents($root . '/public/assets/brand/prime-icon.svg'), '#E5202E')
         && str_contains((string) file_get_contents($root . '/public/assets/brand/prime-icon-maskable.svg'), '#E5202E')
         && str_contains((string) file_get_contents($root . '/public/assets/brand/prime-logo.svg'), '#E5202E')
-        && str_contains((string) file_get_contents($root . '/public/assets/brand/prime-logo-white.svg'), '#D11F2B')
+        && str_contains((string) file_get_contents($root . '/public/assets/brand/prime-logo-white.svg'), '#E5202E')
         && str_contains($tokensCss, '--color-brand-red: #E5202E')
         && str_contains($tokensCss, '--color-logo-red: var(--color-brand-red)')
         && str_contains($tokensCss, '--color-stop: #D11F2B')
-        && str_contains($html, 'class="app-loader__logo" src="assets/brand/prime-logo.svg"')
+        && str_contains($html, "chargeur.php")
+        && str_contains($chargeurPhp, 'id="app-loader"')
+        && substr_count($chargeurPhp, 'class="app-loader__arret"') === 4
         && str_contains($html, 'content="#F6F6F8" id="theme-color"')
-        && substr_count($html, 'class="app-loader__stop"') === 5
         && str_contains($html, 'name="apple-mobile-web-app-capable" content="yes"')
         && str_contains($html, 'name="apple-mobile-web-app-status-bar-style" content="black-translucent"')
         && str_contains((string) file_get_contents($root . '/public/manifest.json'), '"background_color": "#F6F6F8"')
@@ -217,7 +219,9 @@ $check(
 $shareJs = (string) file_get_contents($root . '/public/assets/js/share.js');
 $check(
     'URL publique injectée, chargeur immédiat et QR chargé à la demande',
-    str_contains($html, 'data-public-url') && str_contains($html, 'id="app-loader"')
+    str_contains($html, 'data-public-url')
+        && str_contains($html, "chargeur.php")
+        && str_contains($chargeurPhp, 'id="app-loader"')
         && !str_contains($html, 'vendor/qrcode/qrcode.js')
         && str_contains($shareJs, "script.src = 'assets/vendor/qrcode/qrcode.js'")
 );
@@ -768,12 +772,13 @@ $hardCoded = [];
 foreach (glob($root . '/public/assets/css/*.css') as $cssPath) {
     // liquid-glass.css, chauffeur-lg.css, loader.css (loader clair), menubar.css, ile-bureau.css et livraison.css : thèmes/modules validés avec leurs propres couleurs.
     // V1.7 : administration.css, forfait.css et public.css suivent les couleurs des maquettes d'inscription et de forfaits.
-    if (in_array(basename($cssPath), ['tokens.css', 'clarte.css', 'liquid-glass.css', 'chauffeur-lg.css', 'loader.css', 'menubar.css', 'ile-bureau.css', 'livraison.css', 'administration.css', 'forfait.css', 'public.css'], true)) continue;
+    // V1.7.0.6 : personnalise.css suit les couleurs de la maquette de l'éditeur personnalisé.
+    if (in_array(basename($cssPath), ['tokens.css', 'clarte.css', 'liquid-glass.css', 'chauffeur-lg.css', 'loader.css', 'menubar.css', 'ile-bureau.css', 'livraison.css', 'administration.css', 'forfait.css', 'public.css', 'personnalise.css'], true)) continue;
     if (preg_match('/#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})\b/i', (string) file_get_contents($cssPath)) === 1) {
         $hardCoded[] = basename($cssPath);
     }
 }
-$check('couleurs uniquement dans tokens.css, clarte.css, liquid-glass.css, chauffeur-lg.css, loader.css, menubar.css, ile-bureau.css, livraison.css et les trois feuilles V1.7', $hardCoded === [], implode(', ', $hardCoded));
+$check('couleurs uniquement dans tokens.css, clarte.css, liquid-glass.css, chauffeur-lg.css, loader.css, menubar.css, ile-bureau.css, livraison.css, personnalise.css et les trois feuilles V1.7', $hardCoded === [], implode(', ', $hardCoded));
 $orangeFiles = [];
 $publicFiles = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/public'));
 foreach ($publicFiles as $fileInfo) {

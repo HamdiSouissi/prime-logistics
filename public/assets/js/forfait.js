@@ -679,7 +679,7 @@ function majPastilles(etat) {
   }
 }
 
-const DOCK_VERROUS = { repartition: 'repartition', stats: 'statistiques' };
+const DOCK_VERROUS = { repartition: 'repartition', stats: 'statistiques', produits: 'produits_saisie', colis: 'preuves', consignes: 'preuves' };
 
 function majCadenasDock() {
   for (const [cle, fonction] of Object.entries(DOCK_VERROUS)) {

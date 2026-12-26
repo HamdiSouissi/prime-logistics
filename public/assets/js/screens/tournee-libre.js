@@ -16,6 +16,7 @@ import { ouvrirAlerte } from '../ui/lg-alert.js';
 import { estLibreSurCreneau, ouvrirAlerteConflitHoraire, pulserElement } from '../ui/conflit-horaire.js';
 import { enregistrerGardeFermeture } from '../lg-windows.js';
 import { fermerSelecteurPoints, ouvrirSelecteurPoints } from './tournee-libre-points.js';
+import { aEnseigne, libelleTypesPoints } from '../activite-config.js';
 
 const MAX_POINTS = 50;
 const HEURE_DEFAUT = '05:30';
@@ -647,7 +648,7 @@ function construireGroupePoints() {
     carte.append(el('div', { className: 'tl-empty tl-empty--points' }, [
       el('span', { className: 'tl-empty__ico', attrs: { 'aria-hidden': 'true' } }, [svgEpingle()]),
       el('strong', { className: 'tl-empty__titre', text: 'Aucun point' }),
-      el('span', { className: 'tl-empty__sub', text: 'Ajoutez les magasins à livrer' }),
+      el('span', { className: 'tl-empty__sub', text: `Ajoutez les ${aEnseigne() ? libelleTypesPoints('magasin').toLocaleLowerCase('fr-FR') : 'points'} à livrer` }),
     ]));
   } else {
     tl.points.forEach((p, idx) => {

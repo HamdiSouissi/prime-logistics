@@ -8,6 +8,7 @@ import { getMapInstance, getRepartitionLayer } from '../map.js';
 import { notifierBureau } from '../liquid-glass.js';
 import { normalizeSearchKey } from '../storage.js';
 import { enseigneColor, enseigneLabel, nomArret } from '../v11.js';
+import { libelleTypesPoints } from '../activite-config.js';
 
 const DESKTOP_QUERY = '(min-width: 1024px) and (min-height: 600px)';
 const MAX_POINTS = 50;
@@ -216,8 +217,8 @@ export function ouvrirSelecteurPoints({ places = [], selectionInitiale = [], anc
   const seg = el('div', { className: 'tl-seg tl-pts-seg', attrs: { role: 'tablist', 'aria-label': 'Filtrer par type' } });
   const segBoutons = [
     ['tous', 'Tous'],
-    ['magasin', 'Magasins'],
-    ['boutique', 'Boutiques'],
+    ['magasin', libelleTypesPoints('magasin')],
+    ['boutique', libelleTypesPoints('boutique')],
   ].map(([cle, label]) => el('button', {
     type: 'button',
     className: `tl-seg__btn${filtreType === cle ? ' is-active' : ''}`,

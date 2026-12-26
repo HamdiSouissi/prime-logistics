@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+use PrimeLogistics\Services\Livraison\AttenteBureau;
 use PrimeLogistics\Config;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
@@ -74,6 +75,7 @@ $router->register('tours.position', static function (Request $request) use ($ses
     }
     $tournees->setStatut($tourId, ['derniere_lat' => $lat, 'derniere_lng' => $lng, 'derniere_position_le' => $at]
         + ($finPrevue !== null ? ['fin_prevue' => $finPrevue] : []));
+    AttenteBureau::verifier($pdo, $entrepriseId, '');
     Response::success(['kept' => true, 'at' => $at]);
 });
 
@@ -120,11 +122,32 @@ $router->register('live.today', static function (Request $request) use ($session
     }
     $livraisonsParArret = (new LivraisonsRepository($pdo, $entrepriseId))->statutsParArrets($tousArretIds);
     $plansParTournee = $evenementsRepo->plansParTournees($ids);
+    $suiviPreuves = (new LivraisonsRepository($pdo, $entrepriseId))->ecartsEtAlertes($tousArretIds);
 
     $statutsArrets = ['fait' => 'livre', 'deja_fait' => 'livre',
         'echec_reussi' => 'echec', 'echec_echoue' => 'echec', 'echec' => 'echec',
         'saute' => 'saute', 'prevu' => 'a_venir'];
-    $construireTournee = static function (array $t) use ($compteurs, $pauses, $arretsParTournee, $plansParTournee, $statutsArrets, $initiales, $enSecondes, $maintenant): array {
+    // V1.7.0.1 : colis du jour, par point. V1.7.0.5 : total d'unités du jour pour la barre de menus collecte.
+    $colisParLieu = [];
+    $unitesJour = null;
+    if (\PrimeLogistics\Repositories\UnitesRepository::tablePresente($pdo)) {
+        $unitesListe = (new \PrimeLogistics\Repositories\UnitesRepository($pdo, $entrepriseId))->liste($date);
+        $uEnlevees = 0;
+        $uCollecteTotal = 0;
+        foreach ($unitesListe as $u) {
+            if (($u['sens'] ?? '') === 'collecte') {
+                $uCollecteTotal++;
+                if ((string) ($u['statut'] ?? '') === 'collecte') {
+                    $uEnlevees++;
+                }
+            }
+            if ($u['lieu_id'] !== null) {
+                $colisParLieu[(string) $u['lieu_id']][] = ['code' => (string) $u['code'], 'statut' => (string) $u['statut']];
+            }
+        }
+        $unitesJour = ['enlevees' => $uEnlevees, 'total' => $uCollecteTotal];
+    }
+    $construireTournee = static function (array $t) use ($compteurs, $pauses, $arretsParTournee, $plansParTournee, $statutsArrets, $initiales, $enSecondes, $maintenant, $colisParLieu, $suiviPreuves): array {
         $id = (string) $t['id'];
         // Statut unique : lu depuis tournees.statut (seule source de vérité) ;
         // le vocabulaire de sortie du suivi en direct est conservé.
@@ -199,7 +222,13 @@ $router->register('live.today', static function (Request $request) use ($session
                 'arrivee_reelle' => $arret['arrivee_reelle'],
                 'fin_sur_place' => $arret['fin_sur_place'],
                 'motif_echec' => $arret['motif_echec'],
+                'creneau_debut' => isset($arret['creneau_debut']) && $arret['creneau_debut'] !== null ? substr((string) $arret['creneau_debut'], 0, 5) : null,
+                'creneau_fin' => isset($arret['creneau_fin']) && $arret['creneau_fin'] !== null ? substr((string) $arret['creneau_fin'], 0, 5) : null,
+                'telephone' => isset($arret['telephone']) && $arret['telephone'] !== '' ? (string) $arret['telephone'] : null,
                 'livraison' => $livraisonsParArret[$aid] ?? null,
+                'colis' => $colisParLieu[(string) ($arret['lieu_id'] ?? '')] ?? [],
+                'ecarts' => $suiviPreuves[$aid]['ecarts'] ?? [],
+                'alertes_temperature' => $suiviPreuves[$aid]['alertes_temperature'] ?? [],
             ];
         }
         return [
@@ -214,7 +243,7 @@ $router->register('live.today', static function (Request $request) use ($session
             ],
             'tournee_type' => [
                 'id' => $t['tournee_type_id'] !== null ? (string) $t['tournee_type_id'] : null,
-                'nom' => $t['tournee_type_nom'] !== null ? (string) $t['tournee_type_nom'] : null,
+                'nom' => (string) $t['nom_affiche'],
             ],
             'depart_prevu' => $t['depart_prevu'],
             'depart_reel' => $t['depart_reel'],
@@ -228,6 +257,8 @@ $router->register('live.today', static function (Request $request) use ($session
             'position' => $position,
             'plan' => $plansParTournee[$id] ?? null,
             'arrets' => $arrets,
+            'ecarts_total' => array_sum(array_map(static fn (array $a): int => count($a['ecarts']), $arrets)),
+            'alertes_total' => array_sum(array_map(static fn (array $a): int => count($a['alertes_temperature']), $arrets)),
         ];
     };
 
@@ -273,6 +304,9 @@ $router->register('live.today', static function (Request $request) use ($session
                 'arrivee_reelle' => null,
                 'fin_sur_place' => null,
                 'motif_echec' => null,
+                'creneau_debut' => isset($lieu['creneau_debut']) && $lieu['creneau_debut'] !== null ? substr((string) $lieu['creneau_debut'], 0, 5) : null,
+                'creneau_fin' => isset($lieu['creneau_fin']) && $lieu['creneau_fin'] !== null ? substr((string) $lieu['creneau_fin'], 0, 5) : null,
+                'telephone' => isset($lieu['telephone']) && $lieu['telephone'] !== '' ? (string) $lieu['telephone'] : null,
                 'livraison' => null,
             ];
         }
@@ -304,6 +338,27 @@ $router->register('live.today', static function (Request $request) use ($session
             'arrets' => $pointsAVenir,
         ];
     }
+    // V1.7.0.4 — Attente à quai : quai, début du déchargement et seuil (palettes seulement).
+    AttenteBureau::verifier($pdo, $entrepriseId, '');
+    $seuilAttente = AttenteBureau::seuil($pdo, $entrepriseId);
+    if ($seuilAttente !== null) {
+        $etats = AttenteBureau::etats($pdo, $entrepriseId, $tousArretIds);
+        foreach ($liste as &$tournee) {
+            foreach ($tournee['arrets'] as &$arret) {
+                if ($arret['id'] === null) {
+                    continue;
+                }
+                $etat = $etats[$arret['id']] ?? null;
+                $arret['quai'] = $etat['quai'] ?? null;
+                $arret['sans_quai'] = $etat['sans_quai'] ?? false;
+                $arret['debut_dechargement'] = $etat['debut'] ?? null;
+                // Arrivée sur le site : celle de l'arrêt, sinon l'ouverture de la livraison.
+                $arret['arrive_le'] = $arret['arrivee_reelle'] ?? $etat['ouverte_le'] ?? null;
+            }
+            unset($arret);
+        }
+        unset($tournee);
+    }
     // Perf : ETag sur le contenu (sans l'âge de la position, qui change à chaque seconde et n'est pas affiché) ;
     // le client renvoie If-None-Match et reçoit 304 sans corps tant que rien n'a bougé.
     $pourEtag = array_map(static function (array $tournee): array {
@@ -312,6 +367,22 @@ $router->register('live.today', static function (Request $request) use ($session
         }
         return $tournee;
     }, $liste);
-    $etag = sha1((string) json_encode($pourEtag, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
-    Response::successAvecEtag(['tours' => $liste], $etag);
+    // V1.7.0.3 — Signalements du jour et tous les « nouveaux », en une requête groupée.
+    $reponse = ['tours' => $liste]
+        + ($seuilAttente !== null ? ['attente_alerte_min' => $seuilAttente] : [])
+        + ($unitesJour !== null ? ['unites' => $unitesJour] : []);
+    $signalements = [];
+    if (\PrimeLogistics\Repositories\SignalementsRepository::tablePresente($pdo)) {
+        $signalements = array_map(
+            \PrimeLogistics\Repositories\SignalementsRepository::vue(...),
+            \PrimeLogistics\Repositories\SignalementsRepository::pourActivite($pdo, $entrepriseId)->duJour($ids)
+        );
+        if ($signalements !== []) {
+            $reponse['signalements'] = $signalements;
+        }
+    }
+    // Le seuil d'attente fait partie du contenu : sans lui, un écran ouvert garderait l'ancien (304).
+    $contenu = [$pourEtag, $signalements, $seuilAttente, $unitesJour];
+    $etag = sha1((string) json_encode($contenu, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
+    Response::successAvecEtag($reponse, $etag);
 });

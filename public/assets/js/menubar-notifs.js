@@ -1,6 +1,7 @@
 // V1.3.3 — Centre de notifications de la barre de menus (dérivé de live.today)
 // et coupure temporaire des alertes d'échec (1 h).
 
+import { libelleActivite } from './activite-config.js';
 import { nomCourt } from './bureau-format.js';
 import { estEnRetard, formaterDuree } from './ui/ecart.js';
 import { lireDateParis, nomCourtTournee } from './menubar-donnees.js';
@@ -104,7 +105,7 @@ export function calculerNouvellesNotifs(
           id: cle,
           type: 'echec',
           tourId,
-          titre: `Échec de livraison · ${nomTour}`,
+          titre: `${libelleActivite('echec', 'Échec de livraison')} · ${nomTour}`,
           detail: motif ? `${nomPoint} — ${motif}` : nomPoint,
           creeLe,
           lu: false,

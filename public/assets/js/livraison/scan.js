@@ -6,6 +6,7 @@
 //  • Lampe si le téléphone la gère ; « Photo du code » quand la caméra en direct est impossible.
 // Produit connu → résultat vert puis fermeture ; inconnu → rouge avec « Ajouter » ou « Rescanner ».
 import { el } from '../ui/dom.js';
+import { accord, motUnite } from '../activite-config.js';
 import { trapFocus } from '../ui/focus-trap.js';
 import { formaterCode, normaliserCode } from './ui.js';
 import { ouvrirNouveauProduit, trouverParCode } from './produits.js';
@@ -15,6 +16,10 @@ export { formaterCode, normaliserCode };
 
 const FORMATS_ZXING = ['EAN-13', 'EAN-8', 'UPC-A', 'UPC-E', 'Code128', 'Code39', 'ITF'];
 const FORMATS_NATIFS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'];
+// V1.7.0.1 : les colis portent souvent un QR Code ou un DataMatrix.
+const FORMATS_ZXING_LARGES = [...FORMATS_ZXING, 'QRCode', 'DataMatrix'];
+const FORMATS_NATIFS_LARGES = [...FORMATS_NATIFS, 'qr_code', 'data_matrix'];
+const DELAI_MEME_CODE_MS = 2000;
 const DELAI_FERMETURE_MS = 900;
 const INTERVALLE_LECTURE_MS = 200;
 const GARDER_CAMERA_MS = 30000;
@@ -92,13 +97,21 @@ async function obtenirDetecteurNatif() {
 }
 
 /** Lecteur à utiliser : { lire(source: ImageData|canvas) → Promise<string|null> }. */
-async function obtenirLecteur() {
-  const natif = await obtenirDetecteurNatif();
+async function obtenirLecteur({ large = false } = {}) {
+  let natif = await obtenirDetecteurNatif();
+  if (large && natif) {
+    try {
+      const supportes = await window.BarcodeDetector.getSupportedFormats();
+      natif = new window.BarcodeDetector({ formats: FORMATS_NATIFS_LARGES.filter((f) => supportes.includes(f)) });
+    } catch {
+      natif = null;
+    }
+  }
   let zxing = null;
   const lireZxing = async (imageData) => {
     if (!zxing) zxing = await chargerZxing();
     const res = await zxing.readBarcodes(imageData, {
-      formats: FORMATS_ZXING,
+      formats: large ? FORMATS_ZXING_LARGES : FORMATS_ZXING,
       tryHarder: true,
       tryRotate: true,
       tryInvert: true,
@@ -147,7 +160,8 @@ function libererFlux() {
   minuteurArret = window.setTimeout(couperFlux, GARDER_CAMERA_MS);
 }
 
-document.addEventListener('visibilitychange', () => {
+// Garde : le moteur du protocole s'importe aussi sans DOM.
+typeof document !== 'undefined' && document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') couperFlux();
 });
 
@@ -215,6 +229,31 @@ function lampeDisponible(flux) {
   const piste = flux?.getVideoTracks()[0];
   const cap = typeof piste?.getCapabilities === 'function' ? piste.getCapabilities() : {};
   return cap.torch === true;
+}
+
+/**
+ * Zone du cadre uniquement, en pleine résolution (meilleure lecture des petits codes).
+ * La vidéo est affichée en « cover » : on retrouve la partie réellement visible
+ * (image paysage ou portrait selon le téléphone), puis le cadre dans cette partie.
+ */
+function dessinerZone(video, camera, canvas, ctx) {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  const ew = camera.clientWidth || vw;
+  const eh = camera.clientHeight || vh;
+  const ratio = Math.max(ew / vw, eh / vh);
+  const visW = ew / ratio;
+  const visH = eh / ratio;
+  const ox = (vw - visW) / 2;
+  const oy = (vh - visH) / 2;
+  const sx = Math.max(0, Math.round(ox + visW * ZONE.x));
+  const sy = Math.max(0, Math.round(oy + visH * ZONE.y));
+  const sw = Math.min(vw - sx, Math.round(visW * ZONE.l));
+  const sh = Math.min(vh - sy, Math.round(visH * ZONE.h));
+  const echelle = Math.min(1, LARGEUR_MAX_LECTURE / sw);
+  canvas.width = Math.max(1, Math.round(sw * echelle));
+  canvas.height = Math.max(1, Math.round(sh * echelle));
+  ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
 }
 
 /* ------------------------------------------------------------------ Lecture d'une photo */
@@ -468,26 +507,7 @@ export function ouvrirScanner({ verifierCatalogue = true } = {}) {
         if (resolu || enPause || enCours || !video.videoWidth || !video.videoHeight) return;
         enCours = true;
         try {
-          // Zone du cadre uniquement, en pleine résolution (meilleure lecture des petits codes).
-          // La vidéo est affichée en « cover » : on retrouve la partie réellement visible
-          // (image paysage ou portrait selon le téléphone), puis le cadre dans cette partie.
-          const vw = video.videoWidth;
-          const vh = video.videoHeight;
-          const ew = camera.clientWidth || vw;
-          const eh = camera.clientHeight || vh;
-          const ratio = Math.max(ew / vw, eh / vh);
-          const visW = ew / ratio;
-          const visH = eh / ratio;
-          const ox = (vw - visW) / 2;
-          const oy = (vh - visH) / 2;
-          const sx = Math.max(0, Math.round(ox + visW * ZONE.x));
-          const sy = Math.max(0, Math.round(oy + visH * ZONE.y));
-          const sw = Math.min(vw - sx, Math.round(visW * ZONE.l));
-          const sh = Math.min(vh - sy, Math.round(visH * ZONE.h));
-          const echelle = Math.min(1, LARGEUR_MAX_LECTURE / sw);
-          canvas.width = Math.max(1, Math.round(sw * echelle));
-          canvas.height = Math.max(1, Math.round(sh * echelle));
-          ctx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+          dessinerZone(video, camera, canvas, ctx);
           const code = await lecteur.lire(canvas, ctx);
           if (code && !enPause && !resolu) traiter(code);
         } catch {
@@ -534,5 +554,272 @@ export function ouvrirScanner({ verifierCatalogue = true } = {}) {
     document.addEventListener('keydown', surEchap, true);
     voile.addEventListener('click', () => terminer(null));
     demarrerCamera();
+  });
+}
+
+// Sans action : la lecture reprend aussitôt.
+const erreurColis = () => ({ ton: 'erreur', titre: `Erreur, rescannez ${accord('ce', 'cette')} ${motUnite(1)}` });
+
+/**
+ * V1.7.0.1 — Scan en continu : même popup, la caméra reste ouverte entre deux codes.
+ * `surCode(code)` renvoie { ton: 'ok'|'alerte'|'erreur', titre, detail?, pastille?: 'deja'|'inconnu', actions? } ;
+ * chaque action { libelle, principal?, onClick } peut renvoyer un nouveau résultat.
+ * @param {{titre: string, compteur?: () => string, surCode: Function, codesLargis?: boolean}} options
+ * @returns {Promise<void>} résolue à la fermeture
+ */
+export function ouvrirScannerSerie({ titre, compteur, surCode, codesLargis = true }) {
+  return new Promise((resolve) => {
+    let ferme = false;
+    let stream = null;
+    let timer = null;
+    let enPause = false;
+    let lecteur = null;
+    let dernierCode = '';
+    let derniereLecture = 0;
+    let releaseFocus = null;
+
+    const voile = el('div', { className: 'lv-scan-voile' });
+    const titreEl = el('h2', { className: 'lv-scan__titre', attrs: { id: 'lv-scan-titre' }, text: titre });
+    const compteurEl = el('span', { className: 'lv-tag t-k' });
+    const btnFermer = el('button', {
+      type: 'button', className: 'lv-xbtn', attrs: { 'aria-label': 'Fermer le scanner' },
+      on: { click: () => fermer() },
+    }, [svg(SVG_FERMER)]);
+    const video = el('video', { className: 'lv-scan__video', attrs: { playsinline: '', 'webkit-playsinline': '', muted: '', autoplay: '' } });
+    video.muted = true;
+    video.playsInline = true;
+    const viseur = el('div', { className: 'lv-scan__viseur', attrs: { 'aria-hidden': 'true' } }, [el('i', { className: 'lv-scan__ligne' })]);
+    const camera = el('div', { className: 'lv-scan__camera' }, [video, viseur]);
+    const statut = el('div', { className: 'lv-scan__statut', attrs: { role: 'status', 'aria-live': 'polite' } });
+    const liens = el('div', { className: 'lv-scan__liens' }, [
+      el('button', { type: 'button', className: 'lv-scan__lien', on: { click: () => saisir() } },
+        [svg(SVG_CLAVIER), document.createTextNode('Saisir le code')]),
+      el('button', { type: 'button', className: 'lv-scan__lien', on: { click: () => void photographier() } },
+        [svg(SVG_PHOTO), document.createTextNode('Photo du code')]),
+    ]);
+    const termine = el('button', { type: 'button', className: 'lv-pill k', text: 'Terminé', on: { click: () => fermer() } });
+    termine.style.flex = 'none';
+    const carte = el('section', {
+      className: 'lv-scan lv-glass co-scan',
+      attrs: { role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'lv-scan-titre' },
+    }, [el('div', { className: 'lv-scan__tete' }, [titreEl, compteurEl, btnFermer]), camera, statut, termine, liens]);
+
+    const majCompteur = () => {
+      compteurEl.textContent = compteur ? String(compteur()) : '';
+      compteurEl.hidden = !compteur;
+    };
+
+    function arreter() {
+      if (timer) { clearInterval(timer); timer = null; }
+      if (stream) {
+        video.pause();
+        video.srcObject = null;
+        stream = null;
+        libererFlux();
+      }
+    }
+
+    function fermer() {
+      if (ferme) return;
+      ferme = true;
+      arreter();
+      releaseFocus?.();
+      document.removeEventListener('keydown', surEchap, true);
+      voile.remove();
+      carte.remove();
+      resolve();
+    }
+
+    function surEchap(e) {
+      if (e.key === 'Escape') { e.preventDefault(); fermer(); }
+    }
+
+    function consigne(texte = 'Visez le code dans le cadre, à environ 20 cm') {
+      camera.classList.remove('is-ok', 'is-warn', 'is-ko');
+      termine.hidden = false;
+      statut.className = 'lv-scan__statut';
+      statut.replaceChildren(el('p', { className: 'lv-scan__consigne', text: texte }));
+    }
+
+    function afficher(code, resultat) {
+      if (ferme || !resultat) { consigne(); enPause = false; return; }
+      const ton = resultat.ton === 'ok' ? 'is-ok' : resultat.ton === 'alerte' ? 'is-warn' : 'is-ko';
+      camera.classList.toggle('is-ok', ton === 'is-ok');
+      camera.classList.toggle('is-warn', ton === 'is-warn');
+      camera.classList.toggle('is-ko', ton === 'is-ko');
+      statut.className = `lv-scan__statut ${ton}`;
+      const actions = resultat.actions ?? [];
+      statut.replaceChildren(...[
+        el('div', { className: 'lv-scan__res' }, [
+          el('span', { className: 'lv-scan__pastille', attrs: { 'aria-hidden': 'true' } }, [
+            resultat.pastille || ton === 'is-warn'
+              ? document.createTextNode(resultat.pastille === 'inconnu' ? '?' : '!')
+              : svg(ton === 'is-ok' ? SVG_OK : SVG_KO),
+          ]),
+          el('span', { className: 'lv-scan__txt' }, [
+            el('span', { className: 'lv-scan__etat', text: resultat.titre }),
+            resultat.detail ? el('strong', { text: resultat.detail }) : null,
+            el('span', { className: 'lv-mono', text: resultat.code ?? formaterCode(code) }),
+          ]),
+        ]),
+        actions.length ? el('div', { className: 'lv-scan__actions' }, actions.map((action) => el('button', {
+          type: 'button',
+          className: `lv-pill ${action.principal ? 'k' : 'w'}`,
+          text: action.libelle,
+          on: {
+            click: async () => {
+              let suite;
+              try {
+                suite = await action.onClick?.();
+              } catch {
+                suite = erreurColis();
+              }
+              majCompteur();
+              // Laisse le temps d'écarter le colis avant de relire le même code.
+              derniereLecture = Date.now();
+              if (suite) afficher(code, suite);
+              else { consigne(); enPause = false; reprendre(); }
+            },
+          },
+        }))) : null,
+        // Bouton facultatif qui ne met pas la série en pause (ex. « Scellé rompu ou absent »).
+        resultat.secondaire ? el('button', {
+          type: 'button', className: 'lv-pill w ph-scan-sec', text: resultat.secondaire.libelle,
+          on: { click: async () => {
+            enPause = true;
+            const suite = await resultat.secondaire.onClick?.();
+            if (suite?.fermer) { fermer(); return; }
+            enPause = false;
+            derniereLecture = Date.now();
+            majCompteur();
+          } },
+        }) : null,
+      ].filter(Boolean));
+      enPause = actions.length > 0;
+      // Un résultat avec ses propres boutons les remplace : la croix ferme toujours.
+      termine.hidden = actions.length > 0;
+    }
+
+    async function traiter(brut) {
+      const code = normaliserCode(brut).slice(0, 64);
+      if (!code) return;
+      if (code === dernierCode && Date.now() - derniereLecture < DELAI_MEME_CODE_MS) return;
+      dernierCode = code;
+      derniereLecture = Date.now();
+      enPause = true;
+      let resultat;
+      try {
+        resultat = await surCode(code);
+      } catch {
+        resultat = erreurColis();
+      }
+      if (resultat?.ton === 'ok') retourScanSucces();
+      else retourScanErreur();
+      // Le résultat ouvre une autre feuille : la série se ferme d'abord.
+      if (resultat?.fermer) { fermer(); return; }
+      majCompteur();
+      afficher(code, resultat);
+    }
+
+    function reprendre() {
+      camera.hidden = false;
+      liens.hidden = false;
+      if (!stream) demarrer();
+    }
+
+    async function photographier() {
+      arreter();
+      enPause = true;
+      consigne('Prenez le code en photo, bien net et de près.');
+      try {
+        if (!lecteur) lecteur = await obtenirLecteur({ large: codesLargis });
+      } catch {
+        saisir('Lecteur indisponible : saisissez le code.');
+        return;
+      }
+      const code = await lirePhoto(lecteur);
+      if (ferme) return;
+      if (!code) { saisir('Code illisible sur la photo : reprenez-la ou saisissez le code.'); return; }
+      dernierCode = '';
+      reprendre();
+      await traiter(code);
+    }
+
+    function saisir(message = null) {
+      arreter();
+      enPause = true;
+      camera.hidden = true;
+      termine.hidden = false;
+      const input = el('input', {
+        attrs: { type: 'text', 'aria-label': `Code ${accord('du', 'de la')} ${motUnite(1)}`, maxlength: '64', autocomplete: 'off', placeholder: `Code ${accord('du', 'de la')} ${motUnite(1)}` },
+      });
+      const valider = () => {
+        if (!normaliserCode(input.value)) { input.focus(); return; }
+        dernierCode = '';
+        const valeur = input.value;
+        reprendre();
+        void traiter(valeur);
+      };
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); valider(); } });
+      statut.className = 'lv-scan__statut';
+      statut.replaceChildren(...[
+        message ? el('p', { className: 'lv-scan__consigne', text: message }) : null,
+        el('div', { className: 'lv-field', style: { flex: 'none' } }, [input]),
+        el('div', { className: 'lv-scan__actions' }, [
+          el('button', { type: 'button', className: 'lv-pill w', text: 'Caméra', on: { click: () => { consigne(); enPause = false; reprendre(); } } }),
+          el('button', { type: 'button', className: 'lv-pill k', text: 'Valider', on: { click: valider } }),
+        ]),
+      ].filter(Boolean));
+      input.focus();
+    }
+
+    function lire() {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      let enCours = false;
+      timer = setInterval(async () => {
+        if (ferme || enPause || enCours || !video.videoWidth || !video.videoHeight) return;
+        enCours = true;
+        try {
+          dessinerZone(video, camera, canvas, ctx);
+          const code = await lecteur.lire(canvas, ctx);
+          if (code && !enPause && !ferme) await traiter(code);
+        } catch {
+          // Image floue : lecture ignorée.
+        } finally {
+          enCours = false;
+        }
+      }, INTERVALLE_LECTURE_MS);
+    }
+
+    function demarrer() {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        saisir('Caméra en direct indisponible : utilisez « Photo du code » ou saisissez le code.');
+        return;
+      }
+      Promise.all([
+        obtenirFlux(),
+        lecteur ? Promise.resolve(lecteur) : obtenirLecteur({ large: codesLargis }).catch(() => null),
+      ]).then(async ([flux, lect]) => {
+        if (ferme) { libererFlux(); return; }
+        if (!lect) { couperFlux(); saisir('Lecteur indisponible : saisissez le code.'); return; }
+        if (stream) return;
+        lecteur = lect;
+        stream = flux;
+        video.srcObject = flux;
+        try { await video.play(); } catch { /* l'image arrive au premier geste */ }
+        lire();
+      }).catch(() => {
+        if (!ferme) saisir('Caméra indisponible : utilisez « Photo du code » ou saisissez le code.');
+      });
+    }
+
+    amorcerRetourScan();
+    majCompteur();
+    consigne();
+    document.body.append(voile, carte);
+    releaseFocus = trapFocus(carte);
+    document.addEventListener('keydown', surEchap, true);
+    demarrer();
   });
 }

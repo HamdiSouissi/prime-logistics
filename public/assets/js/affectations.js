@@ -398,9 +398,10 @@ async function recalculerTourneePreteSilencieusement(affectation, prevServeurIds
     const majPlace = pid ? placeParId.get(pid) : null;
     conserves.push(majPlace ? {
       ...s,
+      ...placeContact(majPlace),
       preparation: majPlace.preparation ?? s.preparation ?? null,
-      window: majPlace.creneau_debut && majPlace.creneau_fin
-        ? { start: majPlace.creneau_debut, end: majPlace.creneau_fin }
+      window: majPlace.creneau_debut || majPlace.creneau_fin
+        ? { start: majPlace.creneau_debut || null, end: majPlace.creneau_fin || null }
         : null,
     } : s);
   }
@@ -420,7 +421,7 @@ async function recalculerTourneePreteSilencieusement(affectation, prevServeurIds
       numero: place.numero ?? null,
       preparation: place.preparation ?? null,
       color: enseigneColor(place),
-      window: place.creneau_debut && place.creneau_fin ? { start: place.creneau_debut, end: place.creneau_fin } : null,
+      window: place.creneau_debut || place.creneau_fin ? { start: place.creneau_debut || null, end: place.creneau_fin || null } : null,
     }));
 
   const mergedStops = [...conserves, ...nouveaux];
@@ -545,8 +546,8 @@ export async function preparerAffectation(affectation) {
     numero: place.numero ?? null,
     preparation: place.preparation ?? null,
     color: enseigneColor(place),
-    window: place.creneau_debut && place.creneau_fin
-      ? { start: place.creneau_debut, end: place.creneau_fin }
+    window: place.creneau_debut || place.creneau_fin
+      ? { start: place.creneau_debut || null, end: place.creneau_fin || null }
       : null,
   }));
 
@@ -703,8 +704,8 @@ export async function reprendreDepuisServeur(affectation) {
       numero: place.numero ?? null,
       preparation: place.preparation ?? null,
       color: enseigneColor(place),
-      window: place.creneau_debut && place.creneau_fin
-        ? { start: place.creneau_debut, end: place.creneau_fin }
+      window: place.creneau_debut || place.creneau_fin
+        ? { start: place.creneau_debut || null, end: place.creneau_fin || null }
         : null,
       status,
       arrivedAt: arrivee,

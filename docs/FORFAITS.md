@@ -11,6 +11,37 @@
 - Montée de forfait : immédiate. Descente : à la fin de la période.
 - Une facture par paiement (`PL-AAAA-0001`), avoir `PL-AV-AAAA-0001` en cas de remboursement.
 
+## Activités et forfaits (V1.7.0.1)
+Deux principes :
+1. **L'activité dit comment livrer** : libellés, durées, motifs, étapes, modules. Toute entreprise choisit
+   toute activité disponible, quel que soit son forfait.
+2. **Le forfait dit combien et avec quelles fonctions.** Il ne change jamais l'activité, et aucun écran
+   ne compare un nom de forfait.
+
+Module non utilisé par l'activité : absent. Utilisé mais non ouvert par le forfait : visible avec un
+cadenas qui ouvre « Mon forfait ». Sinon : disponible. Table dans
+`src/Services/Livraison/ConfigurationLivraison.php` :
+
+| Module | Fonction du forfait | Activités qui l'utilisent |
+|---|---|---|
+| `unites` (colis, bacs, palettes, unités) | `preuves` | Colis, Pharmacie & santé, Messagerie palettes, Collecte & enlèvement, Personnalisé (si bloc Scan) |
+| `demandes` | `preuves` | Collecte & enlèvement |
+| `signalements` | `preuves` | Pharmacie & santé |
+| `reserves` | `preuves` | Messagerie palettes, Personnalisé (si bloc Réserve) |
+| `consignes` | `preuves` | Restauration / CHR, Messagerie palettes |
+| `produits` | `produits_saisie` | Produits frais, Dépose, Restauration / CHR, Personnalisé (si bloc Bon de livraison) |
+| `preparation` | `preparation` | Produits frais, Restauration / CHR |
+| `perimes` | `magasin` | Produits frais |
+
+Déroulé suivi : sans `preuves`, « Livré » ou « Échec » avec les mots de l'activité ; avec `preuves` sans
+`magasin`, Produits frais suit la dépose avec bon de livraison ; sinon les protocoles de l'activité.
+L'éditeur de déroulé « Personnalisé » (`deroule.*`) demande le rôle `admin` et la fonction `preuves` (Pro).
+Une tournée commencée garde le déroulé avec lequel elle a commencé. Aucun envoi du téléphone n'est
+refusé à cause de l'activité ou du forfait.
+
+Pharmacie & santé : les fiches et signalements sont conservés 5 ans (réglable 5, 6, 8 ou 10 ans), mais la
+durée d'historique **affichée** dans l'application dépend toujours du forfait.
+
 ## Réglages dans `config/config.php`
 Voir `config/config.example.php` : `app.public_url`, `mail`, `inscription.ouverte`, `stripe`,
 `facturation`, `legal`. **Tant que `facturation.capital`, `rcs_ville` ou `penalites_taux` est

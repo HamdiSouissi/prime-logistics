@@ -18,7 +18,7 @@ const { url } = donnees;
 const erreurs = [];
 const corps = (page) => page.locator('body').innerText();
 const pastille = (page) => page.locator('#pf-pastille-barre, #pf-pastille-mobile').filter({ visible: true }).first();
-const cadenas = (page) => page.locator('#lg-dock .pf-marque').count();
+const cadenas = (page) => page.locator('#lg-dock .di:not([hidden]) .pf-marque').count();
 
 async function cas(titre, email, options, travail) {
   console.log(`--- ${titre}`);
@@ -37,6 +37,7 @@ async function cas(titre, email, options, travail) {
 try {
   await cas('Essai, administrateur', donnees.essai.comptes.chef.email, {}, async (page) => {
     const demarrage = page.locator('.pf-win--demarrage');
+    await demarrage.waitFor({ state: 'visible', timeout: 10000 }).catch(() => {});
     check('« Bien démarrer » s’ouvre à la première connexion', await demarrage.isVisible());
     check('4 lignes à cocher', await demarrage.locator('.pf-tache').count() === 4);
     await demarrage.locator('.pf-fermer').click();

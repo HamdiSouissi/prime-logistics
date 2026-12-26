@@ -27,9 +27,9 @@ final class TourneesRepository extends Repository
             throw new IdentifiantPrisException('Identifiant de tournée indisponible.');
         }
         $this->run(
-            'INSERT INTO tournees (id, entreprise_id, chauffeur_id, affectation_id, date)
-             VALUES (?, ?, ?, ?, ?)',
-            [$id, $this->entreprise(), $chauffeurId, $affectationId, $date]
+            'INSERT INTO tournees (id, entreprise_id, chauffeur_id, affectation_id, date, activite)
+             VALUES (?, ?, ?, ?, ?, (SELECT activite FROM entreprises WHERE id = ?))',
+            [$id, $this->entreprise(), $chauffeurId, $affectationId, $date, $this->entreprise()]
         );
     }
 
@@ -47,11 +47,12 @@ final class TourneesRepository extends Repository
         $statut = $temps['fin_reelle'] !== null ? 'terminee' : ($temps['depart_reel'] !== null ? 'en_cours' : 'planifiee');
         $this->run(
             'INSERT INTO tournees (id, entreprise_id, chauffeur_id, tournee_type_id, tournee_type_nom, date,
-                                   statut, depart_reel, fin_reelle, conduite_s, sur_place_s, pauses_s)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                                   statut, depart_reel, fin_reelle, conduite_s, sur_place_s, pauses_s, activite)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT activite FROM entreprises WHERE id = ?))',
             [
                 $id, $this->entreprise(), $chauffeurId, $tourneeTypeId, $tourneeTypeNom, $date,
                 $statut, $temps['depart_reel'], $temps['fin_reelle'], $temps['conduite_s'], $temps['sur_place_s'], $temps['pauses_s'],
+                $this->entreprise(),
             ]
         );
 
@@ -82,11 +83,21 @@ final class TourneesRepository extends Repository
         );
     }
 
+    /**
+     * Nom affiché d'une tournée (alias `t`), la même règle partout : une tournée planifiée
+     * ne porte que son affectation, pas `tournee_type_id`.
+     */
+    public const SQL_NOM = "COALESCE(
+        (SELECT n1.nom FROM tournees_types n1 WHERE n1.id = t.tournee_type_id AND n1.entreprise_id = t.entreprise_id),
+        (SELECT n2.nom FROM affectations an JOIN tournees_types n2 ON n2.id = an.tournee_type_id AND n2.entreprise_id = an.entreprise_id
+          WHERE an.id = t.affectation_id AND an.entreprise_id = t.entreprise_id),
+        t.tournee_type_nom, 'Tournée libre')";
+
     /** Tournées d'un jour précis (V1.3 suivi en direct), avec nom et téléphone du chauffeur. */
     public function duJour(string $date): array
     {
         return $this->fetchAll(
-            'SELECT t.*, u.nom AS chauffeur_nom, u.telephone AS chauffeur_telephone
+            'SELECT t.*, ' . self::SQL_NOM . ' AS nom_affiche, u.nom AS chauffeur_nom, u.telephone AS chauffeur_telephone
              FROM tournees t
              LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id AND u.entreprise_id = t.entreprise_id
              WHERE t.entreprise_id = ? AND t.date = ?
@@ -106,7 +117,7 @@ final class TourneesRepository extends Repository
     /** Historique : le chauffeur voit les siennes, dispatcher/admin toutes. */
     public function parChauffeur(string $chauffeurId, ?string $depuis = null, ?string $jusquA = null, ?int $limite = null): array
     {
-        $sql = 'SELECT t.*, u.nom AS chauffeur_nom
+        $sql = 'SELECT t.*, ' . self::SQL_NOM . ' AS tournee_type_nom, u.nom AS chauffeur_nom
                 FROM tournees t
                 LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id AND u.entreprise_id = t.entreprise_id
                 WHERE t.entreprise_id = ? AND t.chauffeur_id = ?';
@@ -129,7 +140,7 @@ final class TourneesRepository extends Repository
 
     public function toutes(?string $depuis = null, ?string $jusquA = null, ?int $limite = null): array
     {
-        $sql = 'SELECT t.*, u.nom AS chauffeur_nom
+        $sql = 'SELECT t.*, ' . self::SQL_NOM . ' AS tournee_type_nom, u.nom AS chauffeur_nom
                 FROM tournees t
                 LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id AND u.entreprise_id = t.entreprise_id
                 WHERE t.entreprise_id = ?';

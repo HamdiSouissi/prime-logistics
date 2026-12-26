@@ -1,7 +1,10 @@
 <?php
 declare(strict_types=1);
 
+use PrimeLogistics\Services\Livraison\ConfigurationLivraison;
+use PrimeLogistics\Repositories\LivraisonsRepository;
 use PrimeLogistics\Config;
+use PrimeLogistics\Repositories\EntreprisesRepository;
 use PrimeLogistics\Http\Request;
 use PrimeLogistics\Http\Response;
 use PrimeLogistics\Http\Router;
@@ -63,7 +66,7 @@ $router->register('import', static function (Request $request): void {
     }
     $service = new ScheduleFileService();
     try {
-        $parsed = $service->parse($filename, $bytes);
+        $parsed = $service->parse($filename, $bytes, activiteEntreprise(), zonesEntreprise(), definitionActiviteEntreprise());
     } catch (RuntimeException $error) {
         Response::error('EXCEL_UNAVAILABLE', $error->getMessage(), 422);
     } catch (InvalidArgumentException $error) {
@@ -121,13 +124,16 @@ $router->register('model', static function (Request $request): void {
     $service = new ScheduleFileService();
     if ($format === 'xlsx') {
         try {
-            $bytes = $service->buildXlsx(ScheduleFileService::modelRows());
+            $lignes = ScheduleFileService::modelRows(activiteEntreprise(), zonesEntreprise(), definitionActiviteEntreprise());
+            // Palettes : la colonne « Code » doit être au format Texte.
+            $code = array_search('Code', $lignes[0], true);
+            $bytes = $service->buildXlsx($lignes, $code === false ? [] : [$code]);
         } catch (RuntimeException $error) {
             Response::error('EXCEL_UNAVAILABLE', $error->getMessage(), 422);
         }
         selfSendFile($bytes, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'modele-tournees.xlsx');
     }
-    selfSendFile($service->buildCsv(ScheduleFileService::modelRows()), 'text/csv; charset=UTF-8', 'modele-tournees.csv');
+    selfSendFile($service->buildCsv(ScheduleFileService::modelRows(activiteEntreprise(), zonesEntreprise(), definitionActiviteEntreprise())), 'text/csv; charset=UTF-8', 'modele-tournees.csv');
 });
 
 // V1.1 L6 : export CSV/XLSX — les données viennent du téléphone, le serveur met en forme.
@@ -168,6 +174,43 @@ $router->register('export', static function (Request $request): void {
     }
     selfSendFile($service->buildCsv($table), 'text/csv; charset=UTF-8', (string) ($payload['filename'] ?? 'export.csv'));
 });
+
+/** V1.7.0.1 : activité de l'entreprise connectée (null sans compte). */
+function activiteEntreprise(): ?string
+{
+    global $sessionCourante;
+    if (!is_array($sessionCourante) || empty($sessionCourante['entreprise_id'])) {
+        return null;
+    }
+    $repo = new EntreprisesRepository(Database::get(Config::all()), (string) $sessionCourante['entreprise_id']);
+    $activite = $repo->find()['activite'] ?? null;
+
+    return is_string($activite) && $activite !== '' ? $activite : null;
+}
+
+/** V1.7.0.6 : définition complète de l'activité de l'entreprise connectée. @return array<string, mixed> */
+function definitionActiviteEntreprise(): array
+{
+    global $sessionCourante;
+    $activite = activiteEntreprise();
+    if (!is_array($sessionCourante) || empty($sessionCourante['entreprise_id'])) {
+        return ConfigurationLivraison::definition($activite);
+    }
+
+    return ConfigurationLivraison::definitionPour(Database::get(Config::all()), (string) $sessionCourante['entreprise_id'], $activite);
+}
+
+/** V1.7.0.3 — Zones de température réglées par l'entreprise (vide sans activité à zones). @return list<array<string, mixed>> */
+function zonesEntreprise(): array
+{
+    global $sessionCourante;
+    $definition = definitionActiviteEntreprise();
+    if (empty($definition['modules']['signalements']) || !is_array($sessionCourante) || empty($sessionCourante['entreprise_id'])) {
+        return [];
+    }
+
+    return ConfigurationLivraison::zones(new LivraisonsRepository(Database::get(Config::all()), (string) $sessionCourante['entreprise_id']), $definition);
+}
 
 /** Envoie un fichier en téléchargement et arrête la requête (réponse non JSON). */
 function selfSendFile(string $bytes, string $contentType, string $filename): void

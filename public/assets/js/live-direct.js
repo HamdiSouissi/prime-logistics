@@ -9,8 +9,12 @@ import { formatHeure24 } from './ui/format.js';
 import { apiRequest, estReponseInchangee, formaterErreurApi } from './api.js';
 import { getEntreprise } from './auth.js';
 import { couleurTournee, initialesNom, nomCourt } from './bureau-format.js';
+import { aBlocActif, accord, estOuvert, estSensCollecte, estUniteFaite, libelleActivite, motUnite, titreUnite } from './activite-config.js';
 import { notifierBureau } from './liquid-glass.js';
 import { setState } from './state.js';
+import { encadreNouveau, ouvrirSignalement } from './screens/signalements.js';
+import { momentSignalement, valeurSignalement } from './livraison/signalements.js';
+import { alertesVues } from './ui/alertes-vues.js';
 import { couleurHaloEcart, estEnRetard, formaterDuree, styleEcart, texteEcart } from './ui/ecart.js';
 import { clearBureauLiveLayer, getAffichageCarte, getBureauLiveLayer, getMapInstance, vueBureauGelee, autoriserMouvement } from './map.js';
 import { pointsOf } from './route-style.js';
@@ -20,6 +24,8 @@ import { loadSettings } from './storage.js';
 import { estEnLigne } from './connectivite.js';
 import { publierLive, signalerEnDirectActif } from './menubar-donnees.js';
 import { alertesCoupees } from './menubar-notifs.js';
+import { attenteDuJour, attentesEnCours, encadreAttente } from './screens/palettes-bureau.js';
+import { formaterDuree as dureeAttente } from './livraison/blocs/attente.js';
 import {
   animerEntreeNotification,
   animerSortieNotification,
@@ -155,6 +161,8 @@ function carteTournee(tour, lignesStatut, onClick) {
   } else if (total > 0) {
     const parties = [`${livres}/${total} livrés`];
     if (echecs > 0) parties.push(`${echecs} échec${echecs > 1 ? 's' : ''}`);
+    const colis = (tour.arrets ?? []).flatMap((a) => a.colis ?? []);
+    if (colis.length > 0) parties.push(`${colis.filter((c) => estUniteFaite(c)).length}/${colis.length} ${motUnite(colis.length)}`);
     if (tour.fin_prevue) parties.push(`fin prévue ~${heureCourte(tour.fin_prevue)}`);
     sousTexte = parties.join(' · ');
   } else if (tour.depart_prevu) {
@@ -504,8 +512,361 @@ function bandeauHorsLigne() {
   ]);
 }
 
+/* ------------------------------------------------------------------ V1.7.0.1 : activité Colis */
+
+/** Colis des arrêts, sans doublon de code. */
+function colisDeTournees(tours) {
+  const parCode = new Map();
+  for (const tour of tours) for (const a of tour.arrets ?? []) for (const c of a.colis ?? []) parCode.set(c.code, c);
+  return [...parCode.values()];
+}
+
+let dernieresTournees = [];
+const nbRemis = (colis) => colis.filter((c) => estUniteFaite(c)).length;
+
+/** Arrêts à venir dont l'arrivée prévue (retard compris) dépasse la fin du créneau. */
+function creneauxEnDanger(liste) {
+  const maintenant = new Date();
+  const baseJour = `${maintenant.getFullYear()}-${String(maintenant.getMonth() + 1).padStart(2, '0')}-${String(maintenant.getDate()).padStart(2, '0')}`;
+  const enDanger = [];
+  for (const tour of liste) {
+    if (tour.statut !== 'en_cours') continue;
+    const retardMin = Math.max(0, Number(tour.ecart_min) || 0);
+    for (const a of tour.arrets ?? []) {
+      if (a.statut !== 'a_venir' || !a.creneau_fin) continue;
+      const finMs = Date.parse(`${baseJour}T${String(a.creneau_fin).slice(0, 5)}:00`);
+      if (!Number.isFinite(finMs)) continue;
+      const baseArr = a.arrivee_prevue ? Date.parse(String(a.arrivee_prevue).replace(' ', 'T')) : NaN;
+      const prevuMs = Number.isFinite(baseArr) ? baseArr + retardMin * 60000 : (maintenant.getTime() + retardMin * 60000);
+      if (prevuMs > finMs) {
+        enDanger.push({ tour, arret: a, finMs, prevuMs });
+      }
+    }
+  }
+  return enDanger.sort((x, y) => x.finMs - y.finMs);
+}
+
+/** Encadré EB7 « Créneau en danger » (recalculé à chaque minute, même sur 304). */
+function encadreCreneauDanger(liste) {
+  const dangers = creneauxEnDanger(liste);
+  if (!dangers.length) return null;
+  const { arret, prevuMs } = dangers[0];
+  const prevuH = formatHeure24(new Date(prevuMs));
+  const finH = String(arret.creneau_fin).slice(0, 5);
+  const suite = dangers.length > 1 ? ` · et ${dangers.length - 1} autre${dangers.length - 1 > 1 ? 's' : ''}` : '';
+  const tel = String(arret.telephone ?? '').trim();
+  return el('div', { className: 'lv-card en-creneau-danger', attrs: { 'data-en-danger': '1' } }, [
+    el('div', { className: 'lv-grow' }, [
+      el('div', { className: 'pa-fort', text: 'Créneau en danger' }),
+      el('div', { className: 'lv-sub', text: `${arret.nom} · limite ${finH}, prévu ${prevuH}${suite}` }),
+    ]),
+    tel ? el('a', {
+      className: 'lv-pill w en-btn-prevenir',
+      attrs: { href: `tel:${tel.replace(/\s+/g, '')}` },
+      text: 'Prévenir',
+    }) : null,
+  ]);
+}
+
+function etatColis(tour) {
+  if (tour.statut === 'terminee') return el('span', { className: 'lv-tag t-n', text: 'Terminée' });
+  if (tour.en_pause) {
+    const pause = pastilleEcart(tour);
+    pause.classList.add('co-pause');
+    return pause;
+  }
+  const ecart = tour.ecart_min;
+  if (ecart === null || ecart === undefined) return null;
+  if (estEnRetard(ecart)) return el('span', { className: 'lv-tag t-o', text: `Retard ${formaterDuree(ecart)}` });
+  const texte = texteEcart(ecart);
+  return texte ? el('span', { className: 'lv-tag t-g', text: texte }) : null;
+}
+
+function carteTourneeColis(tour, onClick, attend = false) {
+  const couleur = couleurPour(tour);
+  const arrets = [...(tour.arrets ?? [])].sort((a, b) => a.position - b.position);
+  const colis = colisDeTournees([tour]);
+  const remis = nbRemis(colis);
+  const faits = Number(tour.compteurs?.livres || 0) + Number(tour.compteurs?.echecs || 0) + Number(tour.compteurs?.sautes || 0);
+  const total = Number(tour.compteurs?.total || 0);
+  const echecs = Number(tour.compteurs?.echecs || 0);
+  const courant = arrets.find((a) => a.statut === 'a_venir');
+
+  let ligne = '';
+  if (tour.statut === 'terminee') ligne = `Terminée à ${heureCourte(tour.fin_reelle)}`;
+  else if (tour.statut === 'pas_partie') ligne = tour.depart_prevu ? `Départ prévu ${String(tour.depart_prevu).length >= 16 ? heureCourte(tour.depart_prevu) : String(tour.depart_prevu).slice(0, 5)}` : 'Pas encore partie';
+  else if (courant) {
+    const arrive = Boolean(courant.arrivee_reelle) && !courant.fin_sur_place;
+    ligne = [`${arrive ? 'Chez' : 'Vers'} ${courant.nom}`, String(courant.adresse ?? '').split(',')[0]].filter(Boolean).join(' · ');
+  }
+  const plus = [
+    echecs > 0 ? `${echecs} échec${echecs > 1 ? 's' : ''}` : null,
+    tour.statut === 'en_cours' && tour.fin_prevue ? `fin prévue ~${heureCourte(tour.fin_prevue)}` : null,
+  ].filter(Boolean).join(' · ');
+  const enAttente = arrets.reduce((acc, a) => acc + (a.livraison
+    ? Math.max(0, Number(a.livraison.medias_declares || 0) - Number(a.livraison.medias_recus || 0)) : 0), 0);
+
+  const barre = el('i');
+  barre.style.width = `${colis.length ? Math.round((remis / colis.length) * 100) : 0}%`;
+  barre.style.background = couleur;
+  const pastille = el('i', { className: 'co-tour__point', attrs: { 'aria-hidden': 'true' } });
+  pastille.style.background = couleur;
+  const enRetard = !tour.en_pause && tour.statut === 'en_cours' && couleurHaloEcart(tour.ecart_min) !== null;
+
+  return el('button', {
+    type: 'button',
+    className: `gc sd-card co-tour${enRetard ? ' sd-card--late' : ''}${onClick ? '' : ' sd-card--static'}`,
+    attrs: { title: tour.tournee_type?.nom ?? 'Tournée' },
+    on: onClick ? { click: onClick } : {},
+  }, [
+    el('span', { className: 'co-tour__tete' }, [
+      pastille,
+      el('b', { className: 'ell', text: nomCourt(tour.chauffeur?.nom) || tour.tournee_type?.nom || 'Tournée' }),
+      attend ? el('span', { className: 'lv-tag t-o', text: 'En attente' }) : etatColis(tour),
+    ]),
+    ligne ? el('span', { className: 'co-tour__ligne', text: ligne }) : null,
+    el('span', { className: 'co-tour__barre', attrs: { 'aria-hidden': 'true' } }, [barre]),
+    el('span', { className: 'co-tour__pied' }, [
+      // Tournée pas encore partie : le serveur n'envoie pas ses colis, on n'affiche pas « 0/0 ».
+      colis.length ? el('span', {}, [el('b', { text: `${remis}/${colis.length}` }), document.createTextNode(` ${motUnite(colis.length)}`)]) : el('span'),
+      el('span', { text: `${faits} sur ${total} arrêts` }),
+    ]),
+    plus ? el('span', { className: 'co-tour__plus', text: plus }) : null,
+    enAttente > 0 ? el('span', { className: 'sd-card__sync' }, [
+      iconeLv('fleche-haut', { taille: 12, couleur: '#0A6CE0', epaisseur: 2.4 }),
+      document.createTextNode(`${enAttente} photo${enAttente > 1 ? 's' : ''} en cours d'envoi`),
+    ]) : null,
+  ].filter(Boolean));
+}
+
+/** Cinq arrêts finis au plus, du plus récent au plus ancien (réponse live.today déjà reçue). */
+function derniersEvenements(liste, signalements = []) {
+  let finis = liste.flatMap((tour) => (tour.arrets ?? [])
+    .filter((a) => a.fin_sur_place && (a.statut === 'livre' || a.statut === 'echec'))
+    .map((a) => ({ tour, a })))
+    .sort((x, y) => String(y.a.fin_sur_place).localeCompare(String(x.a.fin_sur_place)))
+    .slice(0, 5);
+  // V1.7.0.3 : les signalements du jour s'intercalent, à leur heure.
+  if (signalements.length) {
+    const releves = signalements.map((s) => ({
+      tour: { chauffeur: { nom: s.chauffeur_nom } },
+      a: { nom: s.lieu_nom || 'Dépôt', fin_sur_place: s.releve_le },
+      signalement: s,
+    }));
+    finis = [...finis, ...releves]
+      .sort((x, y) => String(y.a.fin_sur_place).replace('T', ' ').localeCompare(String(x.a.fin_sur_place).replace('T', ' ')))
+      .slice(0, 5);
+  }
+  if (finis.length === 0) return [];
+  const resultat = (a, signalement) => {
+    if (signalement) return ['t-r', signalement.type === 'temperature' ? valeurSignalement(signalement) : 'Scellé'];
+    if (a.statut === 'echec') return ['t-r', 'Échec'];
+    const colis = a.colis ?? [];
+    const refuses = colis.filter((c) => c.statut === 'refuse' || c.statut === 'avarie').length;
+    if (refuses > 0) return ['t-r', `${refuses} non accepté${refuses > 1 ? 's' : ''}`];
+    const remis = nbRemis(colis);
+    return ['t-g', colis.length ? `${remis} ${accord('remis', `livrée${remis > 1 ? 's' : ''}`)}` : 'Livré'];
+  };
+  return [
+    el('div', { className: 'co-titre' }, [el('span', { text: 'DERNIERS ÉVÉNEMENTS' })]),
+    el('div', { className: 'gc co-evts' }, finis.map(({ tour, a, signalement }) => {
+      const [ton, texte] = resultat(a, signalement);
+      return el('div', { className: 'co-evt' }, [
+        el('span', { className: 'num co-evt__heure', text: signalement ? momentSignalement(a.fin_sur_place, '') : heureCourte(a.fin_sur_place) }),
+        el('span', { className: 'co-evt__corps' }, [
+          el('span', { className: 'co-evt__point ell', text: a.nom }),
+          el('span', { className: 'sub ell', text: [nomCourt(tour.chauffeur?.nom), a.motif_echec].filter(Boolean).join(' · ') }),
+        ]),
+        el('span', { className: `lv-tag ${ton}`, text: texte }),
+      ]);
+    })),
+  ];
+}
+
+/** Palettes : arrivées sur site et arrêts finis, avec le nombre de réserves de chacun. */
+function evenementsReserves(liste, reserves) {
+  const parArret = new Map();
+  for (const r of reserves) parArret.set(String(r.arret_id), (parArret.get(String(r.arret_id)) ?? 0) + 1);
+  const evenements = liste.flatMap((tour) => (tour.arrets ?? []).flatMap((a) => {
+    if (a.fin_sur_place && (a.statut === 'livre' || a.statut === 'echec')) return [{ tour, a, le: a.fin_sur_place }];
+    return a.statut === 'a_venir' && a.arrive_le ? [{ tour, a, le: a.arrive_le, arrivee: true }] : [];
+  }))
+    .sort((x, y) => String(y.le).replace('T', ' ').localeCompare(String(x.le).replace('T', ' ')))
+    .slice(0, 5);
+  if (!evenements.length) return [];
+  const resultat = ({ a, arrivee }) => {
+    if (arrivee) return ['t-n', 'Arrivée'];
+    if (a.statut === 'echec') return ['t-r', 'Échec'];
+    const n = parArret.get(String(a.id)) ?? 0;
+    if (n) return ['t-o', `${n} réserve${n > 1 ? 's' : ''}`];
+    const colis = a.colis ?? [];
+    const remis = nbRemis(colis);
+    return ['t-g', colis.length ? `${remis} ${accord('remis', `livrée${remis > 1 ? 's' : ''}`)}` : 'Livré'];
+  };
+  return [
+    el('div', { className: 'co-titre' }, [el('span', { text: 'DERNIERS ÉVÉNEMENTS' })]),
+    el('div', { className: 'gc co-evts' }, evenements.map((evenement) => {
+      const [ton, texte] = resultat(evenement);
+      return el('div', { className: 'co-evt' }, [
+        el('span', { className: 'num co-evt__heure', text: heureCourte(evenement.le) }),
+        el('span', { className: 'co-evt__corps' }, [
+          el('span', { className: 'co-evt__point ell', text: evenement.a.nom }),
+          el('span', { className: 'sub ell', text: nomCourt(evenement.tour.chauffeur?.nom) }),
+        ]),
+        el('span', { className: `lv-tag ${ton}`, text: texte }),
+      ]);
+    })),
+  ];
+}
+
+function contenuFenetreColis(liste, { horsLigne, onClickTour, signalements = [], donnees = null }) {
+  const reserves = estOuvert('reserves');
+  const avecSignalements = estOuvert('signalements');
+  const aujourdhui = new Date().toDateString();
+  const duJour = signalements.filter((s) => new Date(String(s.releve_le).replace(' ', 'T')).toDateString() === aujourdhui);
+  const enCours = trierTournees(liste.filter((tour) => tour.statut === 'en_cours'));
+  const pasParties = trierTournees(liste.filter((tour) => tour.statut === 'pas_partie'));
+  const colis = colisDeTournees(liste);
+  const toutesTerminees = liste.length > 0 && liste.every((tour) => tour.statut === 'terminee');
+  const chiffre = (libelle, valeur, classe = '') => el('div', {}, [
+    el('small', { text: libelle }),
+    el('b', { className: classe, text: valeur }),
+  ]);
+  const avecAttente = aBlocActif('attente');
+  const attendent = new Set(avecAttente ? attentesEnCours(donnees).map((x) => String(x.tour.id)) : []);
+  const cartes = [...enCours, ...pasParties].map((tour) => carteTourneeColis(tour, onClickTour ? () => onClickTour(tour) : null, attendent.has(String(tour.id))));
+  const reservesDuJour = reserves ? signalements.filter((s) => s.type === 'reserve'
+    && new Date(String(s.releve_le).replace(' ', 'T')).toDateString() === aujourdhui) : [];
+  const collecte = estSensCollecte();
+  const totalEchecs = liste.reduce((s, t) => s + Number(t.compteurs?.echecs || 0), 0);
+  return [
+    el('div', { className: 'gc co-chiffres co-direct__chiffres' }, reserves ? [
+      chiffre(`${titreUnite()} ${accord('remis', 'livrées')}`, `${nbRemis(colis)}/${colis.length}`, 'is-vert'),
+      chiffre('Réserves', String(reservesDuJour.length), reservesDuJour.length ? 'is-brun' : ''),
+      avecAttente
+        ? chiffre('Attente du jour', dureeAttente(attenteDuJour(donnees)))
+        : chiffre('En cours', String(enCours.length)),
+    ] : collecte ? [
+      chiffre('Unités enlevées', `${nbRemis(colis)}/${colis.length}`, 'is-vert'),
+      chiffre('Échecs', String(totalEchecs), totalEchecs ? 'is-rouge' : ''),
+      chiffre('En cours', String(enCours.length)),
+    ] : [
+      chiffre(`${titreUnite()} ${accord('remis', 'livrées')}`, `${nbRemis(colis)}/${colis.length}`, 'is-vert'),
+      avecSignalements
+        ? chiffre('Signalements', String(duJour.length), duJour.length ? 'is-rouge' : '')
+        : chiffre('À ramener', String(colis.filter((c) => ['retour', 'refuse', 'avarie'].includes(c.statut)).length), 'is-brun'),
+      chiffre('En cours', String(enCours.length)),
+    ]),
+    horsLigne ? bandeauHorsLigne() : null,
+    collecte ? encadreCreneauDanger(liste) : null,
+    avecSignalements ? encadreNouveau(signalements, null, (id) => void ouvrirSignalement(id, apresAlerteVue)) : null,
+    avecAttente ? encadreAttente(donnees) : null,
+    cartes.length > 0 ? el('div', { className: 'co-titre' }, [el('span', { text: 'TOURNÉES EN COURS' })]) : null,
+    el('div', { className: 'sd-list' }, cartes.length > 0
+      ? cartes
+      : [el('div', {
+        className: 'gc sd-empty',
+        text: toutesTerminees ? 'Toutes les tournées du jour sont terminées.' : 'Aucune tournée prévue pour aujourd’hui.',
+      })]),
+    ...(reserves ? evenementsReserves(liste, reservesDuJour) : derniersEvenements(liste, avecSignalements ? duJour : [])),
+  ].filter(Boolean);
+}
+
+/* ------------------------------------------------------- V1.7.0.2 : activités à mesures et consignes */
+
+const DECISIONS = { reserve: 'accepté avec réserve', refuse: 'refusé par le client' };
+const degres = (valeur) => `${String(valeur).replace('.', ',').replace('-', '−')} °C`;
+
+/** Un encadré rouge par alerte du jour, tant que la fiche n'a pas été ouverte. */
+function encadresAlertes(liste) {
+  const vues = alertesVues();
+  return liste.flatMap((tour) => (tour.arrets ?? [])
+    .filter((a) => !vues.has(String(a.id)))
+    .flatMap((a) => (a.alertes_temperature ?? []).map((alerte) => el('div', { className: 'ch-alerte' }, [
+      el('div', { className: 'lv-grow' }, [
+        el('div', { className: 'ch-alerte__titre', text: `${degres(alerte.valeur)} chez ${a.nom}` }),
+        el('div', { className: 'ch-alerte__sous', text: [alerte.libelle, DECISIONS[alerte.decision] ?? ''].filter(Boolean).join(' · ') }),
+      ]),
+      el('button', {
+        type: 'button',
+        className: 'lv-pill w',
+        text: 'Voir',
+        on: { click: () => void import('./livraison/fiche.js').then((m) => m.ouvrirFicheLivraison({ arretId: a.id })) },
+      }),
+    ]))));
+}
+
+function evenementsControle(liste) {
+  const finis = liste.flatMap((tour) => (tour.arrets ?? [])
+    .filter((a) => a.fin_sur_place && (a.statut === 'livre' || a.statut === 'echec'))
+    .map((a) => ({ tour, a })))
+    .sort((x, y) => String(y.a.fin_sur_place).localeCompare(String(x.a.fin_sur_place)))
+    .slice(0, 5);
+  if (finis.length === 0) return [];
+  const resultat = (a) => {
+    if (a.statut === 'echec') return ['t-r', 'Échec'];
+    const alerte = a.alertes_temperature?.[0];
+    if (alerte) return ['t-r', degres(alerte.valeur)];
+    const n = a.ecarts?.length ?? 0;
+    return n ? ['t-o', `${n} écart${n > 1 ? 's' : ''}`] : ['t-g', 'Livré'];
+  };
+  return [
+    el('div', { className: 'co-titre' }, [el('span', { text: 'DERNIERS ÉVÉNEMENTS' })]),
+    el('div', { className: 'gc co-evts' }, finis.map(({ tour, a }) => {
+      const [ton, texte] = resultat(a);
+      return el('div', { className: 'co-evt' }, [
+        el('span', { className: 'num co-evt__heure', text: heureCourte(a.fin_sur_place) }),
+        el('span', { className: 'co-evt__corps' }, [
+          el('span', { className: 'co-evt__point ell', text: a.nom }),
+          el('span', { className: 'sub ell', text: [nomCourt(tour.chauffeur?.nom), a.motif_echec].filter(Boolean).join(' · ') }),
+        ]),
+        el('span', { className: `lv-tag ${ton}`, text: texte }),
+      ]);
+    })),
+  ];
+}
+
+function contenuFenetreControle(liste, { horsLigne, onClickTour }) {
+  const enCours = trierTournees(liste.filter((tour) => tour.statut === 'en_cours'));
+  const pasParties = trierTournees(liste.filter((tour) => tour.statut === 'pas_partie'));
+  const somme = (lire) => liste.reduce((n, tour) => n + Number(lire(tour) || 0), 0);
+  const alertes = somme((t) => t.alertes_total);
+  const toutesTerminees = liste.length > 0 && liste.every((tour) => tour.statut === 'terminee');
+  const chiffre = (libelle, valeur, classe = '') => el('div', {}, [
+    el('small', { text: libelle }),
+    el('b', { className: classe, text: valeur }),
+  ]);
+  const cartes = [...enCours, ...pasParties].map((tour) => carteTourneeColis(tour, onClickTour ? () => onClickTour(tour) : null));
+  return [
+    el('div', { className: 'gc co-chiffres co-direct__chiffres' }, [
+      chiffre('Arrêts livrés', `${somme((t) => t.compteurs?.livres)}/${somme((t) => t.compteurs?.total)}`, 'is-vert'),
+      chiffre('Écarts', String(somme((t) => t.ecarts_total)), 'is-brun'),
+      chiffre('Alertes température', String(alertes), alertes ? 'is-rouge' : ''),
+    ]),
+    horsLigne ? bandeauHorsLigne() : null,
+    ...encadresAlertes(liste),
+    cartes.length > 0 ? el('div', { className: 'co-titre' }, [el('span', { text: 'TOURNÉES EN COURS' })]) : null,
+    el('div', { className: 'sd-list' }, cartes.length > 0
+      ? cartes
+      : [el('div', {
+        className: 'gc sd-empty',
+        text: toutesTerminees ? 'Toutes les tournées du jour sont terminées.' : 'Aucune tournée prévue pour aujourd’hui.',
+      })]),
+    ...evenementsControle(liste),
+  ].filter(Boolean);
+}
+
+/** Une alerte vient d'être consultée : l'encadré disparaît sans attendre le prochain rafraîchissement. */
+function apresAlerteVue() {
+  if (!hoteFenetre?.isConnected) return;
+  dejaCharge = false;
+  void chargerEnDirect({ fenetre: hoteFenetre, onClickTour: clickTour, onCharge: surCharge });
+}
+
 /** Corps de la fenêtre basse : chiffres + cartes des tournées. */
-function construireContenuFenetre(liste, { horsLigne, onClickTour }) {
+function construireContenuFenetre(liste, { horsLigne, onClickTour, signalements, donnees }) {
+  if (estOuvert('unites')) return contenuFenetreColis(liste, { horsLigne, onClickTour, signalements, donnees });
+  if (estOuvert('consignes')) return contenuFenetreControle(liste, { horsLigne, onClickTour });
   const chiffres = chiffresDirect(liste);
   const enCours = trierTournees(liste.filter((tour) => tour.statut === 'en_cours'));
   const pasParties = trierTournees(liste.filter((tour) => tour.statut === 'pas_partie'));
@@ -523,7 +884,7 @@ function construireContenuFenetre(liste, { horsLigne, onClickTour }) {
       el('div', { className: 'num sd-kpi__val', text: String(chiffres.enCours) }),
     ]),
     el('div', { className: 'sd-kpi' }, [
-      el('div', { className: 'sub sd-kpi__lbl', text: 'Livrées' }),
+      el('div', { className: 'sub sd-kpi__lbl', text: libelleActivite('fait_pluriel', 'Livrées') }),
       el('div', { className: 'num sd-kpi__val is-ok', text: String(chiffres.livrees) }),
     ]),
     el('div', { className: 'sd-kpi' }, [
@@ -667,7 +1028,8 @@ export async function chargerEnDirect({ fenetre = hoteFenetre, onClickTour = cli
     if (!horsLigne) {
       dernierSuccesLf = formatHeure24(new Date());
     }
-    const contenu = construireContenuFenetre(liste, { horsLigne, onClickTour });
+    dernieresTournees = liste;
+    const contenu = construireContenuFenetre(liste, { horsLigne, onClickTour, signalements: data?.signalements ?? [], donnees: data });
     fenetre.replaceChildren(...contenu);
     dejaCharge = true;
     dessinerCarte(liste, gen, hasNotif, onClickTour);
@@ -724,9 +1086,21 @@ export function demarrerEnDirect({ fenetre, onClickTour, onCharge }) {
   minuteur = globalThis.setInterval(() => {
     if (globalThis.document?.visibilityState !== 'visible' || !hoteFenetre?.isConnected) return;
     void chargerEnDirect({ fenetre: hoteFenetre, onClickTour: clickTour, onCharge: surCharge });
+    // Recalcul local « Créneau en danger » même si le serveur renvoie 304.
+    if (estSensCollecte() && dernieresTournees.length && hoteFenetre?.isConnected) {
+      const ancien = hoteFenetre.querySelector('[data-en-danger]');
+      const nouveau = encadreCreneauDanger(dernieresTournees);
+      if (ancien && nouveau) ancien.replaceWith(nouveau);
+      else if (ancien && !nouveau) ancien.remove();
+      else if (!ancien && nouveau) {
+        const kpi = hoteFenetre.querySelector('.co-direct__chiffres');
+        if (kpi) kpi.after(nouveau);
+      }
+    }
   }, 20000);
 
   globalThis.document?.addEventListener('visibilitychange', quandVisibilite);
+  globalThis.document?.addEventListener('pl:alerte-vue', apresAlerteVue);
 }
 
 /** Arrêt en quittant l'écran (aucun appel en arrière-plan). */
@@ -737,7 +1111,9 @@ export function arreterEnDirect() {
   if (minuteur) clearInterval(minuteur);
   minuteur = 0;
   globalThis.document?.removeEventListener('visibilitychange', quandVisibilite);
+  globalThis.document?.removeEventListener('pl:alerte-vue', apresAlerteVue);
   hoteFenetre = null;
+  dernieresTournees = [];
   clickTour = null;
   surCharge = null;
   cacherNotificationEchec();

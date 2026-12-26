@@ -123,6 +123,7 @@ globalThis.document = {
   body,
   documentElement: creerNoeud('html'),
   createElement: (t) => creerNoeud(t),
+  createDocumentFragment: () => creerNoeud('fragment'),
   createElementNS: (_ns, t) => creerNoeud(t),
   createTextNode: (t) => ({ nodeType: 3, textContent: String(t), children: [] }),
   addEventListener() {},

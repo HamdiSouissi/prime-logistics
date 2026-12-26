@@ -16,6 +16,7 @@ import {
   ROLE_LABELS, chargerEquipe, copierMotDePasseTemporaire, desactiverCompte, enregistrerCompte,
   fermerCompte, majCompte, ouvrirCompte, reinitialiserMotDePasse, renvoyerInvitation,
 } from '../equipe-actions.js';
+import { uniteActivite } from '../activite-config.js';
 
 /** Construit un élément SVG à partir d'un gabarit statique (aucune donnée externe). */
 function svgDe(markup) {
@@ -315,7 +316,7 @@ function droitsDuRole(role) {
       { ok: false, texte: 'Planning, tournées types, équipe' },
     ],
     preparateur: [
-      { ok: true, texte: 'Préparer les BL et cagettes des tournées' },
+      { ok: true, texte: `Préparer les BL et ${uniteActivite().pluriel} des tournées` },
       { ok: true, texte: 'Gérer le catalogue de produits' },
       { ok: false, texte: 'Planning, tournées types, équipe' },
     ],

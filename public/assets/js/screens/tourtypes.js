@@ -26,6 +26,7 @@ import {
 } from '../tourtype-actions.js';
 import { creerIndicateurActivite } from '../ui/lg-activity.js';
 import { ouvrirAlerte } from '../ui/lg-alert.js';
+import { aEnseigne, compteType, libelleTypePoint } from '../activite-config.js';
 
 /** « ~4 h 10 » depuis les secondes. */
 function durationLabel(seconds) {
@@ -44,14 +45,17 @@ function lastDoneLabel(iso) {
   return `faite ${text}`;
 }
 
+/** « magasin » pour les activités à enseignes, « point » sinon. */
+const motPoint = () => (aEnseigne() ? libelleTypePoint('magasin').toLocaleLowerCase('fr-FR') : 'point');
+
 /** Libellé compte par type : « 12 points · 8 magasins · 4 boutiques ». */
 function countsLabel(places) {
   const points = places.filter(Boolean).length;
   const magasins = places.filter((place) => place?.type === 'magasin').length;
   const boutiques = places.filter((place) => place?.type === 'boutique').length;
   const parts = [`${points} point${points > 1 ? 's' : ''}`];
-  if (magasins > 0) parts.push(`${magasins} magasin${magasins > 1 ? 's' : ''}`);
-  if (boutiques > 0) parts.push(`${boutiques} boutique${boutiques > 1 ? 's' : ''}`);
+  if (magasins > 0) parts.push(compteType(magasins, 'magasin'));
+  if (boutiques > 0) parts.push(compteType(boutiques, 'boutique'));
   return parts.join(' · ');
 }
 
@@ -195,7 +199,7 @@ export function openCreateTourTypeSheet(existingOrCount) {
   });
 }
 
-/** « Tournée, magasin, adresse » : la ligne correspond-elle à la recherche ? */
+/** « Tournée, point, adresse » : la ligne correspond-elle à la recherche ? */
 function correspond(tourType, places, recherche) {
   const q = recherche.trim().toLowerCase();
   if (q === '') return true;
@@ -322,7 +326,7 @@ export function renderTourTypes(root, state) {
         attrs: {
           type: 'search',
           id: 'lg-tourtypes-search',
-          placeholder: 'Tournée, magasin, adresse',
+          placeholder: `Tournée, ${motPoint()}, adresse`,
           'aria-label': 'Rechercher une tournée ou un point',
         },
         on: {
@@ -808,7 +812,7 @@ function renderTourTypesBureau(root) {
     attrs: {
       type: 'search',
       id: 'lg-tourtypes-search',
-      placeholder: 'Tournée, magasin, adresse',
+      placeholder: `Tournée, ${motPoint()}, adresse`,
       'aria-label': 'Rechercher une tournée ou un point',
     },
   });

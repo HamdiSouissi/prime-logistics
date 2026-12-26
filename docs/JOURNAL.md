@@ -1099,3 +1099,14 @@ Branche `v1.3.3` ouverte depuis `v1.3.1` (après push de `v1.3.1`). Ajout de la 
 - 2026-12-18 · test: test de charge local v1.5-perf (Apache+fcgid, 30 chauffeurs + 5 bureau, pic 60) : p95 tours.sync 181 ms, p95 live.today 223 ms, plafond ~58 req/s ; cohérence OK ; rapport docs/CHARGE-v1.5-perf.md
 
 - 2026-12-18 · fix: 5 défauts du test de charge corrigés (arrêt dupliqué, cache stats, limite de connexion IP+e-mail, home-fixture, événements refusés) ; rapport docs/CHARGE-v1.5-perf.md § 8 : p95 tours.sync 181→135 ms, p95 live.today 138→111 ms, seuil de dégradation inchangé (20–30 clients simultanés)
+
+## 2026-12-24 — 1.7.0.2 Restauration
+
+- Lots 1 à 5 livrés (migration 028_consignes), puis correctifs d’affichage de la fiche : assets v270.
+- Vérifié au navigateur sur la base de test : livraisons CHR (réserve, refus, dépose sans présence), consignes, fiche, PDF (contenu), En direct, statistiques, une livraison Produits frais. Aucun test écrit ni lancé.
+- Non vérifié : livraison Colis, hors ligne, lien « Voir ses consignes » de la fiche point, mise en page imprimée du PDF.
+- Constat antérieur à la version : la colonne « Écarts BL » des statistiques compte toutes les lignes du bon.
+
+- 2026-12-24 : « Écarts BL » des statistiques corrigé (mêmes écarts qu’En direct). Syntaxe contrôlée, écran non revu.
+
+- 2026-12-24 : PDF de la fiche, chiffre « Écarts BL » aligné sur totauxLivraison (produits ajoutés non comptés), assets v271. Syntaxe contrôlée, PDF non revu.

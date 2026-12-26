@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Scan : colis chargé</title>
+</head>
+<body>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}*{box-sizing:border-box}button{font-family:inherit;color:inherit}
+a{color:#0A6CE0}a:hover{color:#0A4FA6}
+.sheet{position:absolute;left:10px;right:10px;top:48px;bottom:12px;border-radius:26px;display:flex;flex-direction:column;overflow:hidden;background:linear-gradient(160deg,rgba(248,248,250,.84),rgba(240,240,245,.74));-webkit-backdrop-filter:blur(30px) saturate(200%);backdrop-filter:blur(30px) saturate(200%);box-shadow:inset 0 1px 1px rgba(255,255,255,.9),0 24px 60px rgba(0,0,0,.2)}
+.tb{height:46px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px 0 16px;border-bottom:.5px solid rgba(0,0,0,.08)}
+.body{flex:1;min-height:0;padding:12px;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.foot{flex:none;padding:8px 12px 12px;display:flex;gap:8px;border-top:.5px solid rgba(0,0,0,.06)}
+.card{background:rgba(255,255,255,.62);border-radius:14px;flex:none}
+.row{display:flex;align-items:center;gap:10px;width:100%;padding:6px 12px;min-height:48px;border:0;background:none;text-align:left;font-size:15px}
+.row+.row{border-top:.5px solid rgba(0,0,0,.1)}
+.num{width:28px;height:28px;border-radius:14px;background:#1C1C1E;color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;flex:none}
+.tag{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:11px;font-size:12px;font-weight:600;white-space:nowrap;flex:none}
+.g{background:#E6F4EA;color:#1E6B32}.o{background:#FFF0D6;color:#7A4A00}.n{background:rgba(120,120,128,.16);color:#3A3A3C}.r{background:#FFE4E4;color:#A4262C}
+.pill{height:48px;border-radius:24px;border:0;font-weight:600;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px;flex:1;background:rgba(10,10,10,.9);color:#fff}
+.mono{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:13px;color:#1C1C1E}
+.cap{display:flex;justify-content:space-between;margin:2px 4px -4px;font-size:12px;font-weight:600;color:#545458}
+.sub{font-size:13px;color:#545458}
+.st{height:50px;border-radius:14px;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;font-weight:600;background:rgba(255,255,255,.4);color:#545458}
+.st b{font-size:15px}.st.on{background:rgba(10,10,10,.9);color:#fff}.st.ok{background:#E6F4EA;color:#1E6B32}
+.w{background:rgba(255,255,255,.75);color:#1C1C1E;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.chip{height:44px;border-radius:22px;padding:0 14px;border:0;font-size:14px;font-weight:600;background:rgba(255,255,255,.75);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.sel{background:#1C1C1E;color:#fff}
+</style>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #ECE8DF; font-family: Geist, -apple-system, system-ui, sans-serif; color: #1C1C1E; font-size: 15px; line-height: 1.3">
+<svg width="390" height="844" aria-hidden="true" style="position: absolute; left: 0; top: 0"><path d="M250 -10C220 200 330 330 280 470C240 590 300 700 260 860" fill="none" stroke="#B9D7EE" stroke-width="34"></path><g stroke="#fff" stroke-width="9" fill="none"><path d="M-10 150L400 210"></path><path d="M-10 470Q190 420 400 500"></path><path d="M110 -10L170 860"></path><path d="M330 -10L300 860"></path></g></svg>
+<div style="position: absolute; inset: 0; background: rgba(0,0,0,.38)"></div>
+<section class="sheet" role="dialog" aria-label="Scanner les colis" style="left: 14px; right: 14px; top: 50%; bottom: auto; transform: translateY(-50%); padding: 8px 14px 14px; gap: 12px">
+<div style="display: flex; align-items: center; gap: 8px"><h1 style="margin: 0; font-size: 17px; font-weight: 700; flex: 1">Scanner les colis</h1><span class="tag" style="background: #1C1C1E; color: #fff; height: 28px; border-radius: 14px; padding: 0 12px; font-size: 13px">19 sur 30</span><button type="button" aria-label="Fermer" style="width: 44px; height: 44px; margin-right: -6px; border: 0; background: none; display: flex; align-items: center; justify-content: center; flex: none"><span style="width: 32px; height: 32px; border-radius: 16px; background: rgba(120,120,128,.18); display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></span></button></div>
+<div style="position: relative; height: 226px; border-radius: 18px; overflow: hidden; background: #3B3630; box-shadow: 0 0 0 3px #34C759">
+<svg width="100%" height="100%" viewBox="0 0 334 226" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Étiquette de colis vue par la caméra"><rect width="334" height="226" fill="#5A4A38"></rect><path d="M0 0H334V226H0z" fill="#B98F5E"></path><path d="M150 0h34v226h-34z" fill="#C9A877"></path><g transform="translate(48 34) rotate(-2)"><rect width="238" height="158" rx="4" fill="#FBFAF7"></rect><rect x="16" y="16" width="86" height="8" rx="2" fill="#1C1C1E"></rect><rect x="16" y="32" width="120" height="5" rx="2" fill="#9A9A9E"></rect><rect x="16" y="42" width="98" height="5" rx="2" fill="#9A9A9E"></rect><g transform="translate(24 62) scale(1.66 1.3)" fill="#111"><rect x="0" y="0" width="3" height="46"></rect><rect x="5" y="0" width="1" height="46"></rect><rect x="8" y="0" width="2" height="46"></rect><rect x="13" y="0" width="4" height="46"></rect><rect x="19" y="0" width="1" height="46"></rect><rect x="22" y="0" width="3" height="46"></rect><rect x="27" y="0" width="1" height="46"></rect><rect x="30" y="0" width="2" height="46"></rect><rect x="35" y="0" width="1" height="46"></rect><rect x="38" y="0" width="4" height="46"></rect><rect x="44" y="0" width="2" height="46"></rect><rect x="48" y="0" width="1" height="46"></rect><rect x="51" y="0" width="3" height="46"></rect><rect x="57" y="0" width="1" height="46"></rect><rect x="60" y="0" width="2" height="46"></rect><rect x="64" y="0" width="4" height="46"></rect><rect x="70" y="0" width="1" height="46"></rect><rect x="73" y="0" width="2" height="46"></rect><rect x="78" y="0" width="3" height="46"></rect><rect x="83" y="0" width="1" height="46"></rect><rect x="86" y="0" width="2" height="46"></rect><rect x="90" y="0" width="4" height="46"></rect><rect x="96" y="0" width="1" height="46"></rect><rect x="99" y="0" width="3" height="46"></rect><rect x="104" y="0" width="2" height="46"></rect><rect x="108" y="0" width="1" height="46"></rect><rect x="111" y="0" width="4" height="46"></rect></g><text x="119" y="142" text-anchor="middle" font-size="13" font-family="monospace" fill="#111">CL-240819</text></g></svg>
+<div style="position: absolute; left: 11%; right: 11%; top: 24%; bottom: 24%; border-radius: 14px; box-shadow: 0 0 0 2.5px #34C759, 0 0 0 400px rgba(0,0,0,.28)"></div></div>
+<div role="status" style="display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; background: #E3F5E7; box-shadow: inset 0 0 0 1.5px #7CCF90"><span style="width: 36px; height: 36px; border-radius: 18px; background: #248A3D; display: flex; align-items: center; justify-content: center; flex: none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4L19 7"></path></svg></span><div style="min-width: 0"><div style="font-size: 16px; font-weight: 700; color: #1E6B32">Chargé</div><div style="font-weight: 600">Arrêt 12 · Cabinet Delorme</div><div class="mono" style="color: #545458">CL-240819</div></div></div>
+<button type="button" class="pill" style="flex: none">Terminé</button>
+<div style="display: flex; justify-content: center; gap: 12px; margin: -4px 0"><button type="button" style="height: 44px; border: 0; background: none; font-size: 14px; font-weight: 600; color: #0A5CC2; display: flex; align-items: center; gap: 6px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v12H4zM8 10h.01M12 10h.01M16 10h.01M8 14h8"></path></svg>Saisir le code</button><button type="button" style="height: 44px; border: 0; background: none; font-size: 14px; font-weight: 600; color: #0A5CC2; display: flex; align-items: center; gap: 6px"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7"></path></svg>Photo du code</button></div>
+
+</section>
+</div>
+</body>
+</html>

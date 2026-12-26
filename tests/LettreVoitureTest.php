@@ -383,8 +383,9 @@ $pdo->prepare("INSERT INTO tournees (id, entreprise_id, chauffeur_id, affectatio
 $pdo->prepare("INSERT INTO arrets (id, entreprise_id, tournee_id, lieu_id, position, lieu_nom, lieu_adresse, statut, fin_sur_place) VALUES (?, ?, ?, ?, 0, 'Boulangerie', '10 Rue', 'fait', ?)")
     ->execute([$arretLiv, $ENT, $tourLiv, $lieuxIds[0], "$today 08:15:00"]);
 $protoId = $uuid();
-$pdo->prepare("INSERT INTO protocoles (id, entreprise_id, code, nom, version, actif, definition) VALUES (?, ?, 'magasin', 'Magasin', 1, 1, '{}')")
-    ->execute([$protoId, $ENT]);
+$defSig = json_encode(['etapes' => [['code' => 'fin', 'actions' => [['code' => 'signature', 'bloc' => 'signature']]]]]);
+$pdo->prepare("INSERT INTO protocoles (id, entreprise_id, code, nom, version, actif, definition) VALUES (?, ?, 'magasin', 'Magasin', 1, 1, ?)")
+    ->execute([$protoId, $ENT, $defSig]);
 $pdo->prepare("INSERT INTO livraisons (id, entreprise_id, arret_id, protocole_id, protocole_version, statut, etape_courante, etapes_validees, ouverte_le, verrouille_le, responsable_nom) VALUES (?, ?, ?, ?, 1, 'verrouillee', 'fin', '[]', ?, ?, 'Mme Martin')")
     ->execute([$livId, $ENT, $arretLiv, $protoId, "$today 08:00:00", "$today 08:15:00"]);
 @mkdir($mediaDirEnt, 0775, true);

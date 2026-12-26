@@ -52,6 +52,8 @@ function stopDetails(stop) {
     telephone: String(stop.telephone ?? '').trim().slice(0, 40),
     email: String(stop.email ?? '').trim().slice(0, 120),
     informations: String(stop.informations ?? '').trim().slice(0, 500),
+    ...(stop.demande_email ? { demande_email: String(stop.demande_email).trim().slice(0, 160) } : {}),
+    ...(stop.demande_consigne ? { demande_consigne: String(stop.demande_consigne).trim().slice(0, 200) } : {}),
     type: stop.type === 'boutique' ? 'boutique' : (stop.type === 'magasin' ? 'magasin' : null),
     enseigne: typeof stop.enseigne === 'string' ? stop.enseigne.slice(0, 40) : null,
     // Nombre de cagettes saisi sur la fiche du point (null = non renseigné).

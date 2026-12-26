@@ -10,21 +10,14 @@ final class Protocoles
 {
     public const ACTIVITE_PRODUITS_FRAIS = 'produits_frais';
 
-    public const BLOCS_CONNUS = [
-        'photo',
-        'compteur_par_point',
-        'saisie_produits',
-        'liste_bl_modifiable',
-        'resume',
-        'texte',
-        'signature',
-    ];
+    public const BLOCS_CONNUS = Blocs\Registre::TYPES;
 
     public const BLOCS_MODIFIABLES_OBLIGATOIRE = [
         'photo',
         'compteur_par_point',
         'saisie_produits',
         'liste_bl_modifiable',
+        'compteur_liste',
     ];
 
     public const MOTIFS_BL_DEFAUT = [
@@ -47,12 +40,19 @@ final class Protocoles
     public const CONSERVATIONS_AUTORISEES = [30, 90, 180, 365];
 
     /**
-     * Définition par défaut d'un des 3 protocoles livrés en V1.4.
+     * Définition par défaut d'un protocole livré avec l'application.
      *
      * @return array<string, mixed>
      */
     public static function defaut(string $code): array
     {
+        $autres = Definitions\Colis::protocoles() + Definitions\Restauration::protocoles()
+            + Definitions\Pharmacie::protocoles() + Definitions\Palettes::protocoles()
+            + Definitions\Collecte::protocoles();
+        if (isset($autres[$code])) {
+            return $autres[$code];
+        }
+
         return match ($code) {
             'chargement_depot' => [
                 'code' => 'chargement_depot',
@@ -64,6 +64,7 @@ final class Protocoles
                         'code' => 'CH',
                         'nom' => 'Chargement',
                         'regle' => 'ouverture',
+                        'aide' => 'Comptez les cagettes trouvées pour chaque point, puis prenez les 3 photos : température du camion, cagettes chargées et plaque. Tout est obligatoire avant de partir.',
                         'actions' => [
                             ['code' => 'cagettes', 'bloc' => 'compteur_par_point', 'libelle' => 'Cagettes trouvées par point', 'obligatoire' => true, 'min' => 0],
                             ['code' => 'photo_temp_camion', 'bloc' => 'photo', 'libelle' => 'Température camion', 'libelle_court' => 'Température camion', 'libelle_fiche' => 'Camion', 'obligatoire' => true, 'temperature' => true],
@@ -83,6 +84,8 @@ final class Protocoles
                         'code' => 'A',
                         'nom' => 'Arrivée',
                         'regle' => 'ouverture',
+                        'aide' => 'Avant d’ouvrir les portes, photographiez le thermomètre du camion. Saisissez la température si elle est lisible.',
+                        'presentation' => 'arrivee',
                         'actions' => [
                             ['code' => 'photo_temp_camion', 'bloc' => 'photo', 'libelle' => 'Température du camion', 'libelle_court' => 'Temp. camion', 'libelle_fiche' => 'Camion', 'obligatoire' => true, 'temperature' => true],
                         ],
@@ -91,6 +94,8 @@ final class Protocoles
                         'code' => 'B',
                         'nom' => 'Périmés',
                         'regle' => 'groupe_libre',
+                        'aide' => 'Retirez les produits périmés de la vitrine. Prenez les photos demandées, puis scannez ou recherchez chaque produit retiré et indiquez sa quantité.',
+                        'presentation' => 'releve',
                         'actions' => [
                             ['code' => 'photo_temp_vitrine', 'bloc' => 'photo', 'libelle' => 'Température vitrine', 'libelle_court' => 'Temp. vitrine', 'libelle_fiche' => 'Vitrine', 'obligatoire' => true, 'temperature' => true],
                             ['code' => 'photo_vitrine_avant', 'bloc' => 'photo', 'libelle' => 'Vitrine avant', 'libelle_court' => 'Vitrine avant', 'libelle_fiche' => 'Avant', 'obligatoire' => true, 'temperature' => false],
@@ -103,8 +108,11 @@ final class Protocoles
                         'code' => 'C',
                         'nom' => 'Mise en rayon',
                         'regle' => 'groupe_libre',
+                        'aide' => 'Rangez les produits livrés et photographiez la vitrine. Vérifiez ensuite le bon de livraison : si une quantité ne correspond pas, corrigez-la et choisissez le motif.',
+                        'presentation' => 'bl',
                         'actions' => [
-                            ['code' => 'photo_rayon', 'bloc' => 'photo', 'libelle' => 'Vitrine après mise en rayon', 'libelle_court' => 'Mise en rayon', 'libelle_fiche' => 'Mise en rayon', 'obligatoire' => true, 'temperature' => false],
+                            ['code' => 'photo_rayon', 'bloc' => 'photo', 'libelle' => 'Vitrine après mise en rayon', 'libelle_court' => 'Mise en rayon', 'libelle_fiche' => 'Mise en rayon', 'obligatoire' => true, 'temperature' => false,
+                                'titre_photo' => 'PHOTO APRÈS MISE EN RAYON', 'invite_photo' => 'Prendre la photo de la vitrine'],
                             ['code' => 'bl', 'bloc' => 'liste_bl_modifiable', 'libelle' => 'Bon de livraison', 'obligatoire' => true],
                         ],
                     ],
@@ -112,6 +120,7 @@ final class Protocoles
                         'code' => 'D',
                         'nom' => 'Clôture',
                         'regle' => 'cloture',
+                        'aide' => 'Relisez le résumé avec le responsable, saisissez son nom puis faites-le signer. Après la signature, la livraison ne peut plus être modifiée.',
                         'actions' => [
                             ['code' => 'resume', 'bloc' => 'resume', 'tableaux' => ['perimes', 'bl']],
                             ['code' => 'responsable', 'bloc' => 'texte', 'libelle' => 'Responsable du magasin', 'obligatoire' => true],
@@ -130,6 +139,8 @@ final class Protocoles
                         'code' => 'A',
                         'nom' => 'Arrivée',
                         'regle' => 'ouverture',
+                        'aide' => 'Avant d’ouvrir les portes, photographiez le thermomètre du camion. Saisissez la température si elle est lisible.',
+                        'presentation' => 'arrivee',
                         'actions' => [
                             ['code' => 'photo_temp_camion', 'bloc' => 'photo', 'libelle' => 'Température du camion', 'libelle_court' => 'Temp. camion', 'libelle_fiche' => 'Camion', 'obligatoire' => true, 'temperature' => true],
                         ],
@@ -138,6 +149,8 @@ final class Protocoles
                         'code' => 'B',
                         'nom' => 'Dépose',
                         'regle' => 'sequence',
+                        'aide' => 'Déposez les cartons et photographiez-les. Vérifiez ensuite le bon de livraison : si une quantité ne correspond pas, corrigez-la et choisissez le motif.',
+                        'presentation' => 'bl',
                         'actions' => [
                             ['code' => 'photo_cartons', 'bloc' => 'photo', 'libelle' => 'Photo des cartons', 'libelle_court' => 'Cartons', 'libelle_fiche' => 'Cartons', 'obligatoire' => true, 'temperature' => false],
                             ['code' => 'bl', 'bloc' => 'liste_bl_modifiable', 'libelle' => 'Bon de livraison', 'obligatoire' => true],
@@ -147,6 +160,7 @@ final class Protocoles
                         'code' => 'C',
                         'nom' => 'Signature',
                         'regle' => 'cloture',
+                        'aide' => 'Relisez le résumé avec le responsable, saisissez son nom puis faites-le signer. Après la signature, la livraison ne peut plus être modifiée.',
                         'actions' => [
                             ['code' => 'resume', 'bloc' => 'resume', 'tableaux' => ['bl']],
                             ['code' => 'responsable', 'bloc' => 'texte', 'libelle' => 'Responsable de la boutique', 'obligatoire' => true],
@@ -157,6 +171,102 @@ final class Protocoles
             ],
             default => throw new \InvalidArgumentException('Protocole inconnu : ' . $code),
         };
+    }
+
+    /** Empreinte d'une définition, indépendante de l'ordre des clés (MySQL les réordonne). */
+    public static function empreinte(array $def): string
+    {
+        $trier = static function (mixed $valeur) use (&$trier): mixed {
+            if (!is_array($valeur)) {
+                return $valeur;
+            }
+            if (!array_is_list($valeur)) {
+                ksort($valeur);
+            }
+
+            return array_map($trier, $valeur);
+        };
+
+        return sha1((string) json_encode($trier($def), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    /**
+     * Reporte sur le nouveau modèle les réglages de l'entreprise, par code d'action :
+     * « obligatoire », seuils, photo obligatoire et contenants.
+     */
+    public static function reporterObligatoires(array $modele, array $actuelle): array
+    {
+        $choix = [];
+        foreach ($actuelle['etapes'] ?? [] as $etape) {
+            foreach ($etape['actions'] ?? [] as $action) {
+                $code = (string) ($etape['code'] ?? '') . ':' . (string) ($action['code'] ?? '');
+                $bloc = (string) ($action['bloc'] ?? '');
+                if (in_array($bloc, self::BLOCS_MODIFIABLES_OBLIGATOIRE, true)) {
+                    $choix[$code]['obligatoire'] = !empty($action['obligatoire']);
+                }
+                if ($bloc === 'mesure') {
+                    // Par zone, les bornes viennent des zones de l'entreprise (avecZones ci-dessous).
+                    $choix[$code] = array_intersect_key($action, isset($action['zone'])
+                        ? ['obligatoire' => true, 'photo_obligatoire' => true]
+                        : ['seuil_max' => true, 'photo_obligatoire' => true]);
+                }
+                if (in_array($bloc, ['scelles', 'case'], true)) {
+                    $choix[$code]['obligatoire'] = !empty($action['obligatoire']);
+                }
+                if (in_array($bloc, ['choix', 'texte'], true) && ($action['emplacement'] ?? '') === 'resume') {
+                    $choix[$code]['obligatoire'] = !empty($action['obligatoire']);
+                }
+                if ($bloc === 'remise_surveillee') {
+                    $choix[$code] = array_intersect_key($action, ['confirmation' => true, 'signature' => true]);
+                }
+                if ($bloc === 'attente') {
+                    $choix[$code] = array_intersect_key($action, ['alerte_min' => true, 'sur_fiche' => true]);
+                }
+                if ($bloc === 'reserves') {
+                    $choix[$code] = array_intersect_key($action, ['types' => true, 'photo_obligatoire' => true, 'description_precise' => true]);
+                }
+                if ($bloc === 'compteur_liste' && is_array($action['articles'] ?? null)) {
+                    $choix[$code]['articles'] = $action['articles'];
+                }
+                if ($bloc === 'scan_unites') {
+                    $choix[$code] = array_intersect_key($action, [
+                        'obligatoire' => true,
+                        'scan_unites_attendues' => true,
+                        'imprevues' => true,
+                        'prevenir_bureau' => true,
+                    ]);
+                }
+                if ($bloc === 'bordereau') {
+                    $choix[$code] = array_intersect_key($action, [
+                        'envoi_email' => true,
+                        'photos_pdf' => true,
+                    ]);
+                }
+            }
+        }
+        // Zones réglées par l'entreprise, ajoutées comprises.
+        if (isset($modele['zones']) && is_array($actuelle['zones'] ?? null) && $actuelle['zones'] !== []) {
+            $modele = Definitions\Pharmacie::avecZones($modele, $actuelle['zones']);
+        }
+        foreach ($modele['etapes'] as $e => $etape) {
+            foreach ($etape['actions'] as $a => $action) {
+                $code = (string) ($etape['code'] ?? '') . ':' . (string) ($action['code'] ?? '');
+                foreach ($choix[$code] ?? [] as $cle => $valeur) {
+                    if ($cle === 'articles') {
+                        // Un contenant ajouté depuis au modèle rejoint la liste de l'entreprise.
+                        $connus = array_column($valeur, 'code');
+                        foreach ($action['articles'] ?? [] as $article) {
+                            if (!in_array($article['code'], $connus, true) && count($valeur) < Blocs\CompteurListe::ARTICLES_MAX) {
+                                $valeur[] = $article;
+                            }
+                        }
+                    }
+                    $modele['etapes'][$e]['actions'][$a][$cle] = $valeur;
+                }
+            }
+        }
+
+        return $modele;
     }
 
     /**
@@ -175,7 +285,9 @@ final class Protocoles
             throw new \InvalidArgumentException('La première étape doit avoir la règle ouverture.');
         }
 
-        $estChargement = ($def['code'] ?? null) === 'chargement_depot' && count($etapes) === 1;
+        $estChargement = Activites::estProtocoleChargement((string) ($def['code'] ?? '')) && count($etapes) === 1;
+        /** Actions déjà rencontrées (« étape:action » => bloc), pour contrôler les conditions « si ». */
+        $precedentes = [];
         $codesEtapes = [];
         $nbCloture = 0;
         $derniereCloture = false;
@@ -211,9 +323,19 @@ final class Protocoles
                 }
                 $codesActions[$codeAction] = true;
                 $bloc = (string) ($action['bloc'] ?? '');
-                if (!in_array($bloc, self::BLOCS_CONNUS, true)) {
+                $classe = Blocs\Registre::classe($bloc);
+                if ($classe === null) {
                     throw new \InvalidArgumentException('Bloc inconnu : ' . $bloc);
                 }
+                $classe::valider($action);
+                $si = $action['si'] ?? null;
+                if ($si !== null) {
+                    $cible = is_array($si) ? ($si['etape'] ?? '') . ':' . ($si['action'] ?? '') : '';
+                    if (($precedentes[$cible] ?? null) !== 'choix') {
+                        throw new \InvalidArgumentException('Condition invalide sur l’action : ' . $codeAction);
+                    }
+                }
+                $precedentes[$codeEtape . ':' . $codeAction] = $bloc;
             }
         }
 
@@ -223,7 +345,7 @@ final class Protocoles
     }
 
     /** @return list<string> */
-    public static function motifsPourEntreprise(array $entreprise): array
+    public static function motifsPourEntreprise(array $entreprise, ?\PDO $pdo = null): array
     {
         $raw = $entreprise['motifs_bl'] ?? null;
         if (is_string($raw) && $raw !== '') {
@@ -235,7 +357,13 @@ final class Protocoles
             return array_values(array_map('strval', $raw));
         }
 
-        return self::MOTIFS_BL_DEFAUT;
+        // Aucun motif enregistré : ceux de l'activité de l'entreprise.
+        $def = ($pdo !== null && !empty($entreprise['id']))
+            ? Activites::pourEntreprise($pdo, (string) $entreprise['id'], $entreprise['activite'] ?? null)
+            : Activites::definition($entreprise['activite'] ?? null);
+        $defaut = $def['motifs_bl'];
+
+        return $defaut !== [] ? $defaut : self::MOTIFS_BL_DEFAUT;
     }
 
     public static function motifCourt(?string $motif): ?string

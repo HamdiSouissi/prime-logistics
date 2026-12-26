@@ -55,13 +55,19 @@ $pdo = new PDO(
     [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]
 );
 
-// 1. Migration 020 sur base avec 001..019 puis ré-exécution (idempotence).
+// 1. Migration 020 après 001..019 (idempotente), puis 021..032 qui dépendent de `livraisons`.
 $migrations = glob(__DIR__ . '/../database/migrations/*.sql') ?: [];
 sort($migrations);
 $mig020 = null;
+$migrationsApres = [];
 foreach ($migrations as $file) {
-    if (str_ends_with(str_replace('\\', '/', $file), '020_livraison_preuves.sql')) {
+    $norm = str_replace('\\', '/', $file);
+    if (str_ends_with($norm, '020_livraison_preuves.sql')) {
         $mig020 = $file;
+        continue;
+    }
+    if (basename($norm) > '020_livraison_preuves.sql') {
+        $migrationsApres[] = $file;
         continue;
     }
     $pdo->exec((string) file_get_contents($file));
@@ -76,6 +82,9 @@ if ($sql020 !== '') {
         $migOk1 = true;
         $pdo->exec($sql020);
         $migOk2 = true;
+        foreach ($migrationsApres as $file) {
+            $pdo->exec((string) file_get_contents($file));
+        }
     } catch (Throwable $e) {
         echo 'Erreur migration 020 : ' . $e->getMessage() . PHP_EOL;
     }

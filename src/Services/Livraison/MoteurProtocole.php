@@ -9,6 +9,23 @@ namespace PrimeLogistics\Services\Livraison;
 final class MoteurProtocole
 {
     /**
+     * Une action conditionnée (« si ») ne s'applique que pour les valeurs prévues du choix visé.
+     *
+     * @param array<string, mixed> $action
+     * @param array<string, array<string, mixed>> $reponses
+     */
+    public static function actionApplicable(array $action, array $reponses): bool
+    {
+        $si = $action['si'] ?? null;
+        if (!is_array($si)) {
+            return true;
+        }
+        $valeur = $reponses[(string) ($si['etape'] ?? '')][(string) ($si['action'] ?? '')]['valeur'] ?? null;
+
+        return is_string($valeur) && in_array($valeur, (array) ($si['valeurs'] ?? []), true);
+    }
+
+    /**
      * Vérifie si toutes les actions obligatoires d'une étape sont satisfaites.
      *
      * @param array<string, mixed> $def
@@ -23,9 +40,10 @@ final class MoteurProtocole
         array $reponses,
         array $lignes,
         array $arretsTournee = [],
-        ?array $mediasDeclares = null
+        ?array $mediasDeclares = null,
+        array $unites = []
     ): bool {
-        return self::actionsManquantesEtape($def, $etape, $reponses, $lignes, $arretsTournee, $mediasDeclares) === [];
+        return self::actionsManquantesEtape($def, $etape, $reponses, $lignes, $arretsTournee, $mediasDeclares, $unites) === [];
     }
 
     /**
@@ -44,25 +62,33 @@ final class MoteurProtocole
         array $reponses,
         array $lignes,
         array $arretsTournee = [],
-        ?array $mediasDeclares = null
+        ?array $mediasDeclares = null,
+        array $unites = []
     ): array {
         $etapeDef = self::trouverEtape($def, $etape);
         if ($etapeDef === null) {
             return [];
         }
 
+        $contexte = new Blocs\Contexte($lignes, $arretsTournee, $mediasDeclares, $unites, $reponses);
         $manquantes = [];
         $repEtape = is_array($reponses[$etape] ?? null) ? $reponses[$etape] : [];
 
         foreach ($etapeDef['actions'] ?? [] as $action) {
-            if (empty($action['obligatoire'])) {
+            // Une mesure à zone facultative est quand même jugée (voir Mesure).
+            // Un bon de livraison facultatif est aussi jugé (vide il passe, mais tout écart exige un motif).
+            $toujoursJuge = (($action['bloc'] ?? '') === 'mesure' && isset($action['zone']))
+                || ($action['bloc'] ?? '') === 'liste_bl_modifiable';
+            if ((empty($action['obligatoire']) && !$toujoursJuge) || !self::actionApplicable($action, $reponses)) {
                 continue;
             }
             $code = (string) ($action['code'] ?? '');
             $bloc = (string) ($action['bloc'] ?? '');
             $val = is_array($repEtape[$code] ?? null) ? $repEtape[$code] : [];
 
-            if (!self::actionSatisfaite($bloc, $action, $val, $lignes, $arretsTournee, $mediasDeclares)) {
+            // Un bloc inconnu d'une version plus récente ne peut pas être jugé satisfait.
+            $classe = Blocs\Registre::classe($bloc);
+            if ($classe === null || !$classe::satisfait($action, $val, $contexte)) {
                 $manquantes[] = ['etape' => $etape, 'action' => $code];
             }
         }
@@ -87,7 +113,8 @@ final class MoteurProtocole
         array $reponses,
         array $lignes,
         array $arretsTournee = [],
-        ?array $mediasDeclares = null
+        ?array $mediasDeclares = null,
+        array $unites = []
     ): array {
         $manquantes = [];
         $valideesSet = array_flip($etapesValidees);
@@ -96,7 +123,7 @@ final class MoteurProtocole
             $code = (string) ($etape['code'] ?? '');
             $regle = (string) ($etape['regle'] ?? '');
 
-            $manqEtape = self::actionsManquantesEtape($def, $code, $reponses, $lignes, $arretsTournee, $mediasDeclares);
+            $manqEtape = self::actionsManquantesEtape($def, $code, $reponses, $lignes, $arretsTournee, $mediasDeclares, $unites);
             foreach ($manqEtape as $m) {
                 $manquantes[] = $m;
             }
@@ -128,93 +155,10 @@ final class MoteurProtocole
         array $reponses,
         array $lignes,
         array $arretsTournee = [],
-        ?array $mediasDeclares = null
+        ?array $mediasDeclares = null,
+        array $unites = []
     ): bool {
-        return self::verifierVerrouillage($def, $etapesValidees, $reponses, $lignes, $arretsTournee, $mediasDeclares)['ok'];
-    }
-
-    /**
-     * @param array<string, mixed> $action
-     * @param array<string, mixed> $val
-     * @param list<array<string, mixed>> $lignes
-     * @param list<string> $arretsTournee
-     * @param array<string, bool> $mediasDeclares
-     */
-    private static function actionSatisfaite(
-        string $bloc,
-        array $action,
-        array $val,
-        array $lignes,
-        array $arretsTournee,
-        ?array $mediasDeclares
-    ): bool {
-        switch ($bloc) {
-            case 'photo':
-            case 'signature':
-                $mediaId = is_string($val['media_id'] ?? null) ? trim($val['media_id']) : '';
-                if ($mediaId === '') {
-                    return false;
-                }
-
-                return $mediasDeclares === null || isset($mediasDeclares[$mediaId]);
-
-            case 'compteur_par_point':
-                $min = (int) ($action['min'] ?? 0);
-                if ($arretsTournee === []) {
-                    return false;
-                }
-                foreach ($arretsTournee as $arretId) {
-                    if (!array_key_exists($arretId, $val) || !is_numeric($val[$arretId])) {
-                        return false;
-                    }
-                    if ((int) $val[$arretId] < $min) {
-                        return false;
-                    }
-                }
-
-                return true;
-
-            case 'saisie_produits':
-                if (($val['aucun'] ?? false) === true) {
-                    return true;
-                }
-                foreach ($lignes as $l) {
-                    if (($l['type'] ?? null) === 'perime') {
-                        return true;
-                    }
-                }
-
-                return false;
-
-            case 'liste_bl_modifiable':
-                $nbBl = 0;
-                foreach ($lignes as $l) {
-                    if (($l['type'] ?? null) !== 'bl') {
-                        continue;
-                    }
-                    $nbBl++;
-                    $qteInit = $l['qte_initiale'] ?? null;
-                    $qteFin = (int) ($l['qte_finale'] ?? 0);
-                    if ($qteInit !== null && $qteFin !== (int) $qteInit) {
-                        $motif = trim((string) ($l['motif'] ?? ''));
-                        if ($motif === '') {
-                            return false;
-                        }
-                        if ($motif === 'Autre' && trim((string) ($l['note'] ?? '')) === '') {
-                            return false;
-                        }
-                    }
-                }
-
-                return $nbBl > 0;
-
-            case 'texte':
-                return trim((string) ($val['texte'] ?? '')) !== '';
-
-            case 'resume':
-            default:
-                return true;
-        }
+        return self::verifierVerrouillage($def, $etapesValidees, $reponses, $lignes, $arretsTournee, $mediasDeclares, $unites)['ok'];
     }
 
     /** @param array<string, mixed> $def */

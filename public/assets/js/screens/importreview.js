@@ -11,6 +11,7 @@ import { confirmDialog } from '../ui/dialog.js';
 import { showToast } from '../ui/toast.js';
 import { enseigneLabel } from '../v11.js';
 import { dateLocaleIso } from '../ui/format.js';
+import { accord, aEnseigne, libelleTypePoint, motUnite, uniteActivite } from '../activite-config.js';
 
 const ENSEIGNE_LABELS = {
   'carrefour-city': 'Carrefour City',
@@ -204,8 +205,13 @@ function rowFoundSummary(found, review) {
   ]);
 }
 
+function typeDeLigne(row) {
+  if (row.type === 'boutique' || !aEnseigne()) return libelleTypePoint(row.type);
+  return `${libelleTypePoint('magasin')} · ${ENSEIGNE_LABELS[row.enseigne] ?? 'Autre'}`;
+}
+
 function rowFound(row) {
-  const typeLabel = row.type === 'boutique' ? 'Boutique' : `Magasin · ${ENSEIGNE_LABELS[row.enseigne] ?? 'Autre'}`;
+  const typeLabel = typeDeLigne(row);
   return el('div', { className: 'pl-ir__row' }, [
     el('span', { className: 'pl-ir__dot pl-ir__dot--ok' }, [icon('check', 13, { stroke: 3 })]),
     el('div', { className: 'pl-ir__body' }, [
@@ -295,6 +301,21 @@ function allerVue(vue) {
   if (review) setState({ importReview: { ...review, vue } });
 }
 
+/** « Date de livraison » des colis importés (demain par défaut). */
+function champDateColis(review) {
+  const champ = el('input', {
+    className: 'pt-select',
+    attrs: { type: 'date', value: review.dateColis ?? '', 'aria-label': 'Date de livraison' },
+    on: {
+      change: (event) => {
+        const courante = getState().importReview;
+        if (courante && event.target.value) setState({ importReview: { ...courante, dateColis: event.target.value } });
+      },
+    },
+  });
+  return champ;
+}
+
 /** Ligne de modèle (réimportable) pour un point : mêmes colonnes que le modèle d'import. */
 function ligneExport(tournee, place) {
   const coordonnee = (value) => (Number.isFinite(Number(value)) && value !== null ? Number(value).toFixed(6) : '');
@@ -303,8 +324,8 @@ function ligneExport(tournee, place) {
     place.nom ?? '',
     place.numero ?? '',
     place.adresse ?? '',
-    place.type === 'boutique' ? 'Boutique' : 'Magasin',
-    place.type === 'boutique' ? '' : enseigneLabel(place.enseigne),
+    libelleTypePoint(place.type),
+    place.type === 'boutique' || !aEnseigne() ? '' : enseigneLabel(place.enseigne),
     place.creneau_debut ?? '',
     place.creneau_fin ?? '',
     place.telephone ?? '',
@@ -374,7 +395,7 @@ function ligneControleBureau(row, rowIndex, etat) {
   const nom = row.name || row.proposedName || 'Point sans nom';
   let tagCls = 'imp-tag--ok';
   let tagTxt = 'Trouvée';
-  let sous = `${row.type === 'boutique' ? 'Boutique' : `Magasin · ${ENSEIGNE_LABELS[row.enseigne] ?? 'Autre'}`}${row.window_start || row.window_end ? ` · ${row.window_start ?? ''}${row.window_end ? `–${row.window_end}` : ''}` : ''}`;
+  let sous = `${typeDeLigne(row)}${row.window_start || row.window_end ? ` · ${row.window_start ?? ''}${row.window_end ? `–${row.window_end}` : ''}` : ''}`;
   let boutonAction = null;
 
   if (etat !== 'found') {
@@ -432,6 +453,142 @@ function carteProgression(progression) {
   ]);
   majProgression(carte, progression);
   return carte;
+}
+
+/** Filtre de la liste d'un import de colis : 'tous' | 'trouves' | 'verifier'. */
+let filtreColis = 'tous';
+
+const nbColis = (rows) => rows.reduce((n, r) => n + (r.colis?.length ?? 0), 0);
+
+function abandonnerImport() {
+  setState({ screen: SCREENS.TOURTYPES, importReview: null, fitToken: getState().fitToken + 1 });
+}
+
+function ligneImportColis(row, rowIndex) {
+  const trouve = row.status === 'found';
+  const n = row.colis?.length ?? 0;
+  const probleme = {
+    doubtful: row.reason ?? 'À vérifier', missing: 'Adresse introuvable', unchecked: 'Non vérifiée',
+  }[row.status];
+  const creneau = row.window_start || row.window_end ? `${row.window_start ?? ''}${row.window_end ? `–${row.window_end}` : ''}` : '';
+  const adresse = trouve
+    ? [row.address, creneau, row.manual ? 'Position manuelle' : ''].filter(Boolean).join(' · ')
+    : row.address;
+  return el(trouve ? 'div' : 'button', {
+    className: `co-imp${trouve ? '' : ' is-a-verifier'}`,
+    attrs: trouve ? { title: typeDeLigne(row) } : { type: 'button' },
+    on: trouve ? {} : { click: () => ouvrirLigne(row, rowIndex) },
+  }, [
+    el('span', { className: `co-imp__rond${trouve ? ' is-ok' : ''}`, attrs: { 'aria-hidden': 'true' } },
+      [trouve ? icon('check', 13, { stroke: 3 }) : document.createTextNode('?')]),
+    el('span', { className: 'co-imp__corps' }, [
+      el('span', { className: 'co-imp__nom', text: row.name || row.proposedName || 'Point sans nom' }),
+      el('span', { className: 'co-imp__adresse', text: adresse }),
+      probleme ? el('span', { className: 'co-imp__probleme', text: probleme }) : null,
+    ]),
+    el('span', { className: 'co-pastille co-pastille--petite', text: `${n} ${motUnite(n)}` }),
+  ]);
+}
+
+/** V1.7.0.1 : import de colis, une seule vue après l'analyse. */
+function renderImportColisBureau(root, review) {
+  const rows = review.rows ?? [];
+  const found = rows.filter((r) => r.status === 'found');
+  const aVerifier = rows.filter((r) => r.status !== 'found');
+  const nonVerifiees = rows.filter((r) => r.status === 'unchecked').length;
+  const nbPrets = nbColis(found);
+  const nbAutres = nbColis(aVerifier);
+  const total = nbPrets + nbAutres;
+
+  const choix = (cle, texte) => el('button', {
+    type: 'button',
+    text: texte,
+    attrs: { 'aria-pressed': String(filtreColis === cle) },
+    on: {
+      click: () => {
+        filtreColis = cle;
+        renderImportColisBureau(root, review);
+      },
+    },
+  });
+  // Lignes à vérifier en premier.
+  const visibles = [
+    ...(filtreColis === 'trouves' ? [] : aVerifier),
+    ...(filtreColis === 'verifier' ? [] : found),
+  ];
+  const parTournee = new Map();
+  for (const r of found) if (r.tour) parTournee.set(r.tour, (parTournee.get(r.tour) ?? 0) + (r.colis?.length ?? 0));
+
+  const corps = el('div', { className: 'win-body co-corps' }, [
+    el('div', { className: 'gc co-imp__fichier' }, [
+      el('span', { className: 'co-imp__ico', attrs: { 'aria-hidden': 'true' } }, [svgDocument('#1E9E43')]),
+      el('div', { className: 'co-imp__corps' }, [
+        el('span', { className: 'co-imp__nom', text: review.filename }),
+        el('span', { className: 'co-imp__adresse', text: `${total} ${motUnite(total)} · ${rows.length} destinataire${rows.length > 1 ? 's' : ''}` }),
+      ]),
+      el('button', { type: 'button', className: 'imp-action', text: 'Changer', on: { click: () => void allerEtapeFichier() } }),
+    ]),
+    el('div', { className: 'gc co-imp__date' }, [
+      el('div', { className: 'co-imp__corps' }, [
+        el('span', { className: 'co-imp__nom', text: 'Date de livraison' }),
+        el('span', { className: 'co-imp__adresse', text: `Pour tous les ${uniteActivite().pluriel} du fichier` }),
+      ]),
+      champDateColis(review),
+    ]),
+    el('div', { className: 'co-bascule' }, [
+      choix('tous', `Tous · ${rows.length}`),
+      choix('trouves', `Trouvés · ${found.length}`),
+      choix('verifier', `À vérifier · ${aVerifier.length}`),
+    ]),
+    review.zonesEnErreur?.length ? el('div', { className: 'gc ph-import-erreurs', attrs: { role: 'alert' } }, [
+      el('b', { text: `${review.zonesEnErreur.length} ${motUnite(review.zonesEnErreur.length)} sans zone reconnue : non ajouté${review.zonesEnErreur.length > 1 ? 's' : ''}` }),
+      ...review.zonesEnErreur.map((l) => el('span', { className: 'sub', text: `${l.code} · ${l.nom} · ${l.saisie ? `« ${l.saisie} »` : 'colonne « Zone » vide'}` })),
+    ]) : null,
+    review.codesEnErreur?.length ? el('div', { className: 'gc ph-import-erreurs', attrs: { role: 'alert' } }, [
+      el('b', { text: `${review.codesEnErreur.length} ${motUnite(review.codesEnErreur.length)} non ${accord('ajouté', 'ajoutée')}${review.codesEnErreur.length > 1 ? 's' : ''}` }),
+      ...review.codesEnErreur.map((l) => el('span', { className: 'sub', text: `${l.nom} · ${l.message}` })),
+    ]) : null,
+    nonVerifiees > 0 ? boutonRelancer(review, nonVerifiees, 'imp-model-link') : null,
+    visibles.length > 0
+      ? el('div', { className: 'gc co-imp__liste' }, visibles.map((r) => ligneImportColis(r, rows.indexOf(r))))
+      : el('p', { className: 'sub co-vide-bureau', text: 'Aucune ligne.' }),
+    parTournee.size > 0 ? el('p', { className: 'cap', text: 'PAR TOURNÉE' }) : null,
+    parTournee.size > 0 ? el('div', { className: 'gc' }, Array.from(parTournee, ([nom, n]) => el('div', { className: 'row' }, [
+      el('div', { className: 'imp-row__body' }, [el('span', { className: 'imp-row__name', text: nom })]),
+      el('span', { className: 'sub', text: `${n} ${motUnite(n)}` }),
+    ]))) : null,
+    el('button', {
+      type: 'button', className: 'imp-model-link', text: 'Télécharger le modèle Excel',
+      on: { click: () => void downloadModel('xlsx') },
+    }),
+  ].filter(Boolean));
+
+  const ajouter = async () => {
+    if (nbAutres > 0) {
+      const ok = await confirmDialog({
+        title: `${nbAutres} ${motUnite(nbAutres)} ne ser${nbAutres > 1 ? 'ont' : 'a'} pas ajouté${nbAutres > 1 ? 's' : ''}. Continuer ?`,
+        message: 'Leur adresse reste à vérifier.',
+        confirmLabel: 'Continuer',
+      });
+      if (!ok) return;
+    }
+    void confirmImport();
+  };
+  const pied = el('div', { className: 'imp-foot' }, [
+    el('button', { type: 'button', className: 'pill pg', text: 'Annuler', on: { click: abandonnerImport } }),
+    el('button', {
+      type: 'button',
+      className: 'pill pk',
+      text: review.saving ? 'Ajout en cours…' : `Ajouter ${nbPrets} ${motUnite(nbPrets)}`,
+      attrs: review.saving || found.length === 0 ? { disabled: 'disabled' } : {},
+      on: { click: () => void ajouter() },
+    }),
+  ]);
+
+  const defilement = root.querySelector('.win-body')?.scrollTop ?? 0;
+  clear(root);
+  root.append(barreTitre({ titre: 'Importer' }), corps, pied);
+  corps.scrollTop = defilement;
 }
 
 function renderImporterBureau(root, state) {
@@ -499,6 +656,11 @@ function renderImporterBureau(root, state) {
     return;
   }
 
+  if (review.avecColis && !review.done) {
+    renderImportColisBureau(root, review);
+    return;
+  }
+
   // Étape 2 : contrôle ligne par ligne.
   const rows = review.rows ?? [];
   const found = rows.filter((r) => r.status === 'found');
@@ -530,6 +692,13 @@ function renderImporterBureau(root, state) {
           text: `${manuelles} point${manuelles > 1 ? 's' : ''} avec position placée à la main.`,
         }) : null,
       ]),
+      review.avecColis ? el('p', { className: 'cap', text: `${nbColis(found)} ${motUnite(nbColis(found))} · ${found.length} point${found.length > 1 ? 's' : ''}` }) : null,
+      review.avecColis ? el('div', { className: 'gc' }, [
+        el('div', { className: 'row' }, [
+          el('div', { className: 'imp-row__body' }, [el('span', { className: 'imp-row__name', text: 'Date de livraison' })]),
+          champDateColis(review),
+        ]),
+      ]) : null,
       el('p', { className: 'cap', text: 'PAR TOURNÉE' }),
       el('div', { className: 'gc' }, Array.from(parTournee, ([nom, n]) => el('div', { className: 'row' }, [
         el('div', { className: 'imp-row__body' }, [el('span', { className: 'imp-row__name', text: nom })]),

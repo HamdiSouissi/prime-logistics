@@ -3,7 +3,9 @@ declare(strict_types=1);
 
 namespace PrimeLogistics\Services;
 
+use PrimeLogistics\Repositories\SignalementsRepository;
 use PrimeLogistics\Repositories\PointsAffectationRepository;
+use PrimeLogistics\Services\Livraison\ConfigurationLivraison;
 use PrimeLogistics\Repositories\Repository;
 
 /**
@@ -331,7 +333,7 @@ final class LettreVoitureService
             if ($tournee !== null && $point['arret_id'] !== null) {
                 $r = $this->ligne(
                     'SELECT cc.nombre FROM chargement_cagettes cc JOIN chargements c ON c.id = cc.chargement_id AND c.entreprise_id = ?
-                     WHERE c.tournee_id = ? AND cc.arret_id = ?',
+                     WHERE c.tournee_id = ? AND c.type = \'depart\' AND cc.arret_id = ?',
                     [$this->entrepriseId, (string) $tournee['id'], (string) $point['arret_id']]
                 );
                 if ($r !== null) {
@@ -358,6 +360,41 @@ final class LettreVoitureService
         }
 
         return ['cagettes' => null, 'source' => null];
+    }
+
+    /** @return array{nombre: int, poids_kg: ?float}|null null sans colis (ou sans la migration 026) */
+    private function colisDuPoint(string $lieuId, string $date): ?array
+    {
+        try {
+            $r = $this->ligne(
+                "SELECT COUNT(*) AS total,
+                        SUM(statut <> 'manquant') AS n,
+                        SUM(statut <> 'manquant' AND poids_g IS NOT NULL) AS peses,
+                        SUM(IF(statut <> 'manquant', poids_g, 0)) AS grammes
+                 FROM unites WHERE entreprise_id = ? AND lieu_id = ? AND date = ?",
+                [$this->entrepriseId, $lieuId, $date]
+            );
+        } catch (\PDOException) {
+            return null;
+        }
+        if ((int) ($r['total'] ?? 0) === 0) {
+            return null;
+        }
+        $n = (int) $r['n'];
+
+        return ['nombre' => $n, 'poids_kg' => $n > 0 && (int) $r['peses'] === $n ? round((int) $r['grammes'] / 1000, 1) : null];
+    }
+
+    /** @param list<array<string, mixed>> $points */
+    private function aDesColis(array $points, string $date): bool
+    {
+        foreach ($points as $p) {
+            if ($this->colisDuPoint((string) $p['lieu_id'], $date) !== null) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // ------------------------------------------------------------------ Aperçu et génération
@@ -398,11 +435,17 @@ final class LettreVoitureService
         }
         $exiger('expediteur_nom', 'Nom de l’expéditeur');
         $exiger('chargement_adresse', 'Adresse de chargement');
-        $exiger('marchandise_nature', 'Nature de la marchandise');
+        if (!$this->aDesColis($points, substr((string) $aff['date'], 0, 10))) {
+            $exiger('marchandise_nature', 'Nature de la marchandise');
+        }
         $exiger('conducteur_nom', 'Nom du conducteur');
         $exiger('immatriculation', 'Immatriculation du véhicule');
 
         $dest = [];
+        $avecColis = false;
+        // Unité comptée : celle de l'activité de la tournée, sinon de l'entreprise.
+        $activite = $tournee['activite'] ?? $this->ligne('SELECT activite FROM entreprises WHERE id = ?', [$this->entrepriseId])['activite'] ?? null;
+        $definition = ConfigurationLivraison::definitionPour($this->pdo, $this->entrepriseId, $activite);
         $totalCagettes = 0;
         $totalPoids = 0.0;
         $poidsConnu = true;
@@ -413,8 +456,17 @@ final class LettreVoitureService
             $cagSource = $cagInfo['source'];
             $poids = $quantites[$lieuId]['poids_kg'] ?? null;
             $poids = ($poids !== null && $poids !== '' && is_numeric($poids)) ? round((float) $poids, 1) : null;
+            // V1.7.0.1 : les colis du point donnent la quantité et le poids ; la saisie reste prioritaire.
+            $colis = $this->colisDuPoint($lieuId, substr((string) $aff['date'], 0, 10));
+            if ($colis !== null) {
+                $avecColis = true;
+                if ($cagSource !== 'saisie') {
+                    [$nb, $cagSource] = [$colis['nombre'], 'colis'];
+                }
+                $poids ??= $colis['poids_kg'];
+            }
             if ($nb === null) {
-                $manquants[] = ['champ' => 'cagettes', 'libelle' => 'Nombre de cagettes pour ' . $pt['nom'], 'ou' => 'quantite', 'lieu_id' => $lieuId];
+                $manquants[] = ['champ' => 'cagettes', 'libelle' => 'Nombre de ' . $definition['unite']['pluriel'] . ' pour ' . $pt['nom'], 'ou' => 'quantite', 'lieu_id' => $lieuId];
             } else {
                 $totalCagettes += $nb;
             }
@@ -443,7 +495,7 @@ final class LettreVoitureService
         $prevue = false;
         if ($tournee !== null) {
             try {
-                $c = $this->ligne("SELECT fin FROM chargements WHERE entreprise_id = ? AND tournee_id = ? AND statut = 'valide' AND fin IS NOT NULL", [$this->entrepriseId, (string) $tournee['id']]);
+                $c = $this->ligne("SELECT fin FROM chargements WHERE entreprise_id = ? AND tournee_id = ? AND type = 'depart' AND statut = 'valide' AND fin IS NOT NULL", [$this->entrepriseId, (string) $tournee['id']]);
                 $prise = $c['fin'] ?? null;
             } catch (\PDOException) {
                 $prise = null;
@@ -478,6 +530,24 @@ final class LettreVoitureService
             'total_cagettes' => $totalCagettes,
             'total_poids_kg' => $poidsConnu ? round($totalPoids, 1) : null,
         ];
+        // Seulement quand le texte change : les lettres déjà établies restent identiques.
+        if (empty($definition['enseigne'])) {
+            $donnees['numero_libelle'] = 'Point';
+        }
+        if ($definition['unite']['nature'] === 'palette') {
+            $donnees['unite'] = 'palettes';
+            if ($avecColis) {
+                $donnees['nature'] = trim((string) ($donnees['nature'] ?? '')) !== '' ? $donnees['nature'] : 'Palettes';
+            }
+            $avecColis = false;
+        }
+        if (!$avecColis && $definition['unite']['nature'] === 'colis') {
+            $donnees['unite'] = 'colis';
+        }
+        if ($avecColis) {
+            $donnees['unite'] = 'colis';
+            $donnees['nature'] = trim((string) ($donnees['nature'] ?? '')) !== '' ? $donnees['nature'] : 'Colis';
+        }
 
         return [
             'donnees' => $donnees,
@@ -566,7 +636,44 @@ final class LettreVoitureService
             throw $e;
         }
 
+        $this->noterReserves($tournee['id'] ?? null, $lieuId);
+
         return $this->publique($this->ligne('SELECT * FROM lettres_voiture WHERE entreprise_id = ? AND id = ?', [$this->entrepriseId, $id]) ?? []);
+    }
+
+    /** V1.7.0.4 — Les réserves déjà signées figurent sur la lettre qui vient d'être créée. */
+    private function noterReserves(?string $tourneeId, ?string $lieuId): void
+    {
+        if ($tourneeId === null || !SignalementsRepository::reservesPretes($this->pdo)) {
+            return;
+        }
+        $depot = SignalementsRepository::pourTournee($this->pdo, $this->entrepriseId, true);
+        foreach ($this->reservesSignees($tourneeId) as $r) {
+            if ($lieuId === null || $r['lieu_id'] === $lieuId) {
+                $depot->noterLettre($r['id']);
+            }
+        }
+    }
+
+    /** @return list<array{id: string, lieu_id: string, libelle: string, code: string, description: string}> */
+    private function reservesSignees(string $tourneeId): array
+    {
+        if (!SignalementsRepository::reservesPretes($this->pdo)) {
+            return [];
+        }
+
+        return array_map(static fn (array $s): array => [
+            'id' => (string) $s['id'],
+            'lieu_id' => (string) $s['lieu_id'],
+            'libelle' => (string) $s['motif'],
+            'code' => implode(', ', json_decode((string) ($s['bacs'] ?? '[]'), true) ?: []),
+            'description' => (string) $s['note'],
+        ], $this->lignes(
+            "SELECT s.id, a.lieu_id, s.motif, s.bacs, s.note FROM signalements s
+             JOIN arrets a ON a.id = s.arret_id AND a.entreprise_id = s.entreprise_id
+             WHERE s.entreprise_id = ? AND s.type = 'reserve' AND a.tournee_id = ? ORDER BY s.releve_le, s.id",
+            [$this->entrepriseId, $tourneeId]
+        ));
     }
 
     private function arretDuPoint(?array $tournee, string $lieuId): ?string
@@ -700,6 +807,11 @@ final class LettreVoitureService
         } catch (\PDOException) {
             return $resultat;
         }
+        // Réserves lues au moment du PDF, comme la signature : ni dans `donnees`, ni dans l'empreinte.
+        $reserves = [];
+        foreach ($this->reservesSignees($tourneeId) as $reserve) {
+            $reserves[$reserve['lieu_id']][] = $reserve;
+        }
         foreach ($rows as $r) {
             $lieu = (string) $r['lieu_id'];
             $heure = $r['verrouille_le'] ?? $r['fin_sur_place'];
@@ -709,7 +821,7 @@ final class LettreVoitureService
             $signature = null;
             $signatureMediaId = null;
             if (!empty($r['livraison_id'])) {
-                $m = $this->ligne("SELECT id, chemin FROM medias WHERE entreprise_id = ? AND livraison_id = ? AND type = 'signature' AND chemin IS NOT NULL ORDER BY pris_le DESC LIMIT 1", [$this->entrepriseId, (string) $r['livraison_id']]);
+                $m = $this->signatureDeReception((string) $r['livraison_id']);
                 $chemin = is_string($m['chemin'] ?? null) ? str_replace('\\', '/', (string) $m['chemin']) : '';
                 if ($chemin !== '' && !str_contains($chemin, '..') && $this->mediaRacine !== '' && is_file($this->mediaRacine . '/' . ltrim($chemin, '/'))) {
                     $signature = $this->mediaRacine . '/' . ltrim($chemin, '/');
@@ -722,9 +834,45 @@ final class LettreVoitureService
                 'livree' => ($r['statut'] ?? null) === 'verrouillee' || $r['fin_sur_place'] !== null,
                 'signature_fichier' => $signature,
                 'signature_media_id' => $signatureMediaId,
+                'reserves' => $reserves[$lieu] ?? [],
             ];
         }
 
         return $resultat;
+    }
+
+    /**
+     * La signature du destinataire : celle dont l'action est du bloc « signature » de la définition
+     * de la livraison, jamais celle d'un bac surveillé. Null tant qu'elle n'est pas reçue.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function signatureDeReception(string $livraisonId): ?array
+    {
+        $proto = $this->ligne(
+            'SELECT p.definition FROM livraisons l JOIN protocoles p ON p.id = l.protocole_id AND p.entreprise_id = l.entreprise_id
+             WHERE l.entreprise_id = ? AND l.id = ?',
+            [$this->entrepriseId, $livraisonId]
+        );
+        $definition = json_decode((string) ($proto['definition'] ?? ''), true);
+        $filtres = [];
+        $parametres = [$this->entrepriseId, $livraisonId];
+        foreach (is_array($definition) ? $definition['etapes'] ?? [] : [] as $etape) {
+            foreach ($etape['actions'] ?? [] as $action) {
+                if (($action['bloc'] ?? '') === 'signature') {
+                    $filtres[] = '(etape = ? AND action = ?)';
+                    array_push($parametres, (string) ($etape['code'] ?? ''), (string) ($action['code'] ?? ''));
+                }
+            }
+        }
+        if ($filtres === []) {
+            return null;
+        }
+
+        return $this->ligne(
+            "SELECT id, chemin FROM medias WHERE entreprise_id = ? AND livraison_id = ? AND type = 'signature' AND chemin IS NOT NULL
+             AND (" . implode(' OR ', $filtres) . ') ORDER BY pris_le DESC LIMIT 1',
+            $parametres
+        ) ?: null;
     }
 }

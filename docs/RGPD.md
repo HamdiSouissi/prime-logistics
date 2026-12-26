@@ -105,3 +105,43 @@ pour qu'un essai ne soit pas ouvert deux fois.
 voit la liste des entreprises, leurs comptes (nom, e-mail, rôle, dernière visite) et
 leur forfait. Il ne voit ni les tournées, ni les points, ni les preuves. Chacune de
 ses actions est journalisée et signalée par e-mail aux personnes concernées.
+
+## Colis (V1.7.0.1)
+
+- Données des destinataires : nom, adresse, téléphone et informations du point ; code, contenu et poids des colis ; statut, motif, note et heure de remise ; précision de remise (voisin, relais, endroit) ; nom, signature et photo de dépôt quand le mode de remise les demande.
+- Conservation : les colis de plus de 12 mois sont supprimés par `php scripts/purge.php` (option `--mois`). Les photos et signatures suivent la durée de conservation des photos.
+- Les points de livraison ne sont pas effacés automatiquement : un destinataire qui le demande est traité à la main (archivage puis suppression du point).
+
+## Restauration / CHR et consignes (V1.7.0.2)
+
+- Données : températures relevées, décision du client et note ; quantités livrées et motifs d'écart ; nom et fonction de la personne qui signe, signature ou photos de dépose ; pour chaque client, les contenants livrés et repris (tournée, nom du chauffeur ou de la personne qui corrige, note de correction).
+- Conservation : les photos et signatures suivent la durée de conservation des photos. Les mouvements de consignes sont gardés tant que l'entreprise existe, pour que le solde reste juste ; ils sont supprimés avec l'entreprise. Si un point ou une livraison est supprimé, le mouvement perd son rattachement.
+- Accès : soldes et mouvements réservés à l'administrateur et au dispatcher ; le chauffeur ne reçoit que les soldes des clients de sa tournée.
+
+## Pharmacie & santé (V1.7.0.3)
+
+- Données : bacs (code, zone, surveillé ou non, scellés, statut) ; températures relevées et photos du thermomètre ; nom, qualité et signature du réceptionnaire, et seconde signature pour un bac surveillé ; signalements (point, tournée, chauffeur, valeur, décision, note, suite donnée, nom de la personne qui clôt).
+- Aucun nom de médicament ni de patient n'est demandé.
+- Conservation : les fiches (bacs, noms, signatures de réception) et les signalements sont gardés 5 ans (réglable : 5, 6, 8 ou 10 ans), à fixer avec le pharmacien responsable ; les photos suivent la durée de conservation des photos. `php scripts/purge.php` et `php scripts/purge-medias.php` appliquent ces durées.
+- Accès : signalements réservés à l'administrateur et au dispatcher ; le chauffeur voit ceux de ses livraisons sur la fiche.
+
+## Messagerie palettes (V1.7.0.4)
+
+- Données : palettes (code, poids, statut) ; heures d’arrivée, de mise à quai et de début du déchargement ; numéro de quai ; réserves (type, description, photo de la marchandise, chauffeur, suite donnée, nom de la personne qui clôt) ; supports livrés et repris par client ; nom et fonction de la personne qui signe, signature.
+- Les photos de réserves montrent la marchandise : ne pas y cadrer de personne. Une photo liée à une réserve non close n’est pas purgée ; les autres suivent la durée de conservation des photos.
+- Accès : réserves et soldes réservés à l’administrateur et au dispatcher ; le chauffeur voit les réserves de ses livraisons sur la fiche.
+
+
+## Collecte & enlèvement (V1.7.0.5)
+
+- Données : demandes d'enlèvement (expéditeur, créneau, consigne, adresse e-mail de l'expéditeur, contenu et poids) ; unités collectées (code, état à l'enlèvement et au déchargement au dépôt, note) ; état de l'emballage, défauts et photos ; nom et signature de l'expéditeur ; bordereaux de prise en charge (numéro, instantané des unités, adresse e-mail destinataire, état d'envoi) ; écarts au dépôt (type, note, suite donnée, nom de la personne qui clôt).
+- Conservation : un bordereau est lié à sa livraison (`ON DELETE CASCADE`) et est supprimé automatiquement avec elle (suppression d'historique ou suppression de l'entreprise). Les unités suivent la durée de purge des unités (12 mois par défaut via `php scripts/purge.php`), les écarts clos suivent la durée de conservation des fiches (un écart ouvert n'est jamais purgé), et les photos/signatures suivent `photos_conservation_j`.
+- Accès : demandes, bordereaux et écarts réservés à l'administrateur et au dispatcher (strictement cloisonnés par entreprise) ; le chauffeur ne voit que les enlèvements et bordereaux de ses tournées.
+
+
+---
+
+# V1.7.0.6 — Activité « Personnalisé »
+
+- **Responsabilité des questions** : l'administrateur choisit librement les questions et preuves demandées à ses chauffeurs dans son déroulé ; il répond des données personnelles qu'il décide d'y collecter.
+- **Suppression avec l'entreprise** : les tables `deroules_brouillons` et `deroules_versions` sont liées à `entreprises (id)` avec `ON DELETE CASCADE` et disparaissent automatiquement lors de la suppression de l'entreprise.

@@ -7,6 +7,8 @@ import { getPlaces, putPlace, makeId, normalizeSearchKey } from './storage.js';
 import { show } from './ui/island.js';
 import { splitLabel } from './ui/clarte.js';
 import { normalizeContact, normalizePlaceName, proposePlaceName } from './v11.js';
+import { libelleTypePoint, estOuvert, libelleActivite, motUnite, uniteActivite } from './activite-config.js';
+import { dateLocaleIso } from './ui/format.js';
 
 const LOT = 10;
 const ESSAIS_429 = 3;
@@ -145,9 +147,19 @@ export async function startImport(file) {
     return;
   }
 
-  const rows = await localiserLignes(payload.rows, (done) => {
-    show({ icon: 'info', title: `Localisation ${done}/${payload.rows.length}`, duration: 12000 });
-    setState({ importProgress: { filename: payload.filename ?? file.name, phase: 'localisation', done, total: payload.rows.length } });
+  // V1.7.0.1 : une ligne = un colis ; on localise une fois par destinataire.
+  const avecColis = estOuvert('unites') && payload.rows.some((row) => row.code_colis || row.code_erreur);
+  const lignes = avecColis ? regrouperColis(payload.rows) : payload.rows;
+  if (avecColis && lignes.length > 500) {
+    const message = '500 destinataires au plus par fichier. Séparez-le en deux.';
+    show({ icon: 'close', title: message, duration: 6000 });
+    setState({ importProgress: null });
+    showToast(message);
+    return;
+  }
+  const rows = await localiserLignes(lignes, (done) => {
+    show({ icon: 'info', title: `Localisation ${done}/${lignes.length}`, duration: 12000 });
+    setState({ importProgress: { filename: payload.filename ?? file.name, phase: 'localisation', done, total: lignes.length } });
   });
 
   const found = rows.filter((row) => row.status === 'found').length;
@@ -162,9 +174,41 @@ export async function startImport(file) {
       rowCount: payload.count,
       tourName,
       rows,
+      avecColis,
+      zonesEnErreur: avecColis ? payload.rows.filter((row) => 'zone' in row && !row.zone)
+        .map((row) => ({ code: row.code_colis || '—', nom: row.name || row.address, saisie: row.zone_saisie ?? '' })) : [],
+      codesEnErreur: avecColis ? payload.rows.filter((row) => row.code_erreur)
+        .map((row) => ({ nom: row.name || row.address, message: row.code_erreur })) : [],
+      dateColis: avecColis ? demainIso() : null,
     },
     fitToken: getState().fitToken + 1,
   });
+}
+
+function demainIso() {
+  return dateLocaleIso(1);
+}
+
+/** Regroupe les lignes de même nom et même adresse : un point, sa liste de colis. */
+function regrouperColis(rows) {
+  const groupes = new Map();
+  for (const row of rows) {
+    const cle = `${cleAdresse(row.name)}|${cleAdresse(row.address)}`;
+    let groupe = groupes.get(cle);
+    if (!groupe) {
+      groupe = { ...row, colis: [] };
+      groupes.set(cle, groupe);
+    }
+    // Zone inconnue : le bac est écarté et listé en erreur sur l'écran d'import.
+    if ('zone' in row && !row.zone) continue;
+    // Code illisible : la palette n'est pas ajoutée, le point si.
+    if (row.code_erreur) continue;
+    groupe.colis.push({
+      code: row.code_colis ?? '', libelle: row.contenu ?? '', poids_g: row.poids_g ?? null,
+      ...('zone' in row ? { zone: row.zone, surveille: Boolean(row.surveille) } : {}),
+    });
+  }
+  return [...groupes.values()];
 }
 
 async function pause(ms) {
@@ -409,7 +453,9 @@ async function importerSurServeur(review, valid) {
   let bilan;
   try {
     bilan = await apiRequest('places.import', {
+      ...(review.avecColis ? { date_colis: review.dateColis } : {}),
       lignes: valid.map((row) => ({
+        ...(review.avecColis ? { colis: row.colis ?? [] } : {}),
         tournee: row.tour ?? null,
         nom: normalizePlaceName(row.place.nom || row.name || row.proposedName),
         numero: row.numero ?? null,
@@ -454,6 +500,26 @@ async function importerSurServeur(review, valid) {
     bilan.archives_ignores > 0 ? `${bilan.archives_ignores} archivé${bilan.archives_ignores > 1 ? 's' : ''} ignoré${bilan.archives_ignores > 1 ? 's' : ''}` : '',
   ].filter(Boolean).join(' · ');
   show({ icon: 'check', title: `${total} point${total > 1 ? 's' : ''} importé${total > 1 ? 's' : ''}`, detail: details, duration: 4000 });
+  if (review.avecColis) await proposerEcranColis(bilan, review.dateColis);
+}
+
+/** Bilan des colis, avec un bouton vers l'écran Colis à la date importée. */
+async function proposerEcranColis(bilan, date) {
+  const { ouvrirAlerte } = await import('./ui/lg-alert.js');
+  const doublons = bilan.colis_doublons ?? [];
+  const sansPoint = bilan.colis_sans_point ?? [];
+  const lignes = [
+    doublons.length ? `${doublons.length} code${doublons.length > 1 ? 's' : ''} déjà présent${doublons.length > 1 ? 's' : ''} ce jour-là : ${doublons.slice(0, 5).join(', ')}${doublons.length > 5 ? '…' : ''}` : '',
+    sansPoint.length ? `${sansPoint.length} ${motUnite(sansPoint.length)} non ajouté${sansPoint.length > 1 ? 's' : ''} : point archivé.` : '',
+  ].filter(Boolean);
+  ouvrirAlerte({
+    titre: `${bilan.colis_crees ?? 0} ${motUnite(bilan.colis_crees ?? 0)} ajouté${(bilan.colis_crees ?? 0) > 1 ? 's' : ''}`,
+    message: lignes.join(' ') || null,
+    boutons: [
+      { libelle: 'Plus tard', role: 'cancel' },
+      { libelle: `Voir les ${uniteActivite().pluriel}`, onClick: () => { void import('./screens/colis.js').then((m) => m.ouvrirColis(date)); } },
+    ],
+  });
 }
 
 function samePoint(a, b) {
@@ -523,7 +589,7 @@ export function historyExportTable(tours, placesById = new Map(), options = {}) 
         stop.nom || known?.nom || splitLabel(stop.label ?? '')[0],
         stop.numero || known?.numero || '',
         stop.label ?? '',
-        (known?.type ?? stop.type) === 'boutique' ? 'Boutique' : 'Magasin',
+        (known?.type ?? stop.type) === 'boutique' ? libelleTypePoint('boutique') : libelleTypePoint('magasin'),
         known?.enseigne ?? stop.enseigne ?? '',
         windowText(known?.window ?? stop.window),
         timeLabel(eta),
@@ -567,5 +633,5 @@ function windowText(win) {
 }
 
 function statusLabel(status) {
-  return { done: 'Livrée', failed: 'Échec', skipped: 'Passé' }[status] ?? '';
+  return { done: libelleActivite('fait_singulier', 'Livrée'), failed: 'Échec', skipped: 'Passé' }[status] ?? '';
 }

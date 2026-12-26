@@ -180,8 +180,17 @@ final class SuppressionHistoriqueService
             "SELECT id FROM chargements WHERE tournee_id = ? AND entreprise_id = ? AND statut = 'valide' FOR UPDATE"
         );
         $charg->execute([$tourneeId, $this->entrepriseId]);
+        if ($charg->fetchColumn() !== false) {
+            return true;
+        }
+        // V1.7.0.3 : une tournée qui porte un signalement se garde.
+        if (!\PrimeLogistics\Repositories\SignalementsRepository::tablePresente($this->pdo)) {
+            return false;
+        }
+        $signal = $this->pdo->prepare('SELECT id FROM signalements WHERE tournee_id = ? AND entreprise_id = ? FOR UPDATE');
+        $signal->execute([$tourneeId, $this->entrepriseId]);
 
-        return $charg->fetchColumn() !== false;
+        return $signal->fetchColumn() !== false;
     }
 
     /** Supprime les lignes `medias` de la tournée (livraisons et chargement) et retient leurs fichiers. */
@@ -227,7 +236,7 @@ final class SuppressionHistoriqueService
     {
         $stmt = $this->pdo->prepare(
             'SELECT t.id, t.affectation_id, t.tournee_type_id, t.chauffeur_id, t.date, t.statut, t.fin_reelle,
-                    t.tournee_type_nom, tt.nom AS type_nom, tt.ponctuelle
+                    t.tournee_type_nom, ' . \PrimeLogistics\Repositories\TourneesRepository::SQL_NOM . ' AS type_nom, tt.ponctuelle
              FROM tournees t
              LEFT JOIN tournees_types tt ON tt.id = t.tournee_type_id AND tt.entreprise_id = t.entreprise_id
              WHERE t.entreprise_id = ? AND t.id = ?'
@@ -258,7 +267,7 @@ final class SuppressionHistoriqueService
     {
         $stmt = $this->pdo->prepare(
             'SELECT t.id, t.affectation_id, t.tournee_type_id, t.chauffeur_id, t.date, t.statut, t.fin_reelle,
-                    t.tournee_type_nom, tt.nom AS type_nom, tt.ponctuelle
+                    t.tournee_type_nom, ' . \PrimeLogistics\Repositories\TourneesRepository::SQL_NOM . ' AS type_nom, tt.ponctuelle
              FROM tournees t
              LEFT JOIN tournees_types tt ON tt.id = t.tournee_type_id AND tt.entreprise_id = t.entreprise_id
              WHERE t.entreprise_id = ? AND t.affectation_id = ?

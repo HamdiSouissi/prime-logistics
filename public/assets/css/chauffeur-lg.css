@@ -1554,7 +1554,8 @@ body.lg-chauffeur .sheet.pl-sheet .pl-group:has(.pl-swipe) { background: #F6F6F8
 
 /* Pied et barre de titre collés : assez opaques pour ne pas laisser lire la liste dessous. */
 body.lg-chauffeur .sheet.pl-sheet > .sheet-footer.pl-footer,
-body.lg-chauffeur .sheet.pl-sheet > .pl-head {
+body.lg-chauffeur .sheet.pl-sheet > .pl-head,
+body.lg-chauffeur:is([data-ch-ecran="failure"], [data-ch-ecran="summary"]) .sheet.pl-sheet > .sheet-scroll.pl-scroll {
   background: rgba(243, 243, 246, .94);
 }
 

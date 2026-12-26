@@ -36,6 +36,7 @@ import { synchroniserCarnetLieux } from '../v11.js';
 import {
   construireSectionArchives, creerActionsArchive,
 } from '../ui/lg-archived-places.js';
+import { libelleTypePoint, compteType } from '../activite-config.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const CLE_REBOND_TT = 'pl_rep_tt_nudge';
@@ -733,7 +734,7 @@ function renduEtape1(body) {
       className: `rep-summary__txt ${depasseMax ? 'is-error' : ''}`,
       text: depasseMax
         ? '99 points maximum par répartition'
-        : `${nbTotal} point${nbTotal > 1 ? 's' : ''} · ${nbMag} magasin${nbMag > 1 ? 's' : ''} · ${nbBout} boutique${nbBout > 1 ? 's' : ''} · ${formaterDureeMin(dureeSurPlaceMin)} sur place`,
+        : `${nbTotal} point${nbTotal > 1 ? 's' : ''} · ${compteType(nbMag, 'magasin')} · ${compteType(nbBout, 'boutique')} · ${formaterDureeMin(dureeSurPlaceMin)} sur place`,
     }),
   ]);
   if (nbTotal > 0) {
@@ -942,7 +943,7 @@ function renduEtape1(body) {
       for (const p of actifs) {
         const pid = String(p.id);
         const coche = rep.selectedPointIds.has(pid);
-        const labelType = p.type === 'boutique' ? 'Boutique' : 'Magasin';
+        const labelType = libelleTypePoint(p.type);
         const ligne = el('label', { className: 'rep-check-row' }, [
           el('input', {
             className: 'rep-cb',
@@ -1799,6 +1800,13 @@ function renduEtape4(body) {
 }
 
 /* ----------------------------------------------------------- Rendu global */
+
+/** V1.7.0.1 : ouvre la répartition à une date, avec ces points déjà cochés. */
+export function preparerRepartition(date, pointIds) {
+  reinitialiser();
+  rep.date = date;
+  rep.selectedPointIds = new Set((pointIds ?? []).map(String));
+}
 
 export function quitterRepartition() {
   desactiverLasso();

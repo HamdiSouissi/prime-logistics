@@ -1,6 +1,7 @@
 // V1.4 — Composants DOM communs et gestion de feuilles modales (préfixe lv-).
 import { el } from '../ui/dom.js';
 import { trapFocus } from '../ui/focus-trap.js';
+import { libelleTypePoint, motUnite, titreUnite, uniteActivite } from '../activite-config.js';
 
 // Constantes SVG validées (§3.2) — uniquement des chaînes internes, jamais de données externes.
 const SVG_CAMERA = '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>';
@@ -9,6 +10,16 @@ const SVG_CADENAS = '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="
 const SVG_LOUPE = '<path d="M20 20l-4-4"/><circle cx="11" cy="11" r="7"/>';
 const SVG_SCANNER = '<path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3"/><path d="M8 9v6M11 9v6M14 9v6M16 9v6"/>';
 const SVG_PLUS = '<path d="M12 5v14M5 12h14"/>';
+const SVG_MOINS = '<path d="M5 12h14"/>';
+const SVG_GRIP = '<circle cx="9" cy="6" r="1.2"/><circle cx="15" cy="6" r="1.2"/><circle cx="9" cy="12" r="1.2"/><circle cx="15" cy="12" r="1.2"/><circle cx="9" cy="18" r="1.2"/><circle cx="15" cy="18" r="1.2"/>';
+const SVG_POINTS = '<circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/>';
+const SVG_OEIL = '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z"/><circle cx="12" cy="12" r="3"/>';
+const SVG_HORLOGE = '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>';
+const SVG_POUBELLE = '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>';
+const SVG_COPIE = '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>';
+const SVG_THERMO = '<path d="M14 14.8V5a2 2 0 1 0-4 0v9.8a4 4 0 1 0 4 0z"/>';
+const SVG_STYLO = '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>';
+const SVG_LISTE = '<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>';
 const SVG_FERMER = '<path d="M6 6l12 12M18 6L6 18"/>';
 const SVG_CHEVRON_DROIT = '<path d="M9 5l7 7-7 7"/>';
 const SVG_CHEVRON_BAS = '<path d="M6 9l6 6 6-6"/>';
@@ -18,6 +29,9 @@ const SVG_EXCEL = '<path d="M6 3h9l4 4v14H6z"/><path d="M12 10v7M9 14l3 3 3-3"/>
 const SVG_FLECHE_HAUT = '<path d="M12 19V5M6 11l6-6 6 6"/>';
 const SVG_PAUSE = '<path d="M9 6v12M15 6v12"/>';
 const SVG_ALERTE = '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5h.01"/>';
+
+const SVG_ENTREPOT = '<path d="M3 20V8l9-4 9 4v12M7 20v-8h10v8M7 16h10"/>';
+const SVG_COLIS = '<path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/>';
 
 export function iconeLv(type, { taille = 16, couleur = 'currentColor', epaisseur = null, ariaLabel = null } = {}) {
   const gabarit = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -39,11 +53,22 @@ export function iconeLv(type, { taille = 16, couleur = 'currentColor', epaisseur
   let sw = epaisseur ?? 2;
   switch (type) {
     case 'camera': corps = SVG_CAMERA; sw = epaisseur ?? 1.9; break;
-    case 'coche': corps = SVG_COCHE; sw = epaisseur ?? 3.5; break;
+    case 'coche':
+    case 'check': corps = SVG_COCHE; sw = epaisseur ?? 3.5; break;
     case 'cadenas': corps = SVG_CADENAS; sw = epaisseur ?? 2.2; break;
     case 'loupe': corps = SVG_LOUPE; sw = epaisseur ?? 2.2; break;
     case 'scanner': corps = SVG_SCANNER; sw = epaisseur ?? 2; break;
     case 'plus': corps = SVG_PLUS; sw = epaisseur ?? 2.6; break;
+    case 'moins': corps = SVG_MOINS; sw = epaisseur ?? 2.6; break;
+    case 'grip': corps = SVG_GRIP; sw = epaisseur ?? 2; break;
+    case 'points': corps = SVG_POINTS; sw = epaisseur ?? 2; break;
+    case 'oeil': corps = SVG_OEIL; sw = epaisseur ?? 2; break;
+    case 'horloge': corps = SVG_HORLOGE; sw = epaisseur ?? 2; break;
+    case 'poubelle': corps = SVG_POUBELLE; sw = epaisseur ?? 2; break;
+    case 'copie': corps = SVG_COPIE; sw = epaisseur ?? 2; break;
+    case 'thermo': corps = SVG_THERMO; sw = epaisseur ?? 2; break;
+    case 'stylo': corps = SVG_STYLO; sw = epaisseur ?? 2; break;
+    case 'liste': corps = SVG_LISTE; sw = epaisseur ?? 2; break;
     case 'fermer': corps = SVG_FERMER; sw = epaisseur ?? 2.8; break;
     case 'chevron-droit': corps = SVG_CHEVRON_DROIT; sw = epaisseur ?? 2.6; break;
     case 'chevron-bas': corps = SVG_CHEVRON_BAS; sw = epaisseur ?? 2.6; break;
@@ -53,6 +78,8 @@ export function iconeLv(type, { taille = 16, couleur = 'currentColor', epaisseur
     case 'fleche-haut': corps = SVG_FLECHE_HAUT; sw = epaisseur ?? 2.4; break;
     case 'pause': corps = SVG_PAUSE; sw = epaisseur ?? 2.4; break;
     case 'alerte': corps = SVG_ALERTE; sw = epaisseur ?? 2.2; break;
+    case 'colis': corps = SVG_COLIS; sw = epaisseur ?? 2; break;
+    case 'entrepot': corps = SVG_ENTREPOT; sw = epaisseur ?? 2; break;
     default: corps = '';
   }
   gabarit.setAttribute('stroke-width', String(sw));
@@ -70,7 +97,8 @@ export function formaterCode(code) {
 }
 
 export function normaliserCode(code) {
-  return String(code ?? '').replace(/\s+/g, '');
+  // Espaces et caractères de contrôle retirés : les codes GS1 des DataMatrix se comparent bruts.
+  return String(code ?? '').replace(/[\s\u0000-\u001F\u007F-\u009F]+/g, '');
 }
 
 export function formaterTemp(temp) {
@@ -129,18 +157,22 @@ function iconePastille(chemin) {
  * V1.5 : pastilles du point sous le titre de la livraison — numéro du magasin et nombre de cagettes.
  * `cagettes` = null : non renseigné (pastille grise).
  */
-export function pastillesPoint({ numero = null, type = 'magasin', cagettes = null } = {}) {
+export function pastillesPoint({ numero = null, type = 'magasin', cagettes = null, colis = null } = {}) {
   const num = numero ? String(numero).trim() : '';
-  const texteNum = num || (type === 'boutique' ? 'Boutique' : '');
+  const texteNum = num || (type === 'boutique' ? libelleTypePoint('boutique') : '');
   const n = Number.isFinite(Number(cagettes)) && cagettes !== null && cagettes !== '' ? Number(cagettes) : null;
   return el('div', { className: 'lv-pastilles' }, [
     texteNum ? el('span', { className: 'lv-pastille' }, [
       iconePastille('M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-5h4v5'),
       el('span', { text: num ? `N° ${num}` : texteNum }),
     ]) : null,
-    el('span', { className: `lv-pastille lv-pastille--cag${n === null ? ' lv-pastille--vide' : ''}` }, [
+    // V1.7.0.1 : avec des colis, leur nombre remplace les cagettes.
+    colis !== null ? el('span', { className: 'lv-pastille lv-pastille--cag' }, [
+      iconePastille('M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10'),
+      el('span', { text: `${colis} ${motUnite(colis)}` }),
+    ]) : el('span', { className: `lv-pastille lv-pastille--cag${n === null ? ' lv-pastille--vide' : ''}` }, [
       iconePastille('M3 8l9-4 9 4v9l-9 4-9-4zM3 8l9 4 9-4M12 12v9'),
-      el('span', { text: n === null ? 'Cagettes non renseignées' : `${n} cagette${n > 1 ? 's' : ''}` }),
+      el('span', { text: n === null ? `${titreUnite()} non ${uniteActivite().nature === 'colis' ? 'renseignés' : 'renseignées'}` : `${n} ${motUnite(n)}` }),
     ]),
   ]);
 }
@@ -151,7 +183,7 @@ export function entetePoint(point, sousTitre = '', { pastilles = null } = {}) {
     return el('div', { style: { padding: '0 4px' } }, [
       el('div', { className: 'lv-ttl', style: { fontSize: '18px', fontWeight: '700' }, text: String(point?.nom ?? '') }),
       sousTitre ? el('div', { className: 'lv-sub', text: sousTitre }) : null,
-      pastillesPoint({ numero: point?.numero, type: point?.type, cagettes: pastilles.cagettes }),
+      pastillesPoint({ numero: point?.numero, type: point?.type, cagettes: pastilles.cagettes, colis: pastilles.colis ?? null }),
     ]);
   }
   return el('div', { style: { display: 'flex', alignItems: 'center', gap: '12px', padding: '0 4px' } }, [
@@ -160,6 +192,23 @@ export function entetePoint(point, sousTitre = '', { pastilles = null } = {}) {
       el('div', { className: 'lv-ttl', style: { fontSize: '18px', fontWeight: '700' }, text: String(point?.nom ?? '') }),
       sousTitre ? el('div', { className: 'lv-sub', text: sousTitre }) : null,
     ]),
+  ]);
+}
+
+/** V1.7.0.1 — En-tête d'un arrêt avec colis : numéro, nom, ligne grise et pastille « N colis ». */
+export function enteteColis({ numero, nom, sous = '', nombre = 0, pastille = null }) {
+  return el('div', { className: 'co-entete' }, [
+    el('span', { className: 'co-rond', text: String(numero ?? '') }),
+    el('div', { className: 'lv-grow' }, [
+      el('div', { className: 'co-entete__nom', text: String(nom ?? '') }),
+      sous ? el('div', { className: 'lv-sub', text: sous }) : null,
+    ]),
+    pastille === false
+      ? null
+      : el('span', { className: 'co-pastille' }, [
+        iconeLv('colis', { taille: 15, couleur: '#0A4A9E' }),
+        el('span', { text: pastille ?? `${nombre} ${motUnite(nombre)}` }),
+      ]),
   ]);
 }
 
@@ -211,8 +260,9 @@ function activerEcouteBarre() {
 
 export function barreEtapes(definition, etats, etapeAffichee, surClic) {
   const etapes = definition?.etapes || [];
+  const nb = Math.max(2, Math.min(6, etapes.length || 4));
   const barre = el('div', {
-    className: `lv-steps${etapes.length === 3 ? ' s3' : ''}`,
+    className: `lv-steps s${nb}`,
     attrs: { role: 'list' },
   });
 
@@ -559,4 +609,139 @@ export function fermerToutesFeuilles() {
 
 export function aFeuilleOuverte() {
   return pileFeuilles.length > 0;
+}
+
+function estContexteBureau() {
+  const b = document.getElementById('bureau-root');
+  return Boolean(b && !b.hidden) && window.innerWidth > 720;
+}
+
+/**
+ * Fenêtre de choix de l'application (remplace window.confirm).
+ * Fermer la fenêtre (croix, Échap ou clic sur le fond) résout avec null.
+ *
+ * @param {{titre: string, message?: string, boutons: Array<{valeur: string, texte: string, ton?: 'principal'|'secondaire'|'danger'}>}} opts
+ * @returns {Promise<string|null>}
+ */
+export function demanderChoix({ titre, message = '', boutons = [] }) {
+  return new Promise((resolve) => {
+    let resolu = false;
+    let entree = null;
+    const finir = (val) => {
+      if (resolu) return;
+      resolu = true;
+      resolve(val);
+    };
+    const entete = enteteFeuille(titre, { fermer: () => fermerFeuille(entree) });
+    const corps = el('div', { className: 'lv-body' }, [
+      message ? el('div', { className: 'lv-sub', text: message }) : null,
+    ]);
+    const pied = el('div', { className: 'lv-foot' }, boutons.map((b) => el('button', {
+      type: 'button',
+      className: b.ton === 'secondaire' ? 'lv-pill w' : (b.ton === 'danger' ? 'lv-pill w red' : 'lv-pill k'),
+      text: b.texte,
+      on: {
+        click: () => {
+          finir(b.valeur);
+          fermerFeuille(entree);
+        },
+      },
+    })));
+    entree = ouvrirFeuille([entete, corps, pied], {
+      label: titre,
+      fermable: true,
+      surFermer: () => finir(null),
+    });
+    entree.sheet.classList.add(estContexteBureau() ? 'co-modale' : 'co-feuille');
+  });
+}
+
+/**
+ * Fenêtre de saisie texte de l'application (remplace window.prompt).
+ * Fermer ou annuler résout avec null.
+ *
+ * @param {{titre: string, message?: string, label?: string, valeur?: string, placeholder?: string, type?: string, maxlength?: number, texteValider?: string, valider?: (v: string) => string|null}} opts
+ * @returns {Promise<string|null>}
+ */
+export function demanderTexte({
+  titre,
+  message = '',
+  label = '',
+  valeur = '',
+  placeholder = '',
+  type = 'text',
+  maxlength = 200,
+  texteValider = 'Valider',
+  valider = null,
+}) {
+  return new Promise((resolve) => {
+    let resolu = false;
+    let entree = null;
+    const finir = (val) => {
+      if (resolu) return;
+      resolu = true;
+      resolve(val);
+    };
+
+    const input = el('input', {
+      className: 'co-champ',
+      attrs: {
+        type,
+        maxlength: String(maxlength),
+        placeholder,
+        ...(type === 'email' ? { inputmode: 'email', autocomplete: 'email' } : {}),
+      },
+    });
+    input.value = String(valeur ?? '');
+    const erreurEl = el('div', { className: 'en-erreur-champ' });
+    const btnOk = el('button', { type: 'button', className: 'lv-pill k', text: texteValider });
+
+    const maj = () => {
+      const v = input.value.trim();
+      const err = valider ? valider(v) : (v === '' ? 'Champ requis.' : null);
+      erreurEl.textContent = v !== '' && err ? err : '';
+      btnOk.disabled = Boolean(err);
+      btnOk.className = `lv-pill ${btnOk.disabled ? 'off' : 'k'}`;
+    };
+    const soumettre = () => {
+      const v = input.value.trim();
+      const err = valider ? valider(v) : (v === '' ? 'Champ requis.' : null);
+      if (err) {
+        erreurEl.textContent = err;
+        return;
+      }
+      finir(v);
+      fermerFeuille(entree);
+    };
+    input.addEventListener('input', maj);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !btnOk.disabled) {
+        e.preventDefault();
+        soumettre();
+      }
+    });
+    btnOk.addEventListener('click', soumettre);
+    maj();
+
+    const entete = enteteFeuille(titre, { fermer: () => fermerFeuille(entree) });
+    const corps = el('div', { className: 'lv-body' }, [
+      message ? el('div', { className: 'lv-sub', text: message }) : null,
+      el('label', { className: 'co-bloc' }, [
+        label ? el('span', { className: 'en-lbl', text: label }) : null,
+        input,
+        erreurEl,
+      ]),
+    ]);
+    const pied = el('div', { className: 'lv-foot' }, [
+      el('button', { type: 'button', className: 'lv-pill w', text: 'Annuler', on: { click: () => fermerFeuille(entree) } }),
+      btnOk,
+    ]);
+    entree = ouvrirFeuille([entete, corps, pied], {
+      label: titre,
+      fermable: true,
+      surFermer: () => finir(null),
+    });
+    entree.sheet.classList.add(estContexteBureau() ? 'co-modale' : 'co-feuille');
+    window.setTimeout(() => input.focus(), 20);
+  });
 }

@@ -1972,3 +1972,23 @@ button.pl-chevron { padding: 0; border: 0; }
 .va-modal--clarte .lg-edit-map-btn.is-active { background: #0A0A0A; color: #FFFFFF; }
 .va-modal--clarte .lg-edit-map-btn-ico { display: inline-flex; }
 .va-modal--clarte .lg-edit-map-btn-ico[hidden] { display: none; }
+
+/* V1.7.0.5 — Départ tournée collecte (E1) */
+.en-depart-scroll { display: flex; flex-direction: column; gap: 12px; padding: 12px; }
+.en-tuiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); background: rgba(255,255,255,.68); border-radius: 14px; overflow: hidden; }
+.en-tuile { padding: 10px 12px; }
+.en-tuile + .en-tuile { border-left: .5px solid rgba(0,0,0,.12); }
+.en-tuile small { display: block; font-size: 12px; color: #545458; }
+.en-tuile b { display: block; font-size: 17px; font-weight: 700; color: #1C1C1E; margin-top: 2px; }
+.en-bandeau-depart { padding: 12px 14px; border-radius: 14px; background: #E6F4EA; }
+.en-bandeau-depart__titre { font-weight: 700; color: #1E6B32; font-size: 15px; }
+.en-bandeau-depart__sous { font-size: 13px; color: #24502F; margin-top: 2px; }
+.en-cap-depart { display: flex; justify-content: space-between; padding: 2px 4px; font-size: 12px; font-weight: 600; color: #545458; }
+.en-liste-arrets { background: rgba(255,255,255,.68); border-radius: 14px; overflow: hidden; }
+.en-arret-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; min-height: 54px; }
+.en-arret-row + .en-arret-row { border-top: .5px solid rgba(0,0,0,.1); }
+.en-arret-num { width: 28px; height: 28px; border-radius: 14px; background: #1C1C1E; color: #fff; font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; flex: none; }
+.en-arret-corps { flex: 1; min-width: 0; }
+.en-arret-corps strong { display: block; font-size: 15px; color: #1C1C1E; }
+.en-arret-sub { display: block; font-size: 13px; color: #545458; }
+.en-arret-nb { font-weight: 700; font-size: 15px; color: #1C1C1E; }

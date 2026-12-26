@@ -39,7 +39,7 @@ check('index.php : liquid-glass.css reste dans la coquille', /<link[^>]+liquid-g
 const app = readFileSync(resolve(RACINE, 'public/assets/js/app.js'), 'utf8');
 const ecrans = readdirSync(resolve(RACINE, 'public/assets/js/screens')).filter((f) => f.endsWith('.js'));
 const nonRegistres = ecrans.filter((f) => !app.includes(`screens/${f}`)
-  && !['statistiques-graphiques.js', 'tournee-libre-points.js', 'bureau.js', 'points.js'].includes(f));
+  && !['statistiques-graphiques.js', 'tournee-libre-points.js', 'bureau.js', 'points.js', 'bilan-bacs.js', 'collecte-bureau.js', 'deroule-blocs.js', 'palettes-bureau.js', 'signalements.js'].includes(f));
 check('chaque écran est dans le registre d\'app.js (ou importé par un autre écran)', nonRegistres.length === 0, nonRegistres.join(', '));
 
 // ---------------------------------------------------------------- 2. Navigateur.
@@ -50,7 +50,11 @@ const php = spawn('php', ['-S', `127.0.0.1:${PORT}`, '-t', resolve(RACINE, 'publ
 const arreter = () => { try { if (process.platform === 'win32') spawn('taskkill', ['/pid', String(php.pid), '/T', '/F'], { stdio: 'ignore' }); else php.kill(); } catch { /* déjà arrêté */ } };
 process.on('exit', arreter);
 for (let i = 0; i < 80; i += 1) {
-  try { const r = await fetch(URL_APP); if (r.ok) break; } catch { /* démarrage */ }
+  try {
+    const r = await fetch(URL_APP, { headers: { connection: 'close' } });
+    await r.body?.cancel();
+    if (r.ok) break;
+  } catch { /* démarrage */ }
   await new Promise((r) => setTimeout(r, 250));
 }
 

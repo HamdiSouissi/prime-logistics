@@ -107,7 +107,7 @@ final class Courriels
             . '<h1 style="margin:26px 0 12px;font-family:Jost,Arial,sans-serif;font-weight:400;font-size:32px;line-height:1.15;letter-spacing:-.02em">' . $e($titre) . '</h1>'
             . '<p style="margin:0 0 18px">' . $e($phrase) . '</p>'
             . $tableau
-            . '<a href="' . $e($lien) . '" style="display:inline-block;line-height:50px;padding:0 26px;border-radius:25px;background:#141414;color:#FFFFFF;text-decoration:none;font-weight:600">' . $e($bouton) . '</a>'
+            . ($bouton !== '' ? '<a href="' . $e($lien) . '" style="display:inline-block;line-height:50px;padding:0 26px;border-radius:25px;background:#141414;color:#FFFFFF;text-decoration:none;font-weight:600">' . $e($bouton) . '</a>' : '')
             . ($note !== '' ? '<p style="margin:16px 0 0;font-size:14px;color:#4A4F55">' . $e($note) . '</p>' : '')
             . '<div style="margin-top:56px;padding-top:16px;border-top:1px solid #D9DADC;font-size:13px;color:#4A4F55">'
             . 'Une question ? contact@primevisionsolutions.fr<br>PRIME VISION SOLUTIONS, 25 rue de Ponthieu, 75008 Paris</div>'
@@ -117,7 +117,7 @@ final class Courriels
         foreach ($lignes as [$gauche, $droite]) {
             $texte .= $gauche . ' : ' . $droite . "\n";
         }
-        $texte .= "\n" . $bouton . ' : ' . $lien . "\n" . ($note !== '' ? "\n" . $note . "\n" : '')
+        $texte .= ($bouton !== '' ? "\n" . $bouton . ' : ' . $lien . "\n" : '') . ($note !== '' ? "\n" . $note . "\n" : '')
             . "\nUne question ? contact@primevisionsolutions.fr\nPRIME VISION SOLUTIONS, 25 rue de Ponthieu, 75008 Paris\n";
 
         return ($this->mailer ?? Mailer::depuisConfig())->envoyer($a, $sujet, $texte, $html, $pieces);

@@ -32,8 +32,8 @@ final class ArretsRepository extends Repository
         }
         $marques = implode(', ', array_fill(0, count($tourneeIds), '?'));
 
-        return $this->fetchAll(
-            "SELECT a.id AS arret_id, a.tournee_id, a.position, a.statut, a.arrivee_prevue,
+        $rows = $this->fetchAll(
+            "SELECT a.id AS arret_id, a.tournee_id, t.date AS tournee_date, a.position, a.statut, a.arrivee_prevue,
                     a.arrivee_reelle, a.fin_sur_place, a.motif_echec, a.note,
                     a.lieu_id AS lieu_id,
                     COALESCE(l.nom, a.lieu_nom, 'Point supprimé') AS nom,
@@ -43,11 +43,31 @@ final class ArretsRepository extends Repository
                     l.enseigne, l.lat, l.lng,
                     l.creneau_debut, l.creneau_fin, l.telephone, l.email, l.informations
              FROM arrets a
+             JOIN tournees t ON t.id = a.tournee_id AND t.entreprise_id = a.entreprise_id
              LEFT JOIN lieux l ON l.id = a.lieu_id AND l.entreprise_id = a.entreprise_id
              WHERE a.entreprise_id = ? AND a.tournee_id IN ($marques)
              ORDER BY a.tournee_id, a.position",
             [$this->entreprise(), ...$tourneeIds]
         );
+        if ($rows === [] || !DemandesRepository::tablePresente($this->pdo)) {
+            return $rows;
+        }
+        $parDate = [];
+        foreach ($rows as $idx => $r) {
+            $d = (string) ($r['tournee_date'] ?? '');
+            if ($d !== '' && !empty($r['lieu_id'])) {
+                $parDate[$d][] = $idx;
+            }
+        }
+        foreach ($parDate as $d => $indices) {
+            $subset = array_map(static fn (int $i): array => $rows[$i], $indices);
+            $maj = DemandesRepository::appliquerCreneauxEffectifs($this->pdo, $this->entreprise(), $d, $subset, 'lieu_id');
+            foreach ($indices as $k => $idx) {
+                $rows[$idx] = $maj[$k];
+            }
+        }
+
+        return $rows;
     }
 
     /** Arrêt encore ouvert (prevu, sans fin sur place) d'un lieu dans la tournée, le plus proche du début. */

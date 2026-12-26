@@ -37,7 +37,7 @@ $environment = (string) Config::get('app.env', 'dev');
 $publicUrl = trim((string) Config::get('app.public_url', ''));
 $aiEnabled = Config::get('ai.enabled', false) ? 'true' : 'false';
 // Doit rester identique à ASSET_VERSION dans public/sw.js : une seule version par lot de fichiers.
-$assetVersion = 'v259';
+$assetVersion = 'v288';
 $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
 ?>
 <!doctype html>
@@ -70,6 +70,7 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
     <link rel="stylesheet" href="assets/css/liquid-glass.css?v=<?= $e($assetVersion) ?>">
     <link rel="stylesheet" href="assets/css/forfait.css?v=<?= $e($assetVersion) ?>">
     <link rel="stylesheet" href="assets/css/administration.css?v=<?= $e($assetVersion) ?>">
+    <link rel="stylesheet" href="assets/css/personnalise.css?v=<?= $e($assetVersion) ?>">
     <?php /* Perf : menubar, ile-bureau, chauffeur-lg, livraison et statistiques sont ajoutées par feuilles.js selon le rôle. */ ?>
     <?php if ($debugMode): ?>
         <link rel="stylesheet" href="assets/css/debug.css?v=<?= $e($assetVersion) ?>">
@@ -143,7 +144,10 @@ $debugMode = $environment === 'dev' && ($_GET['debug'] ?? '') === '1';
         <section id="points-screen" class="screen" data-ecran="points" aria-label="Points de livraison" hidden></section>
         <section id="activite-screen" class="screen win" data-ecran="activite" aria-label="Type d'activité" hidden></section>
         <section id="parametreslivraison-screen" class="screen win" data-ecran="parametreslivraison" aria-label="Paramètres de livraison" hidden></section>
+        <section id="deroule-screen" class="screen win" data-ecran="deroule" aria-label="Mon déroulé" hidden></section>
         <section id="produits-screen" class="screen win" data-ecran="produits" aria-label="Produits" hidden></section>
+        <section id="colis-screen" class="screen win" data-ecran="colis" aria-label="Colis" hidden></section>
+        <section id="consignes-screen" class="screen win" data-ecran="consignes" aria-label="Consignes" hidden></section>
     </div>
 
     <section id="failure-screen" class="screen" aria-label="Échec de livraison" hidden></section>

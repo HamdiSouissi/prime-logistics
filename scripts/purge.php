@@ -27,6 +27,7 @@ require __DIR__ . '/../src/bootstrap.php';
 use PrimeLogistics\Support\Database;
 
 use PrimeLogistics\Support\FileCache;
+use PrimeLogistics\Services\Livraison\Activites;
 
 $nameArg = '';
 $moisArg = 12;
@@ -143,6 +144,33 @@ $nonFaites = $pdo->prepare(
 );
 $nonFaites->execute();
 
+// 2 quinquies. V1.7.0.1 : colis de plus de 12 mois (option --mois).
+// V1.7.0.3 : les bacs des tournées à conservation longue suivent la durée des fiches.
+$listeLongues = "'" . implode("', '", Activites::codesConservationLongue()) . "'"; // codes fixes du registre
+try {
+    $colis = $pdo->prepare(
+        "DELETE u FROM unites u
+         LEFT JOIN tournees t ON t.id = u.tournee_id
+         JOIN entreprises e ON e.id = u.entreprise_id
+         WHERE IF(COALESCE(t.activite, IF(u.nature = 'bac', e.activite, '')) IN ($listeLongues),
+                  u.date < DATE_SUB(CURDATE(), INTERVAL e.fiches_conservation_ans YEAR),
+                  u.date < :cutoff)"
+    );
+    $colis->execute(['cutoff' => substr($cutoffPositions, 0, 10)]);
+    $colisPurges = $colis->rowCount();
+} catch (PDOException) {
+    $colisPurges = 0; // migrations 026 à 029 non appliquées
+}
+// Signalements clos : effacés après la durée des fiches ; un signalement ouvert, jamais.
+try {
+    $pdo->exec(
+        "DELETE s FROM signalements s JOIN entreprises e ON e.id = s.entreprise_id
+         WHERE s.statut = 'clos' AND s.releve_le < DATE_SUB(NOW(), INTERVAL e.fiches_conservation_ans YEAR)"
+    );
+} catch (PDOException) {
+    // migration 029 non appliquée
+}
+
 // 3. Sessions expirées.
 $sessions = $pdo->prepare('DELETE FROM sessions WHERE expire_le < NOW()');
 $sessions->execute();
@@ -159,7 +187,7 @@ require_once __DIR__ . '/purge-medias.php';
 $mediasRes = plPurgerMedias($pdo, dirname(__DIR__) . '/storage/medias', false);
 
 printf(
-    "Purge effectuée — positions : %d arrêt(s), %d événement(s), %d tournée(s) ; sessions expirées : %d ; tentatives de connexion : %d ; fichiers : %d ; médias : %d fichier(s) (%d octets).\n",
+    "Purge effectuée — positions : %d arrêt(s), %d événement(s), %d tournée(s) ; sessions expirées : %d ; tentatives de connexion : %d ; fichiers : %d ; médias : %d fichier(s) (%d octets) ; colis : %d.\n",
     $arretsPurges,
     $evenementsPurges,
     $tourneesPurgees,
@@ -167,5 +195,6 @@ printf(
     $tentativesPurgees,
     $fichiersPurges,
     $mediasRes['fichiers'],
-    $mediasRes['octets']
+    $mediasRes['octets'],
+    $colisPurges
 );

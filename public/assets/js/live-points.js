@@ -100,6 +100,8 @@ async function verifier() {
       return;
     }
     if ((await nombreEnAttente()) > 0) return;
+    // V1.7.0.1 : les colis de la tournée suivent le même rythme que les points.
+    void import('./livraison/unites.js').then((m) => m.chargerUnites(tour)).catch(() => {});
     if (interfaceOccupee()) return;
     const data = await apiRequest('tours.points', { tour_id: tour.id, revision });
     if (!data || data.inchange) return;

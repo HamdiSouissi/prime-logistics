@@ -24,6 +24,7 @@ import { iconeLv } from '../livraison/ui.js';
 import { fitCurrentBounds } from '../map.js';
 import { nomArret } from '../v11.js';
 import { cityOf, primaryButton, secondaryButton, sectionTitle, sheetHeader, splitLabel, stopLabelContent } from '../ui/clarte.js';
+import { libelleTypePoint, derouleActif, libelleActivite } from '../activite-config.js';
 
 /** Recadre la carte quand l'animation d'entrée du panneau est finie : la géométrie est alors stable. */
 function fitAfterEntryAnimation() {
@@ -278,7 +279,7 @@ function stopLine(stop, { active, eta, tour }) {
   let dot; let right; let tone = '';
   if (state === 'done') {
     dot = el('span', { className: 'pl-dot pl-dot--done pl-dot--sm', attrs: { 'aria-label': `Arrêt ${stop.order} livré` } }, [icon('check2', 13, { stroke: 3 })]);
-    right = `Livrée ${clock(stop.doneAt)}`; tone = 'success';
+    right = `${libelleActivite('fait_singulier', 'Livrée')} ${clock(stop.doneAt)}`; tone = 'success';
   } else if (state === 'failed') {
     dot = el('span', { className: 'pl-dot pl-dot--failed pl-dot--sm', attrs: { 'aria-label': `Arrêt ${stop.order} en échec` } }, [icon('close', 12, { stroke: 3 })]);
     right = `Échec ${clock(stop.failedAt ?? stop.doneAt)}`; tone = 'danger';
@@ -338,7 +339,7 @@ let derniereCleRenduLive = null;
 let entreesSurEcranLive = 0;
 
 function cleDeRenduLive(state) {
-  return [entreesSurEcranLive, state.liveTour, state.liveEdit, Boolean(getConfigLivraison()?.activite)];
+  return [entreesSurEcranLive, state.liveTour, state.liveEdit, derouleActif()];
 }
 
 window.addEventListener('pl:livraison-config', () => {
@@ -482,7 +483,7 @@ export function renderLive(root, state) {
   const settled = tour.stops.filter((stop) => ['done', 'failed', 'skipped'].includes(stop.status)).length;
   const forecast = recalculateLive(tour);
 
-  const activiteActive = Boolean(getConfigLivraison()?.activite);
+  const activiteActive = derouleActif();
   let badgeSync = null;
   if (activiteActive) {
     badgeSync = el('button', {
@@ -981,7 +982,7 @@ function pauseSubtitle(tour) {
 
 function pauseNextType(stop) {
   const win = stop.window ?? null;
-  const label = stop.type === 'boutique' ? 'Boutique' : 'Magasin';
+  const label = libelleTypePoint(stop.type);
   const winText = windowLabel(win) ? ` · ${windowLabel(win)}` : '';
   return `${label}${winText}`;
 }

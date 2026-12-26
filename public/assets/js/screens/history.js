@@ -1,4 +1,5 @@
 import { clear, el, icon } from '../ui/dom.js';
+import { derouleActif, libelleActivite } from '../activite-config.js';
 import { initSheet, sheetHandle } from '../ui/sheet.js';
 import { formatDistance, formatDuration, formatHeure24, windowLabel } from '../ui/format.js';
 import { recomputeTotals } from '../live-tour.js';
@@ -143,7 +144,7 @@ function detail(state) {
   const tour = recomputeTotals(state.historyDetail);
   const totals = tour.totals;
   const skipped = tour.stops.filter((stop) => stop.status === 'skipped').length;
-  const stateText = { done: 'Livrée', failed: 'Échec', skipped: 'Non visité', pending: 'Non traitée' };
+  const stateText = { done: libelleActivite('fait_singulier', 'Livrée'), failed: 'Échec', skipped: 'Non visité', pending: 'Non traitée' };
 
   return el('div', { className: 'sheet-scroll pl-scroll pl-scroll--flush' }, [
     createStats([
@@ -152,7 +153,7 @@ function detail(state) {
       { label: 'Sur place', value: formatDuration(totals.onSiteS) },
     ]),
     createStats([
-      { label: 'Livrées', value: String(totals.delivered), tone: 'success' },
+      { label: libelleActivite('fait_pluriel', 'Livrées'), value: String(totals.delivered), tone: 'success' },
       { label: 'Échecs', value: String(totals.failed), tone: 'danger' },
       { label: 'Non visités', value: String(skipped) },
     ]),
@@ -174,7 +175,7 @@ function detail(state) {
         : (timeFin ? ` · ${clock(timeFin)}` : (timeDebut ? ` · ${clock(timeDebut)}` : ''));
       const libelleEtat = `${stateText[stop.status] ?? 'En cours'}${horaires}`;
       const peutOuvrirFiche = Boolean(stop.livraison)
-        || (Boolean(getConfigLivraison()?.activite) && (stop.status === 'done' || stop.status === 'failed'));
+        || (derouleActif() && (stop.status === 'done' || stop.status === 'failed'));
       const row = el('div', {
         className: 'pl-order',
         ...(peutOuvrirFiche ? {
@@ -464,7 +465,7 @@ function semaine(state) {
   const aLHeure = avecPrevision.filter((e) => e.aLHeure).length;
   const chiffres = createStats([
     { label: 'Tournées', value: String(toursSemaine.length) },
-    { label: 'Livrées', value: String(livrees) },
+    { label: libelleActivite('fait_pluriel', 'Livrées'), value: String(livrees) },
     { label: 'À l’heure', value: avecPrevision.length ? `${aLHeure} sur ${avecPrevision.length}` : '—' },
   ]);
 

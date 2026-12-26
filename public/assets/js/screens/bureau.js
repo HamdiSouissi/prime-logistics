@@ -3,6 +3,7 @@
 // phrase d'explication et aucune donnée (jamais de chiffres fictifs).
 // « Points » rejoint le carnet des lieux au lot suivant du design.
 
+import { accord, derouleActif, libelleActivite, motUnite } from '../activite-config.js';
 import { boutonLettreVoiture, ouvrirLettreVoiture } from '../lettre-voiture.js';
 import { clear, el } from '../ui/dom.js';
 import { apiRequest } from '../api.js';
@@ -119,6 +120,19 @@ function monterRetourEnDirect() {
 
 /** « Suivi en direct » (V1.3) : carte unique plein écran + fenêtre d'avancement. */
 /** Détail d'une tournée en cours (V1.3 — SuiviDetail.html). */
+/** « 2/3 colis remis · 1 refusé » pour un arrêt. */
+function resumeColis(colis) {
+  if (!colis?.length) return '';
+  const nb = (statuts) => colis.filter((c) => statuts.includes(c.statut)).length;
+  return [
+    `${nb(['livre'])}/${colis.length} ${motUnite(colis.length)} ${accord('remis', 'livrées')}`,
+    nb(['refuse']) ? `${nb(['refuse'])} refusé` : '',
+    nb(['avarie']) ? `${nb(['avarie'])} abîmé` : '',
+    nb(['retour']) ? `${nb(['retour'])} à ramener` : '',
+    nb(['manquant']) ? `${nb(['manquant'])} manquant` : '',
+  ].filter(Boolean).join(' · ');
+}
+
 function renderDetailTournee(root, tour) {
   arreterEnDirect();
   clear(root);
@@ -211,7 +225,7 @@ function renderDetailTournee(root, tour) {
     }),
   ].filter(Boolean));
 
-  const activiteActive = Boolean(getConfigLivraison()?.activite);
+  const activiteActive = derouleActif();
   const arrets = tour.arrets ?? [];
   const suivantIndex = arrets.findIndex((arret) => arret.statut === 'a_venir');
   let ligneSelectionnee = null;
@@ -251,7 +265,8 @@ function renderDetailTournee(root, tour) {
       if (estLivree) {
         rond = el('span', { className: 'n n--done', text: '✓', attrs: { 'aria-hidden': 'true' } });
         nomClasse = 'ell sd-stop-name sd-stop-name--done';
-        droite = el('span', { className: 'num sd-stop-status-ok', text: heureDone !== '—' ? `Livrée ${heureDone}` : 'Livrée' });
+        const lblFait = libelleActivite('fait_singulier', 'Livrée');
+        droite = el('span', { className: 'num sd-stop-status-ok', text: heureDone !== '—' ? `${lblFait} ${heureDone}` : lblFait });
       } else if (estEnCoursLiv) {
         rond = el('span', { className: 'n n--current', style: { background: couleur }, text: num });
         nomClasse = 'ell sd-stop-name sd-stop-name--current';
@@ -273,7 +288,7 @@ function renderDetailTournee(root, tour) {
       }
 
       const numMag = arret.numero ? `N° ${arret.numero}` : '';
-      const subFinal = [numMag, subReste].filter(Boolean).join(' · ');
+      const subFinal = [numMag, subReste, resumeColis(arret.colis)].filter(Boolean).join(' · ');
       const nbSync = liv ? Math.max(0, Number(liv.medias_declares || 0) - Number(liv.medias_recus || 0)) : 0;
       const syncLigne = nbSync > 0
         ? el('span', { className: 'sd-stop-sync' }, [
@@ -331,7 +346,7 @@ function renderDetailTournee(root, tour) {
       return el('div', { className: 'row' }, [
         el('span', { className: 'n n--done', text: '✓', attrs: { 'aria-hidden': 'true' } }),
         el('span', { className: 'ell sd-stop-body sd-stop-name sd-stop-name--done', text: arret.nom || `Arrêt ${num}` }),
-        el('span', { className: 'num sd-stop-status-ok', text: heureDone !== '—' ? `Livrée ${heureDone}` : 'Livrée' }),
+        el('span', { className: 'num sd-stop-status-ok', text: heureDone !== '—' ? `${libelleActivite('fait_singulier', 'Livrée')} ${heureDone}` : libelleActivite('fait_singulier', 'Livrée') }),
       ]);
     }
     if (echec) {

@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace PrimeLogistics\Repositories;
 
+use PrimeLogistics\Services\Livraison\Activites;
 use PrimeLogistics\Services\Livraison\Protocoles;
 
 /**
@@ -10,13 +11,22 @@ use PrimeLogistics\Services\Livraison\Protocoles;
  */
 final class LivraisonsRepository extends Repository
 {
-    /** @return array<string, array<string, mixed>> Indexés par code */
-    public function protocolesActifs(): array
+    /**
+     * Verrou commun à toute écriture de protocoles : l'entreprise d'abord, les protocoles ensuite.
+     * À appeler dans une transaction, avant toute autre lecture.
+     */
+    public function verrouillerEntreprise(): void
+    {
+        $this->fetchOne('SELECT id FROM entreprises WHERE id = ? FOR UPDATE', [$this->entreprise()]);
+    }
+
+    /** @return array<string, array<string, mixed>> Indexés par code ; `$verrou` = lecture verrouillante. */
+    public function protocolesActifs(bool $verrou = false): array
     {
         $rows = $this->fetchAll(
             'SELECT id, code, nom, version, definition
              FROM protocoles
-             WHERE entreprise_id = ? AND actif = 1',
+             WHERE entreprise_id = ? AND actif = 1' . ($verrou ? ' FOR UPDATE' : ''),
             [$this->entreprise()]
         );
         $parCode = [];
@@ -68,33 +78,97 @@ final class LivraisonsRepository extends Repository
         return $row;
     }
 
-    /** Initialise les 3 protocoles par défaut en v1 si l'entreprise n'en a encore aucun. */
-    public function initialiserProtocolesDefaut(): void
+    /**
+     * Crée les protocoles d'une activité qui manquent à l'entreprise et fait suivre ceux dont
+     * le modèle a changé depuis (nouvelle version ; les choix « obligatoire » sont gardés).
+     */
+    public function initialiserProtocoles(string $activite): void
     {
-        $existants = $this->fetchOne(
-            'SELECT COUNT(*) AS total FROM protocoles WHERE entreprise_id = ?',
-            [$this->entreprise()]
-        );
-        if ((int) ($existants['total'] ?? 0) > 0) {
+        // Les protocoles « Personnalisé » ne sont créés et modifiés que par la publication.
+        $codes = array_values(array_filter(
+            Activites::codesProtocoles($activite),
+            static fn (string $code): bool => !\PrimeLogistics\Services\Livraison\Definitions\Personnalise::estCodeProtocole($code)
+        ));
+        if ($codes === []) {
             return;
         }
-
-        self::enTransaction($this->pdo, function (): void {
-            foreach (['chargement_depot', 'produits_frais_magasin', 'depose_boutique'] as $code) {
+        // Cas courant : tout existe et tout est à jour, donc aucune transaction ni écriture.
+        if (!$this->protocolesAReprendre($codes)) {
+            return;
+        }
+        self::enTransaction($this->pdo, function () use ($codes): void {
+            $this->verrouillerEntreprise();
+            foreach ($codes as $code) {
+                $dernier = $this->dernierProtocole($code, true);
                 $def = Protocoles::defaut($code);
-                $this->run(
-                    'INSERT INTO protocoles (id, entreprise_id, code, nom, version, definition, actif)
-                     VALUES (?, ?, ?, ?, 1, ?, 1)',
-                    [
-                        self::uuid(),
-                        $this->entreprise(),
-                        $code,
-                        (string) $def['nom'],
-                        json_encode($def, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
-                    ]
-                );
+                $empreinte = Protocoles::empreinte($def);
+                if ($dernier === null) {
+                    $this->run(
+                        'INSERT IGNORE INTO protocoles (id, entreprise_id, code, nom, version, definition, actif, modele_empreinte)
+                         VALUES (?, ?, ?, ?, 1, ?, 1, ?)',
+                        [
+                            self::uuid(),
+                            $this->entreprise(),
+                            $code,
+                            (string) $def['nom'],
+                            json_encode($def, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                            $empreinte,
+                        ]
+                    );
+                    continue;
+                }
+                if ($dernier['modele_empreinte'] === $empreinte) {
+                    continue;
+                }
+                $actuelle = json_decode((string) $dernier['definition'], true) ?: [];
+                $personnalise = (int) $dernier['personnalise'] === 1;
+                if ($personnalise) {
+                    $def = Protocoles::reporterObligatoires($def, $actuelle);
+                }
+                if (Protocoles::empreinte($def) === Protocoles::empreinte($actuelle)) {
+                    $this->run('UPDATE protocoles SET modele_empreinte = ? WHERE id = ?', [$empreinte, $dernier['id']]);
+                    continue;
+                }
+                $this->creerNouvelleVersion($code, (int) $dernier['version'] + 1, $def, $personnalise);
             }
+        });
+    }
 
+    /** Dernière version d'un protocole ; `$verrou` = lecture verrouillante, donc jamais périmée. */
+    private function dernierProtocole(string $code, bool $verrou = false): ?array
+    {
+        return $this->fetchOne(
+            'SELECT id, version, definition, personnalise, modele_empreinte FROM protocoles
+             WHERE entreprise_id = ? AND code = ? ORDER BY version DESC LIMIT 1' . ($verrou ? ' FOR UPDATE' : ''),
+            [$this->entreprise(), $code]
+        );
+    }
+
+    /**
+     * Un protocole manque-t-il, ou son modèle a-t-il changé ? Simple lecture.
+     *
+     * @param list<string> $codes
+     */
+    private function protocolesAReprendre(array $codes): bool
+    {
+        foreach ($codes as $code) {
+            if (\PrimeLogistics\Services\Livraison\Definitions\Personnalise::estCodeProtocole($code)) {
+                continue;
+            }
+            $dernier = $this->dernierProtocole($code);
+            if ($dernier === null || $dernier['modele_empreinte'] !== Protocoles::empreinte(Protocoles::defaut($code))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Protocoles « Produits frais » et leurs rattachements, sans toucher à ceux qui existent. */
+    public function initialiserProtocolesDefaut(): void
+    {
+        self::enTransaction($this->pdo, function (): void {
+            $this->initialiserProtocoles(Activites::DEFAUT);
             $this->run(
                 "INSERT IGNORE INTO protocoles_types_points (entreprise_id, type_point, protocole_code)
                  VALUES (?, 'magasin', 'produits_frais_magasin'), (?, 'boutique', 'depose_boutique')",
@@ -103,18 +177,35 @@ final class LivraisonsRepository extends Repository
         });
     }
 
+    /** Rattache les deux types de points aux protocoles de l'activité. */
+    public function rattacherTypesPoints(string $activite): void
+    {
+        $protocoles = Activites::pourEntreprise($this->pdo, $this->entreprise(), $activite)['protocoles'];
+        foreach (['magasin', 'boutique'] as $type) {
+            $this->run(
+                'INSERT INTO protocoles_types_points (entreprise_id, type_point, protocole_code)
+                 VALUES (?, ?, ?)
+                 ON DUPLICATE KEY UPDATE protocole_code = VALUES(protocole_code)',
+                [$this->entreprise(), $type, $protocoles[$type]]
+            );
+        }
+    }
+
     /** Crée une nouvelle version active d'un protocole et désactive les versions précédentes. */
-    public function creerNouvelleVersion(string $code, int $version, array $definition): string
+    public function creerNouvelleVersion(string $code, int $version, array $definition, bool $personnalise = false): string
     {
         $id = self::uuid();
-        self::enTransaction($this->pdo, function () use ($id, $code, $version, $definition): void {
+        $empreinte = \PrimeLogistics\Services\Livraison\Definitions\Personnalise::estCodeProtocole($code)
+            ? null
+            : Protocoles::empreinte(Protocoles::defaut($code));
+        self::enTransaction($this->pdo, function () use ($id, $code, $version, $definition, $personnalise, $empreinte): void {
             $this->run(
                 'UPDATE protocoles SET actif = 0 WHERE entreprise_id = ? AND code = ? AND actif = 1',
                 [$this->entreprise(), $code]
             );
             $this->run(
-                'INSERT INTO protocoles (id, entreprise_id, code, nom, version, definition, actif)
-                 VALUES (?, ?, ?, ?, ?, ?, 1)',
+                'INSERT INTO protocoles (id, entreprise_id, code, nom, version, definition, actif, personnalise, modele_empreinte)
+                 VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)',
                 [
                     $id,
                     $this->entreprise(),
@@ -122,6 +213,8 @@ final class LivraisonsRepository extends Repository
                     (string) ($definition['nom'] ?? $code),
                     $version,
                     json_encode($definition, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
+                    $personnalise ? 1 : 0,
+                    $empreinte,
                 ]
             );
         });
@@ -279,6 +372,70 @@ final class LivraisonsRepository extends Repository
                 $id,
             ]
         );
+    }
+
+    /**
+     * V1.7.0.2 — Écarts de bon de livraison et alertes de température d'une journée,
+     * en deux requêtes groupées pour tous les arrêts.
+     *
+     * @param list<string> $arretIds
+     * @return array<string, array{ecarts: list<array<string, mixed>>, alertes_temperature: list<array<string, mixed>>}>
+     */
+    public function ecartsEtAlertes(array $arretIds): array
+    {
+        if ($arretIds === []) {
+            return [];
+        }
+        $marques = implode(', ', array_fill(0, count($arretIds), '?'));
+        $params = [$this->entreprise(), ...$arretIds];
+        $parArret = [];
+        foreach ($this->fetchAll(
+            "SELECT l.arret_id, g.libelle, g.qte_initiale, g.qte_finale, g.motif
+             FROM livraisons l JOIN livraison_lignes g ON g.livraison_id = l.id
+             WHERE l.entreprise_id = ? AND l.arret_id IN ($marques)
+               AND g.type = 'bl' AND g.qte_initiale IS NOT NULL AND g.qte_finale <> g.qte_initiale",
+            $params
+        ) as $r) {
+            $parArret[(string) $r['arret_id']]['ecarts'][] = [
+                'libelle' => (string) $r['libelle'],
+                'prevue' => (int) $r['qte_initiale'],
+                'finale' => (int) $r['qte_finale'],
+                'motif' => $r['motif'],
+            ];
+        }
+        $definitions = [];
+        foreach ($this->fetchAll(
+            "SELECT l.arret_id, l.protocole_id, p.definition, r.etape, r.action, r.valeur
+             FROM livraisons l
+             JOIN livraison_reponses r ON r.livraison_id = l.id
+             JOIN protocoles p ON p.id = l.protocole_id AND p.entreprise_id = l.entreprise_id
+             WHERE l.entreprise_id = ? AND l.arret_id IN ($marques) AND r.valeur LIKE '%\"valeur\"%'",
+            $params
+        ) as $r) {
+            $pid = (string) $r['protocole_id'];
+            if (!isset($definitions[$pid])) {
+                $definitions[$pid] = [];
+                foreach (json_decode((string) $r['definition'], true)['etapes'] ?? [] as $etape) {
+                    foreach ($etape['actions'] ?? [] as $action) {
+                        if (($action['bloc'] ?? '') === 'mesure') {
+                            $definitions[$pid][$etape['code'] . ':' . $action['code']] = $action;
+                        }
+                    }
+                }
+            }
+            $action = $definitions[$pid][$r['etape'] . ':' . $r['action']] ?? null;
+            $reponse = json_decode((string) $r['valeur'], true);
+            if ($action === null || !is_numeric($reponse['valeur'] ?? null) || (float) $reponse['valeur'] <= (float) $action['seuil_max']) {
+                continue;
+            }
+            $parArret[(string) $r['arret_id']]['alertes_temperature'][] = [
+                'libelle' => (string) $action['libelle'],
+                'valeur' => (float) $reponse['valeur'],
+                'decision' => $reponse['decision'] ?? null,
+            ];
+        }
+
+        return array_map(static fn (array $a): array => $a + ['ecarts' => [], 'alertes_temperature' => []], $parArret);
     }
 
     /**

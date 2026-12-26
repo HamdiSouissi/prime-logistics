@@ -632,14 +632,6 @@ async function annulerFinSurPlace(snapshot, stopId) {
   setState({ liveTour: snapshot });
 }
 
-const FAILURE_REASONS = [
-  { id: 'absent', label: 'Absent' },
-  { id: 'address', label: 'Adresse introuvable' },
-  { id: 'access', label: 'Accès impossible' },
-  { id: 'refused', label: 'Refusé' },
-  { id: 'other', label: 'Autre' },
-];
-
 /** Ouvre l'écran dédié Échec (DESIGN §5.4) : motif radiogroup + note facultative. */
 export async function markFailed(stopId) {
   const current = getState();
@@ -1011,6 +1003,10 @@ export async function finishLiveTour() {
   const current = getState();
   const liveTour = current.liveTour;
   if (liveTour?.status !== 'in_progress') return false;
+  // V1.7.0.5 — Déchargement au dépôt avant clôture s'il y a au moins une unité enlevée.
+  const { ouvrirDechargementSiRequis } = await import('./livraison/dechargement-depot.js');
+  const continuer = await ouvrirDechargementSiRequis(liveTour);
+  if (!continuer) return false;
   const pending = liveTour.stops.filter((stop) => ['pending', 'en_route', 'arrived'].includes(stop.status)).length;
   if (pending > 0) {
     const confirmed = await confirmDialog({
@@ -1062,6 +1058,17 @@ export async function finishLiveTour() {
     archived = true;
   } catch {
     archived = false;
+  }
+
+  // V1.7.0.1 : colis chargés non remis → « à ramener », même sans réseau. Jamais bloquant.
+  try {
+    const { chargerUnites, majUnite } = await import('./livraison/unites.js');
+    const colis = await chargerUnites(liveTour);
+    for (const unite of colis.filter((u) => u.statut === 'charge' && !u.autre_camion)) {
+      await majUnite(liveTour, unite, { statut: 'retour' });
+    }
+  } catch {
+    // Le serveur le fait aussi à la réception de la fin de tournée.
   }
 
   setState({

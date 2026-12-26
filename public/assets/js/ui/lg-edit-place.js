@@ -11,6 +11,7 @@ import { getState } from '../state.js';
 import { getPlaces, putPlace } from '../storage.js';
 import { openTourTypeDetail } from '../tourtype-actions.js';
 import { ENSEIGNES, chargerTourtypesEntreprise, getTourTypesAffichage } from '../v11.js';
+import { aEnseigne, libelleTypePoint } from '../activite-config.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -307,12 +308,12 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
   const btnMagasin = el('button', {
     className: `lg-edit-seg-btn${etat.type === 'magasin' ? ' is-active' : ''}`,
     attrs: { type: 'button', 'aria-pressed': String(etat.type === 'magasin') },
-    text: 'Magasin',
+    text: libelleTypePoint('magasin'),
   });
   const btnBoutique = el('button', {
     className: `lg-edit-seg-btn${etat.type === 'boutique' ? ' is-active' : ''}`,
     attrs: { type: 'button', 'aria-pressed': String(etat.type === 'boutique') },
-    text: 'Boutique',
+    text: libelleTypePoint('boutique'),
   });
   const segType = el('div', {
     className: 'lg-edit-seg',
@@ -327,6 +328,8 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
     text: item.label,
   })));
   selectEnseigne.value = etat.enseigne;
+  // V1.7.0.1 : certaines activités n’ont pas d’enseigne.
+  const masquerEnseigne = !aEnseigne();
   selectEnseigne.disabled = etat.type === 'boutique';
   const selectWrap = el('div', {
     className: `lg-edit-select-wrap${etat.type === 'boutique' ? ' is-disabled' : ''}`,
@@ -640,7 +643,7 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
       errNom,
     ]),
     el('div', { className: 'lg-edit-field' }, [
-      el('label', { className: 'lg-edit-lbl', attrs: { for: 'lg-edit-numero' }, text: 'N° de magasin' }),
+      el('label', { className: 'lg-edit-lbl', attrs: { for: 'lg-edit-numero' }, text: aEnseigne() ? 'N° de magasin' : 'N° du point' }),
       inputNumero,
     ]),
     el('div', { className: 'lg-edit-grid2 lg-edit-f-type-ens' }, [
@@ -648,7 +651,7 @@ export function ouvrirModificationPoint(place, tourType, { onSaved } = {}) {
         el('span', { className: 'lg-edit-lbl', attrs: { id: 'lg-edit-type-lbl' }, text: 'Type' }),
         segType,
       ]),
-      el('div', { className: 'lg-edit-field' }, [
+      masquerEnseigne ? null : el('div', { className: 'lg-edit-field' }, [
         el('label', { className: 'lg-edit-lbl', attrs: { for: 'lg-edit-enseigne' }, text: 'Enseigne' }),
         selectWrap,
       ]),

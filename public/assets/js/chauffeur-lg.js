@@ -18,6 +18,7 @@ import { isStandalone } from './pwa.js';
 import { nextStop } from './live-tour.js';
 import { getConfigLivraison, getUtilisateur } from './auth.js';
 import { nomArret } from './v11.js';
+import { derouleActif, etatModule } from './activite-config.js';
 
 const STORAGE_KEY = 'pl.chauffeur.fenetres.v1';
 const EASE_APPLE = 'cubic-bezier(.32, .72, 0, 1)';
@@ -623,7 +624,9 @@ let dockEstPreparateur = null;
 function remplirBoutonsDock(estPrep) {
   if (!dock) return;
   dockEstPreparateur = estPrep;
-  const entrees = estPrep ? ENTREES_DOCK_PREPARATEUR : ENTREES_DOCK_CHAUFFEUR;
+  const entrees = estPrep
+    ? ENTREES_DOCK_PREPARATEUR.filter(([cle]) => cle !== 'produits' || etatModule('produits') !== 'absent')
+    : ENTREES_DOCK_CHAUFFEUR;
   const noeuds = [];
   for (const [cle, nom] of entrees) {
     const ic = el('span', { className: 'ch-ic', style: { background: ICONES[cle].fond } });
@@ -718,7 +721,10 @@ function construireDock() {
   remplirBoutonsDock(getUtilisateur()?.role === 'preparateur');
   document.body.append(dock);
   window.addEventListener('appinstalled', () => majDock());
-  window.addEventListener('pl:livraison-config', () => majDock());
+  window.addEventListener('pl:livraison-config', () => {
+    if (dockEstPreparateur) remplirBoutonsDock(true);
+    majDock();
+  });
   window.addEventListener('pl-livraison-sync', () => {
     if (actif && !dock?.hidden) void rafraichirBadgeEnvois();
   });
@@ -735,7 +741,7 @@ function majDock() {
     remplirBoutonsDock(estPrep);
   }
   const installee = isStandalone();
-  const activiteActive = Boolean(getConfigLivraison()?.activite);
+  const activiteActive = derouleActif();
   const installer = dock.querySelector('.ch-di[data-cle="installer"]');
   if (installer) installer.hidden = installee;
   const envois = dock.querySelector('.ch-di[data-cle="envois"]');

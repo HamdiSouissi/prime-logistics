@@ -116,6 +116,15 @@ final class PointsAffectationRepository extends Repository
                 $lieux,
                 isset($aff['ordre_chauffeur_json']) ? (string) $aff['ordre_chauffeur_json'] : null
             );
+            if (!empty($aff['date'])) {
+                $resultat[$affId] = DemandesRepository::appliquerCreneauxEffectifs(
+                    $this->pdo,
+                    $this->entreprise(),
+                    (string) $aff['date'],
+                    $resultat[$affId],
+                    'id'
+                );
+            }
         }
 
         return $resultat;

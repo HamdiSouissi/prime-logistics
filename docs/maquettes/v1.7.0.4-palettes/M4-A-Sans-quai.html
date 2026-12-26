@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Livraison sans quai</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}*{box-sizing:border-box}button{font-family:inherit;color:inherit}
+a{color:#0A6CE0}a:hover{color:#0A4FA6}
+.sheet{position:absolute;left:10px;right:10px;top:48px;bottom:12px;border-radius:26px;display:flex;flex-direction:column;overflow:hidden;background:linear-gradient(160deg,rgba(248,248,250,.84),rgba(240,240,245,.74));-webkit-backdrop-filter:blur(30px) saturate(200%);backdrop-filter:blur(30px) saturate(200%);box-shadow:inset 0 1px 1px rgba(255,255,255,.9),0 24px 60px rgba(0,0,0,.2)}
+.tb{height:46px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px 0 16px;border-bottom:.5px solid rgba(0,0,0,.08)}
+.body{flex:1;min-height:0;padding:12px;display:flex;flex-direction:column;gap:12px;overflow:hidden}
+.foot{flex:none;padding:8px 12px 12px;display:flex;gap:8px;border-top:.5px solid rgba(0,0,0,.06)}
+.card{background:rgba(255,255,255,.62);border-radius:14px;flex:none}
+.row{display:flex;align-items:center;gap:10px;width:100%;padding:6px 12px;min-height:48px;border:0;background:none;text-align:left;font-size:15px}
+.row+.row{border-top:.5px solid rgba(0,0,0,.1)}
+.num{width:28px;height:28px;border-radius:14px;background:#1C1C1E;color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;flex:none}
+.tag{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 8px;border-radius:11px;font-size:12px;font-weight:600;white-space:nowrap;flex:none}
+.g{background:#E6F4EA;color:#1E6B32}.o{background:#FFF0D6;color:#7A4A00}.n{background:rgba(120,120,128,.16);color:#3A3A3C}.r{background:#FFE4E4;color:#A4262C}
+.pill{height:48px;border-radius:24px;border:0;font-weight:600;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px;flex:1;background:rgba(10,10,10,.9);color:#fff}
+.mono{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:13px;color:#1C1C1E}
+.cap{display:flex;justify-content:space-between;margin:2px 4px -4px;font-size:12px;font-weight:600;color:#545458}
+.sub{font-size:13px;color:#545458}
+.st{height:50px;border-radius:14px;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;font-weight:600;background:rgba(255,255,255,.4);color:#545458}
+.st b{font-size:15px}.st.on{background:rgba(10,10,10,.9);color:#fff}.st.ok{background:#E6F4EA;color:#1E6B32}
+.w{background:rgba(255,255,255,.75);color:#1C1C1E;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.chip{height:44px;border-radius:22px;padding:0 14px;border:0;font-size:14px;font-weight:600;background:rgba(255,255,255,.75);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.sel{background:#1C1C1E;color:#fff}
+</style>
+</head>
+<body>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #ECE8DF; font-family: Geist, -apple-system, system-ui, sans-serif; color: #1C1C1E; font-size: 15px; line-height: 1.3">
+<svg width="390" height="844" aria-hidden="true" style="position: absolute; left: 0; top: 0"><path d="M250 -10C220 200 330 330 280 470C240 590 300 700 260 860" fill="none" stroke="#B9D7EE" stroke-width="34"></path><g stroke="#fff" stroke-width="9" fill="none"><path d="M-10 150L400 210"></path><path d="M-10 470Q190 420 400 500"></path><path d="M110 -10L170 860"></path><path d="M330 -10L300 860"></path></g></svg>
+<div style="position: absolute; inset: 0; background: rgba(0,0,0,.18)"></div>
+<section class="sheet" aria-label="Livraison · arrêt 3 sur 5" style="">
+<div class="tb"><h1 style="margin: 0; font-size: 17px; font-weight: 700; flex: 1; white-space: nowrap">Livraison · arrêt 3 sur 5</h1><span class="tag n">Arrivé 10:31</span></div>
+<div class="body">
+<div style="flex: none; display: flex; gap: 12px; align-items: center; padding: 0 4px"><span class="num" style="width: 40px; height: 40px; border-radius: 20px; font-size: 17px">3</span><div style="flex: 1; min-width: 0"><div style="font-size: 20px; font-weight: 700; line-height: 1.15">Brico Delta</div><div class="sub" style="margin-top: 3px">8 rue du Four · Sans quai</div></div><span class="tag" style="height: 30px; border-radius: 15px; padding: 0 12px; background: #DCEBFF; color: #0A4A9E; font-size: 13px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM3 14h18M3 19h18M5 14v5M12 14v5M19 14v5"></path></svg>4 palettes</span></div><div style="flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px"><button type="button" class="st on"><b style="display: flex; align-items: center; gap: 3px">A</b>Accès</button><button type="button" class="st lock" disabled><b style="display: flex; align-items: center; gap: 3px">B</b>Palettes</button><button type="button" class="st lock" disabled><b style="display: flex; align-items: center; gap: 3px">C</b>Supports</button><button type="button" class="st lock" disabled><b style="display: flex; align-items: center; gap: 3px">D</b>Fin</button></div><div class="cap"><span>COMMENT DÉCHARGEZ-VOUS ?</span><span>Obligatoire</span></div><div class="card" role="radiogroup" aria-label="Moyen de déchargement" style="overflow: hidden"><button type="button" class="row" role="radio" aria-checked="true" style="min-height: 49px; background: rgba(255,255,255,.7); font-weight: 600"><span style="flex: 1">Hayon du camion</span><span style="width: 24px; height: 24px; border-radius: 12px; background: #1C1C1E; display: flex; align-items: center; justify-content: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4L19 7"></path></svg></span></button><button type="button" class="row" role="radio" aria-checked="false" style="min-height: 49px; "><span style="flex: 1">Transpalette du client</span><span style="width: 24px; height: 24px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px rgba(60,60,67,.45)"></span></button><button type="button" class="row" role="radio" aria-checked="false" style="min-height: 49px; "><span style="flex: 1">Chariot élévateur du client</span><span style="width: 24px; height: 24px; border-radius: 12px; box-shadow: inset 0 0 0 1.5px rgba(60,60,67,.45)"></span></button></div><div class="cap"><span>EMPLACEMENT DE DÉPOSE</span><span>Obligatoire</span></div><div style="position: relative; height: 150px; border-radius: 14px; overflow: hidden; flex: none"><svg width="100%" height="100%" viewBox="0 0 346 140" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Emplacement de dépose"><rect width="346" height="140" fill="#B4AFA5"></rect><rect y="92" width="346" height="48" fill="#8C877D"></rect><rect x="18" y="14" width="120" height="78" fill="#6C7379"></rect><path d="M18 30h120M18 46h120M18 62h120M18 78h120" stroke="#5B6166" stroke-width="3"></path><rect x="180" y="42" width="62" height="56" fill="#C49A68"></rect><path d="M211 42v56" stroke="#A67C4A" stroke-width="5"></path><rect x="177" y="98" width="68" height="8" fill="#8A6236"></rect><rect x="256" y="42" width="62" height="56" fill="#C49A68"></rect><path d="M287 42v56" stroke="#A67C4A" stroke-width="5"></path><rect x="253" y="98" width="68" height="8" fill="#8A6236"></rect></svg><span style="position: absolute; left: 10px; bottom: 10px; height: 26px; border-radius: 13px; padding: 0 10px; background: rgba(0,0,0,.72); color: #fff; font-size: 13px; font-weight: 600; display: flex; align-items: center">Prise à 10:33</span><button type="button" style="position: absolute; right: 10px; bottom: 10px; height: 44px; border: 0; border-radius: 22px; padding: 0 16px; background: #fff; font-size: 14px; font-weight: 600">Reprendre</button></div><label style="display: block; flex: none"><span class="cap" style="margin: 2px 4px 6px"><span>PRÉCISION</span><span>Facultatif</span></span><input type="text" value="" placeholder="Ex. : sous l’auvent, à gauche du portail" style="width: 100%; height: 48px; border: 0; border-radius: 14px; padding: 0 14px; font: inherit; background: rgba(255,255,255,.85)"></label>
+</div>
+<div class="foot">
+<button type="button" class="pill w" style="flex: none; padding: 0 20px; color: #A4262C">Échec</button><button type="button" class="pill">Commencer le déchargement</button>
+</div>
+</section>
+</div>
+</body>
+</html>

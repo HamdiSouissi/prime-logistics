@@ -1,6 +1,180 @@
 # Changelog — Prime Logistics
 
-## [1.7.1] — 2026-12-23
+## [1.7.1] — phase de tests des huit types de livraison — 2026-12-25
+
+Assets en `v288`. Aucune migration nouvelle.
+
+- **Collecte (`code-collecte.js`, `collecte-bordereau.js`, `BordereauService.php`, `resume.js`)** : l'état au dépôt (`Introuvable` / `Remise à un tiers`) prime désormais sur `Réserve` en conservant la réserve dans la description (colonne Motif du PDF) ; un code cité sans texte après (`EN-AAAAA :`) passe en `Réserve` avec `Sans précision` partout (téléphone, bureau, bordereau et PDF).
+- **Sécurité / écritures API (`public/assets/js/api.js`)** : ajout des 6 actions manquantes dans `WRITE_ACTIONS` (`unites.save`, `unites.supprimer`, `unites.replanifier`, `consignes.corriger`, `signalements.envoyer`, `unites.rendre`).
+- **Connexion et navigation initiale (`public/assets/js/auth.js`)** : `applyAuthOutcome()` n'écrase plus une session ouverte pendant la fin du chargeur (corrigeait un retour intempestif à l'écran de connexion) ; la redirection automatique vers `Type d'activité` ne s'exécute plus si l'admin a déjà ouvert un autre écran (`Équipe`, etc.).
+- **Restauration / CHR (`src/Repositories/ConsignesRepository.php`)** : correction d'un `TypeError` PHP 8.3 (HTTP 500) lors du verrouillage si un code de consigne est numérique (`(string)` sur `$code` et le libellé).
+- **Stabilité UI (`public/assets/js/ui/alertes-vues.js`)** : garde `typeof` avant `document.dispatchEvent(new CustomEvent(...))`.
+- **Tests V1.7.1 (123/123 suites OK)** : 16 nouvelles suites (`ActivitesTest.php`, `activites.test.mjs`, `DeposeTest.php`, `ColisTest.php`, `RestaurationTest.php`, `PharmacieTest.php`, `PalettesTest.php`, `CollecteTest.php`, `PersonnaliseTest.php`, `produits-frais.test.mjs`, `colis.test.mjs`, `restauration.test.mjs`, `pharmacie.test.mjs`, `palettes.test.mjs`, `collecte.test.mjs`, `personnalise.test.mjs`), 11 anciennes suites réconciliées, purges validées en copie isolée, contrôle visuel des captures des 8 types, ESLint `no-undef` à 0 erreur.
+
+## [1.7.0.6] — fiche Collecte, dernière passe — 2026-12-25
+
+Assets en `v287`. Aucune migration nouvelle.
+
+- Statut unique d'unité de collecte (`code-collecte.js`, `fiche.js`, `scan_unites.js`) : fonction `etatUniteCollecte()` partagée entre téléphone, bureau et PDF (Réserve + motif en colonne Motif du PDF, Introuvable, Remise à un tiers, Pas prête, À enlever en gris si `!estUniteFaite()`, Enlevée en vert).
+- Emballage et réserve globale (`code-collecte.js`, `fiche.js`) : affichage de l'état d'emballage (`Bon état`, `Emballage insuffisant`, `Déjà abîmé`) et de « Réserve : … » quand un défaut est saisi sans code cité, sur téléphone, bureau et PDF.
+- PDF et feuille téléphone Collecte (`fiche.js`, `scan_unites.js`) : titres « FICHE DE COLLECTE », « POINT DE COLLECTE », « SIGNATURE DE L'EXPÉDITEUR » (`alt` compris), poids avec 2 décimales max uniquement en collecte (`12,75 kg`, `0,4 kg`), et `aria-label` « Collecte · … » sur téléphone.
+
+## [1.7.0.6] — correctifs, troisième passe — 2026-12-25
+
+Assets en `v286`. Aucune migration nouvelle.
+
+- Accords d'unité (`activite-config.js`, `scan_unites.js`) : ajout des `statuts` selon le genre dans `activiteDeDefinition()` (mêmes libellés que `Activites.php`) et passage de l'activité dans le résultat du scan (`etatStatut('livre', act)`).
+- Fiche Collecte au bureau et en PDF (`fiche.js`, `scan_unites.js`) : titre « Collecte · arrêt N », chiffres « Enlevées », « Poids » et « Au dépôt » (si déchargement), liste unique des unités signalant les réserves, bouton « Bordereau » au bureau, et en-tête de colonne « Unité » dans le PDF de collecte (Palettes conserve « Palette (SSCC) »).
+- Bouton « Essayer comme un chauffeur » sur téléphone (`deroule.js`) : ajout de la classe `lv-pill--bloc`.
+
+## [1.7.0.6] — correctifs, deuxième passe — 2026-12-25
+
+Assets en `v285`. Aucune migration nouvelle.
+
+- Bloquants (A1 à A4) : conservation de l'objet `etat.brouillon` après enregistrement (fermeture des feuilles ouvertes sur conflit/publication/reprise), correction des `ReferenceError` dans `ouvrirFicheBureauColis` (Colis, Palettes, Collecte) et `sectionsZones` (Pharmacie) avec contrôle ESLint `no-undef` à zéro erreur, mention « Terminée sans signature » sans heure ni « Envoi en cours… » lorsqu'une livraison Personnalisé est verrouillée sans média de signature.
+- Correctifs (B1 à B6) : lecture homogène de `motif` et `note` d'échec (`string` ou `{valeur}`) sur toutes les activités, encadré d'échec motif + note au bureau et en PDF pour Personnalisé sans étape de clôture vide, obligation de motif sur tout écart d'un bon de livraison facultatif (mobile et serveur, sans refuser les livraisons déjà terminées hors ligne avec une version antérieure), boutons « Passer à la signature » et « Terminer sans signature » empilés verticalement (390 et 360 px), hauteur minimale 44 px (`flex:none`) sur « Ajouter une réserve », « Prendre la photo » et « Ajouter un motif », mots du brouillon / de la livraison propagés dans `scan_unites.js` et `resume.js`.
+- Finitions (C1 à C7) : accords féminins (`bilanRemis`, `libStatut` sans doublon de statut), textes d'aide et cadre de signature sans « responsable » en Personnalisé, vrais pluriels dans l'éditeur, « Prévu X · livré Y » sur la fiche, absence de point médian orphelin dans l'onglet Réserves, mention « Jamais publié » dans S8 avant première publication, adaptation de la hauteur du cadre téléphone d'aperçu à 1280 × 800.
+
+## [1.7.0.6] — correctifs après contrôle navigateur — 2026-12-25
+
+Assets en `v284`. Aucune migration nouvelle.
+
+- Bureau (« Mon déroulé ») : fenêtre affichée dans `ECRANS_BUREAU` et `personnalise.css` (1440×900, 1280×800), état d'enregistrement et version dans `.tb-title`, modales centrées `.pe-dialog` et styles inline corrigés (S5), bascule automatique S2 ↔ S9 sur redimensionnement, choix de modèle et puces de condition corrigés.
+- Enregistrement et publication : modifications hors ligne conservées et renvoyées au retour du réseau, publication bloquée tant que l'enregistrement n'a pas réussi, comparateur de versions sans faux changements, contrôles serveur/client des options, lignes et types de réserve, vérification de conflit de révision sur création/reprise.
+- Aperçu et essai : contexte complet sans erreur console sur les 11 blocs, essai indépendant jusqu'à la signature sans écriture dans le stockage du téléphone.
+- Chauffeur, fiches et PDF : livraison sans signature verrouillée avec conservation des textes de clôture, choix « Terminer sans signature » quand facultative, impression PDF des fiches par étapes avec titre et attente des images, écarts BL (`qte_finale` / `qte_initiale`) et détails des produits/unités non livrées sur les fiches, encadré d'échec mobile, tag « Verrouillée », signature « Signé à HH:MM », cases groupées en clôture, barre d'étapes pleine largeur (2 à 6 étapes), reprise des unités sur livraison déjà ouverte.
+- Isolation des autres activités : Paramètres d'un déroulé personnalisé avant Palettes/Collecte, « Attente du jour » lié au bloc `attente`, onglet « Supports » lié à `consignes`, « Code SSCC » et « Palette entière absente » liés à `nature === 'palette'`, filtres chargement liés à `protocoles.chargement`, accords `unite.statuts` selon le genre (dont `unité` au féminin sur Collecte).
+
+## [1.7.0.6] — 2026-12-25
+
+Assets en `v283`. **Migration `032_personnalise` à appliquer.** Non testée.
+
+### Nouveau : activité Personnalisé
+- Éditeur de déroulé bureau (« Mon déroulé », S1 à S9) : partir d'un modèle parmi les 7 activités ou de zéro, 2 à 6 étapes, 11 blocs (dont le nouveau bloc Compteur libre), conditions « Selon une réponse », enregistrement automatique avec gestion de conflit, vérification guidée, publication transactionnelle et historique/reprise de versions.
+- Aperçu et essai chauffeur en mémoire avec les mêmes blocs que le terrain.
+- Chauffeur et fiche (S10 à S13) : cases groupées en une carte, choix en mode question sans interférer avec le mode de remise, effacement complet des réponses et photos sous condition, résumé des réponses, fiche par étapes (mobile, bureau et PDF) figée sur les mots de sa version.
+
+## [1.7.0.5] — 2026-12-24
+
+Assets en `v282`. **Migration `031_collecte` à appliquer.** Non testée.
+
+### Nouveau : activité Collecte & enlèvement
+- Demandes d'enlèvement : création (contenu, nombre d'unités, poids réparti, créneau de passage effectif par demande, consigne, e-mail expéditeur), répétition hebdomadaire sur 4 semaines glissantes (respect des dates supprimées), import Excel/CSV avec modèle.
+- Chauffeur : aucun chargement au départ (départ direct) ; à l'arrêt, pointage ou scan (`EN-XXXXX`), unités pas prêtes, ajout d'unités imprévues (répartition du poids), contrôle d'emballage avec défaut par unité et photo, signature de l'expéditeur, bordereau numéroté (`BE-AAMMJJ-001`) et envoyé automatiquement par e-mail avec PDF joint.
+- Échec d'enlèvement : motifs réglables (1 à 10, « Autre » toujours présent), sans mention de retour au camion.
+- Déchargement au dépôt en fin de tournée : pointage de chaque unité enlevée (déchargée, remise à un tiers, introuvable) ; création automatique des écarts et notification unique au bureau si introuvable.
+- Bureau : écran « Collectes » (Demandes, À reprogrammer, Écarts), détail et clôture d'écart, aperçu/PDF/renvoi de bordereau, alerte « Créneau en danger » sur En direct, paramètres de collecte et motifs d'échec.
+
+## [1.7.0.4] — correctifs après relecture — 2026-12-24
+
+Assets en `v278`. Aucune migration nouvelle. Non testée.
+
+- Palettes du jour : le chiffre « Réserves », l'étiquette « Avec réserve » et le filtre portent sur toutes les réserves des tournées du jour, plus seulement la première page.
+- Une tournée planifiée ne s'affiche plus « Tournée libre » (réserves, fiche de livraison, signalements, palettes, En direct, historique).
+- Paramètres : un support en double ou en trop est refusé avec un message clair (« Perdues » compris).
+- En direct : un seuil d'attente modifié arrive sur les écrans déjà ouverts ; un arrêt livré sans palette affiche « Livré ».
+- À replanifier : accords des textes des palettes.
+- Livraison : l'en-tête affiche « Sans quai » après « Pas de quai ici ».
+- Scan SSCC : les caractères de contrôle placés par certains lecteurs sont ignorés.
+- Téléphone : un changement de statut n'est plus perdu quand le serveur vient d'être relu (colis, bacs, palettes).
+- Téléphone : scellés, motifs, ajouts et retours au dépôt ne sont plus perdus quand le serveur est relu.
+
+## [1.7.0.4] — 2026-12-24
+
+Assets en `v275`. **Migration `030_palettes` à appliquer.** Non testée.
+
+### Nouveau : activité Messagerie palettes
+- Unité : la palette (étiquette SSCC au scan, 8 derniers chiffres à l'écran), avec son poids. Import Excel avec la colonne « Code » au format Texte.
+- Chargement : scan, poids chargé comparé à la charge utile, photo de l'arrimage.
+- Livraison : mise à quai avec attente mesurée (ou sans quai : moyen de déchargement et photo), réserves par palette avec photo, supports consignés (bon d'échange), nom, fonction et signature.
+- Bureau : écran « Palettes » (jour, réserves, supports), alerte d'attente à quai, clôture des réserves, export Excel, fiche, PDF, En direct, paramètres de livraison.
+- Lettre de voiture : les réserves signées figurent en case 7.
+
+## [1.7.0.3] — 2026-12-24
+
+Assets en `v274`. **Migration `029_pharmacie` à appliquer.** Non testée.
+
+### Nouveau : activité Pharmacie & santé
+- Deux types de point : officine et établissement de soins. Unité : le bac, rangé par zone de température.
+- Chargement : bacs scannés avec leur zone, scellés, températures du camion et photo du thermomètre.
+- Livraison : températures par zone (plages réglables), scellés vérifiés, bacs surveillés (confirmation et signature séparée), bacs vides et retours repris, nom, qualité et signature du réceptionnaire.
+- Signalements (température hors plage, scellé rompu ou absent) : envoyés même après une coupure réseau, notifiés au bureau, traités et clos avec une suite, export Excel.
+- Échec : aucun dépôt sans réceptionnaire ; les bacs sont à rendre au dépôt.
+- Bureau : écran « Bacs » avec l'onglet Signalements, zones et contrôles réglables, colonnes « Zone » et « Surveillé » à l'import, fiche, PDF et En direct.
+- Conservation des fiches et des signalements : 5, 6, 8 ou 10 ans.
+
+### Corrigé après relecture
+- Un bac ajouté par le téléphone et déjà connu du serveur ne bloque plus une livraison signée : scellés et remises se retrouvent par identifiant, puis par code.
+- Température à chaque arrêt facultative : la mesure peut rester vide, mais une valeur hors plage exige note, décision et photo, et le signalement part. Le bouton dit ce qui manque.
+- Un bac surveillé refusé après sa signature perd sa remise et sa signature ; la fiche ne montre que les bacs remis.
+- Un bac rechargé n'est plus noté « rendu au dépôt ».
+- Un bac refusé à l'arrivée (température ou scellé) ne se remet plus : scan, feuille du bac, bac surveillé et bac inconnu ajouté dans une zone refusée. Corriger le contrôle le rend de nouveau remettable.
+- Scellé au chargement : un double appui n'envoie qu'un signalement.
+- Bacs rendus au dépôt : retrouvés aussi par leur code (bac d'une autre tournée ajouté hors ligne).
+- Un bac laissé au dépôt pour son scellé ne se charge qu'après une nouvelle décision.
+- Corriger un signalement ne rétablit plus un bac refusé à la main.
+- Lettre de voiture : seule la signature du réceptionnaire y figure.
+- Fin de tournée : « Retours » remplace « Retours des officines ».
+
+## [1.7.0.2] — 2026-12-24
+
+Assets en `v271`. **Migration `028_consignes` à appliquer.** Non testée.
+
+### Corrigé
+- Statistiques : « Écarts BL » (points et chauffeurs) compte les seules lignes dont la quantité livrée diffère du prévu, et non plus toutes les lignes du bon.
+- PDF de la fiche : le chiffre « Écarts BL » ne compte plus les produits ajoutés sur place (sans quantité prévue) ; ils restent affichés avec la mention « Ajouté ».
+
+### Nouveau : activité Restauration / CHR
+- Chargement : cagettes par arrêt, températures du camion, photo du thermomètre.
+- Livraison d'un établissement ouvert : contrôle des températures (seuils réglables, décision et note au-delà), dépose avec quantités modifiables et refus, consignes livrées et reprises, résumé, nom, fonction et signature.
+- Dépose sans présence : décision du chauffeur et deux photos.
+- Fin de tournée : écarts et « À décharger au dépôt ».
+- Bureau : écran « Consignes » (soldes par client, mouvements, correction, export Excel), réglages (seuils, contenants, étapes obligatoires), fiche et PDF avec températures et consignes, « En direct » avec les alertes température.
+- Forfait : les consignes demandent la fonction « preuves ».
+
+## [1.7.0.1] — 2026-12-24
+
+Assets en `v267`. **Migrations `026_activites_unites` puis `027_socle_activites` à appliquer.** Non testée.
+
+### Architecture commune à tous les types de livraison
+- Activité et forfait séparés : toute activité se choisit avec tout forfait ; un module non ouvert est cadenassé.
+- « Dépose avec bon de livraison » devient une activité à part entière.
+- Migration 027 : activité écrite sur chaque tournée, réglages et types de points gardés par activité,
+  protocoles non modifiés mis à niveau automatiquement.
+- Écran Points : « Changer le type » sur plusieurs points.
+- Un fichier par bloc de livraison (téléphone et serveur) ; voir `docs/AJOUTER-UNE-ACTIVITE.md`.
+- Libellés, unité, lettre de voiture et statistiques suivent l'activité (« Magasins » devient « Points » dans les statistiques).
+- Corrigé : les motifs des paramètres Colis n'écrasent plus ceux de Produits frais.
+- Corrigé : l'onglet Chauffeurs des statistiques s'ouvre de nouveau ; « Écarts BL » (écran et export) seulement avec le module produits.
+- Corrigé : plus d'erreur 500 quand plusieurs téléphones chargent la configuration en même temps après un changement de modèle (verrou entreprise puis protocoles).
+- Corrigé : le bouton « Changer le type » ouvre de nouveau le choix, et fonctionne au-delà de 1000 points (envoi par lots de 500).
+- Corrigé : le choix de la durée de conservation des photos s'ouvre de nouveau.
+
+### Colis
+
+- Socle des activités : le type d'activité règle les libellés, les durées, les motifs, les modules affichés et les protocoles de livraison.
+- Nouveau type « Colis · dernier kilomètre » (forfait Pro ou plus) : points « Professionnel » et « Particulier », modes de remise, photo ou signature selon le mode.
+- Chauffeur : scan en continu (code-barres, QR Code, DataMatrix), colis pointés au chargement et à la livraison, colis à ramener en fin de tournée, tout hors ligne après la première lecture.
+- Bureau : écran « Colis » (ajout, replanification, création des tournées), import d'un fichier avec colis, fiche et PDF, suivi en direct, lettre de voiture.
+- Purge : les colis de plus de 12 mois sont supprimés.
+- Design Colis : écrans du chauffeur (chargement, scan, remise, fin de tournée, fiche) et du bureau (Colis, ajout, import, fiche, En direct, type d'activité) alignés sur les maquettes.
+- Correctifs : date du jour de l'écran Colis et date de livraison de l'import (« Invalid Date ») ; plus de coordonnées « 0,0000 » sous une photo sans position.
+- « Produits frais en magasin » est inchangé ; les autres activités restent à venir.
+
+Correctifs après relecture :
+
+- Une livraison se termine de nouveau, le chargement des colis s'ouvre, et le chargement « Produits frais » affiche de nouveau les cagettes.
+- Colis : un colis d'un autre point ne bloque plus la preuve ; l'échec d'une tournée ne touche plus les colis d'une autre ; son annulation rétablit exactement les colis concernés ; les colis d'un autre camion ne sont ni exigés ni comptés.
+- Forfait Pro : retour possible à « Dépose avec bon de livraison ».
+- Fiche hors ligne (mode de remise), lettre de voiture (colis manquants non comptés), scanner en cas d'erreur, préchargement, limite de 500 destinataires à l'import, limite de 99 points à la création des tournées, formulaire « Ajouter un point ».
+- Colis : un colis ajouté à la main reste affiché à l'arrêt après la relecture du serveur.
+- Échec annulé : les colis « à ramener » redeviennent « chargé » ou « attendu » sur le serveur, et la livraison repasse « en cours » même sans colis.
+- Forfait Pro : l'écran « Type d'activité » ne coche que « Dépose avec bon de livraison » et affiche son contenu.
+- Fin de tournée : les colis chargés et non remis passent « à ramener » (téléphone, clôture automatique, envoi reçu après la fin) ; la réouverture les repasse « chargé ».
+- « À replanifier » : les colis jamais chargés des jours passés sont proposés (« Jamais chargé »).
+- Un protocole avec un choix et sans colis ne plante plus.
+
+## [1.7.0 · v259] — 2026-12-23
 
 Assets en `v259`. Aucune migration.
 

@@ -15,12 +15,12 @@ final class GardeForfait
     /** Envois de terrain : jamais refusés à cause du forfait, d'une date ou d'une désactivation. */
     private const TERRAIN = [
         'tours.sync', 'tours.position', 'chargement.enregistrer', 'livraison.enregistrer',
-        'livraison.verrouiller', 'medias.upload', 'compte.domicile',
+        'livraison.verrouiller', 'medias.upload', 'compte.domicile', 'signalements.envoyer', 'unites.rendre',
     ];
     /** Envois du chauffeur gardés dans la file du téléphone : même protection. */
     private const TERRAIN_CHAUFFEUR = ['affectations.reorder', 'affectations.reorder.reset', 'produits.save'];
     /** Lectures dont une tournée commencée a encore besoin après un changement de forfait. */
-    private const LECTURES_TOURNEE = ['livraison.preparation', 'produits.catalogue'];
+    private const LECTURES_TOURNEE = ['livraison.preparation', 'produits.catalogue', 'unites.tournee', 'consignes.tournee'];
     private const LECTURE_SEULE_AUSSI = [
         'optimize', 'scan_address', 'parse-addresses', 'summary', 'import', 'import.localiser', 'stats.recommandations',
     ];

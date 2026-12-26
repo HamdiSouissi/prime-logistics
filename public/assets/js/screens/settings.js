@@ -46,6 +46,7 @@ import { creerIndicateurActivite } from '../ui/lg-activity.js';
 import { ouvrirPartage } from '../share.js';
 import { isStandalone } from '../pwa.js';
 import { initialesNom } from '../bureau-format.js';
+import { activiteCourante, libelleTypePoint } from '../activite-config.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -1181,20 +1182,20 @@ export function renderSettings(root) {
   const groupeDuree = [
     !estChauffeur
       ? v11Row({
-        glyph: 'basket', tone: 'blue', title: 'Magasin', detail: 'Durée d’un arrêt',
-        right: stepperControl(reglagesEntreprise?.dureeMagasinMin ?? settings.durationMagasin, changeDuration('durationMagasin'), 'Magasin'),
+        glyph: 'basket', tone: 'blue', title: libelleTypePoint('magasin'), detail: 'Durée d’un arrêt',
+        right: stepperControl(reglagesEntreprise?.dureeMagasinMin ?? settings.durationMagasin, changeDuration('durationMagasin'), libelleTypePoint('magasin')),
       })
       : v11Row({
-        glyph: 'basket', tone: 'blue', title: 'Durée · magasin',
+        glyph: 'basket', tone: 'blue', title: `Durée · ${libelleTypePoint('magasin').toLowerCase()}`,
         detail: `${reglagesEntreprise?.dureeMagasinMin ?? settings.durationMagasin} min`, chevron: false,
       }),
     !estChauffeur
       ? v11Row({
-        glyph: 'box', tone: 'dark', title: 'Boutique', detail: 'Durée d’un arrêt',
-        right: stepperControl(reglagesEntreprise?.dureeBoutiqueMin ?? settings.durationBoutique, changeDuration('durationBoutique'), 'Boutique'),
+        glyph: 'box', tone: 'dark', title: libelleTypePoint('boutique'), detail: 'Durée d’un arrêt',
+        right: stepperControl(reglagesEntreprise?.dureeBoutiqueMin ?? settings.durationBoutique, changeDuration('durationBoutique'), libelleTypePoint('boutique')),
       })
       : v11Row({
-        glyph: 'box', tone: 'dark', title: 'Durée · boutique',
+        glyph: 'box', tone: 'dark', title: `Durée · ${libelleTypePoint('boutique').toLowerCase()}`,
         detail: `${reglagesEntreprise?.dureeBoutiqueMin ?? settings.durationBoutique} min`, chevron: false,
       }),
   ];
@@ -2279,7 +2280,7 @@ function renderSettingsBureau(root) {
     ...(utilisateur?.role === 'admin'
       ? (() => {
         const cfgLiv = getConfigLivraison();
-        const activiteChoisie = cfgLiv?.activite === 'produits_frais';
+        const activiteChoisie = Boolean(cfgLiv?.activite);
         return [
           el('p', { className: 'cap', style: { margin: '10px 4px -4px' }, text: 'LIVRAISON' }),
           el('div', { className: 'gc' }, [
@@ -2287,7 +2288,7 @@ function renderSettingsBureau(root) {
               svg: SVG_RG_DEPOT,
               ton: 'export',
               titre: 'Type d’activité',
-              valeur: activiteChoisie ? 'Produits frais en magasin' : 'À choisir',
+              valeur: activiteChoisie ? activiteCourante().nom : 'À choisir',
               onClick: () => setState({ screen: SCREENS.ACTIVITE }),
             }),
             ligneReglageBureau({

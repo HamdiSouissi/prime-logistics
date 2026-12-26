@@ -8,11 +8,12 @@ namespace PrimeLogistics\Repositories;
  */
 final class ChargementsRepository extends Repository
 {
-    public function trouverParTournee(string $tourneeId): ?array
+    /** @param 'depart'|'retour' $type */
+    public function trouverParTournee(string $tourneeId, string $type = 'depart'): ?array
     {
         return $this->fetchOne(
-            'SELECT * FROM chargements WHERE entreprise_id = ? AND tournee_id = ?',
-            [$this->entreprise(), $tourneeId]
+            'SELECT * FROM chargements WHERE entreprise_id = ? AND tournee_id = ? AND type = ?',
+            [$this->entreprise(), $tourneeId, $type]
         );
     }
 
@@ -21,6 +22,15 @@ final class ChargementsRepository extends Repository
         return $this->fetchOne(
             'SELECT * FROM chargements WHERE entreprise_id = ? AND id = ?',
             [$this->entreprise(), $id]
+        );
+    }
+
+    /** @param array<string, mixed> $reponses mesures du chargement, par code d'action */
+    public function enregistrerReponses(string $chargementId, array $reponses): void
+    {
+        $this->run(
+            'UPDATE chargements SET reponses = ? WHERE entreprise_id = ? AND id = ?',
+            [json_encode((object) $reponses, JSON_UNESCAPED_UNICODE), $this->entreprise(), $chargementId]
         );
     }
 
@@ -61,13 +71,15 @@ final class ChargementsRepository extends Repository
             $id = (string) $chargement['id'];
             $exist = $this->trouverParId($id);
             if ($exist === null) {
+                $type = ($chargement['type'] ?? 'depart') === 'retour' ? 'retour' : 'depart';
                 $this->run(
-                    'INSERT INTO chargements (id, entreprise_id, tournee_id, protocole_id, debut, fin, statut)
-                     VALUES (?, ?, ?, ?, ?, ?, ?)',
+                    'INSERT INTO chargements (id, entreprise_id, tournee_id, type, protocole_id, debut, fin, statut)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
                     [
                         $id,
                         $this->entreprise(),
                         $chargement['tournee_id'],
+                        $type,
                         $chargement['protocole_id'],
                         $chargement['debut'],
                         $chargement['fin'],

@@ -33,11 +33,22 @@ if (!function_exists('plPurgerMedias')) {
 
         $racineReelle = is_dir($mediaRacine) ? realpath($mediaRacine) : false;
 
+        // V1.7.0.3 : pour les tournées à conservation longue, les signatures suivent la durée des fiches ;
+        // la photo d'un signalement pas encore clos n'est jamais effacée.
+        $migration029 = (int) $pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'signalements'")->fetchColumn() > 0;
+        $listeLongues = "'" . implode("', '", \PrimeLogistics\Services\Livraison\Activites::codesConservationLongue()) . "'"; // codes fixes du registre
+        $filtre = !$migration029 ? '' : "
+               AND NOT EXISTS (SELECT 1 FROM signalements s WHERE s.entreprise_id = medias.entreprise_id AND s.media_id = medias.id AND s.statut <> 'clos')
+               AND NOT (medias.type = 'signature' AND EXISTS (
+                   SELECT 1 FROM livraisons l JOIN arrets a ON a.id = l.arret_id JOIN tournees t ON t.id = a.tournee_id
+                   JOIN entreprises e ON e.id = t.entreprise_id
+                   WHERE l.id = medias.livraison_id AND t.activite IN ($listeLongues)
+                     AND medias.pris_le >= DATE_SUB(NOW(), INTERVAL e.fiches_conservation_ans YEAR)))";
         $stmtSelect = $pdo->prepare(
             'SELECT id, chemin
              FROM medias
              WHERE entreprise_id = ?
-               AND pris_le < DATE_SUB(NOW(), INTERVAL ? DAY)'
+               AND pris_le < DATE_SUB(NOW(), INTERVAL ? DAY)' . $filtre
         );
         $stmtDelete = $pdo->prepare('DELETE FROM medias WHERE entreprise_id = ? AND id = ?');
 

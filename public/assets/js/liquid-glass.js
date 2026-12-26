@@ -44,6 +44,7 @@ import {
   attacherGlisserNotification,
   attacherInteractionsDock,
 } from './lg-animations.js';
+import { activiteCourante, estOuvert, etatModule, titreUnite } from './activite-config.js';
 
 /** Écrans présentés dans la fenêtre « bureau » (design LG). */
 export const ECRANS_BUREAU = new Set([
@@ -65,7 +66,10 @@ export const ECRANS_BUREAU = new Set([
   SCREENS.TOURNEE_LIBRE,
   SCREENS.ACTIVITE,
   SCREENS.PARAMETRES_LIVRAISON,
+  SCREENS.DEROULE,
   SCREENS.PRODUITS,
+  SCREENS.COLIS,
+  SCREENS.CONSIGNES,
 ]);
 
 /** Écrans partagés entre chauffeur et bureau (déplacés dans #bureau-root au besoin). */
@@ -77,6 +81,8 @@ const ECRANS_PARTAGES = [
   'rgpd-screen',
   'settings-screen',
   'produits-screen',
+  'colis-screen',
+  'consignes-screen',
 ];
 
 /** L'utilisateur connecté est un administrateur ou un dispatcher. */
@@ -92,6 +98,8 @@ const GLYPHES = {
   repartition: '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="12" r="2.3" fill="#fff"/><path d="M7.5 12h3.5c2 0 3-5.5 6.5-5.5H19M7.5 12H19M7.5 12h3.5c2 0 3 5.5 6.5 5.5H19" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="19" cy="6.5" r="1.8" fill="#fff"/><circle cx="19" cy="12" r="1.8" fill="#fff"/><circle cx="19" cy="17.5" r="1.8" fill="#fff"/></svg>',
   endirect: '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s-7-6.4-7-12a7 7 0 0 1 14 0c0 5.6-7 12-7 12z" fill="#fff"/><circle cx="12" cy="10" r="2.6" fill="#D11F2B"/></svg>',
   produits: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6v12M7 6v12M10 6v12M14 6v12M16 6v12M20 6v12"/></svg>',
+  colis: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg>',
+  consignes: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10c1.4 2.6 2 5.6 2 9s-.6 6.4-2 9H7c-1.4-2.6-2-5.6-2-9s.6-6.4 2-9z"/><path d="M5.3 8h13.4M5.3 16h13.4"/></svg>',
   tournees: ICONE_TOURNEES_SVG,
   // V1.3.x : Historique — horloge avec flèche circulaire.
   historique: '<svg width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.6 12a7.4 7.4 0 1 0 2.2-5.3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><path d="M4 4.2v4.3h4.3" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8v4.4l3 1.8" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg>',
@@ -113,6 +121,8 @@ const DESTINATIONS = [
   { cle: 'repartition', nom: 'Répartir', ecran: SCREENS.REPARTITION },
   { cle: 'endirect', nom: 'En direct', ecran: SCREENS.EN_DIRECT },
   { cle: 'produits', nom: 'Produits', ecran: SCREENS.PRODUITS },
+  { cle: 'consignes', nom: 'Consignes', ecran: SCREENS.CONSIGNES },
+  { cle: 'colis', nom: 'Colis', ecran: SCREENS.COLIS },
   { cle: 'historique', nom: 'Historique', ecran: SCREENS.HISTORIQUE },
   { cle: 'equipe', nom: 'Équipe', ecran: SCREENS.EQUIPE },
   { cle: 'stats', nom: 'Statistiques', ecran: SCREENS.STATISTIQUES },
@@ -241,7 +251,7 @@ export async function rafraichirCompteursDock(estReessai = false) {
 export function cleDockPourEcran(ecran) {
   if (ecran === SCREENS.AFFECTATION || ecran === SCREENS.TOURNEE_LIBRE || ecran === SCREENS.PROBLEMES) return 'planning';
   if (ecran === SCREENS.TOURTYPE || ecran === SCREENS.ADDPOINT) return 'tournees';
-  if (ecran === SCREENS.RGPD || ecran === SCREENS.ACTIVITE || ecran === SCREENS.PARAMETRES_LIVRAISON) return 'reglages';
+  if (ecran === SCREENS.RGPD || ecran === SCREENS.ACTIVITE || ecran === SCREENS.PARAMETRES_LIVRAISON || ecran === SCREENS.DEROULE) return 'reglages';
   return DESTINATIONS.find((d) => d.ecran === ecran)?.cle ?? null;
 }
 
@@ -434,7 +444,18 @@ function majVisibiliteProduitsDock() {
   if (!dock) return;
   const item = dock.querySelector('.di[data-cle="produits"]');
   if (!item) return;
-  item.hidden = !getConfigLivraison()?.activite;
+  item.hidden = !getConfigLivraison()?.activite || etatModule('produits') === 'absent';
+  const colis = dock.querySelector('.di[data-cle="colis"]');
+  if (colis) {
+    colis.hidden = !getConfigLivraison()?.activite || etatModule('unites') === 'absent';
+    // Le nom suit l'activité (« Collectes ») ou l'unité (« Colis », « Bacs », « Palettes »).
+    const libDock = estOuvert('demandes') ? (activiteCourante().nom_court || 'Collectes') : titreUnite();
+    colis.setAttribute('aria-label', libDock);
+    for (const noeud of colis.childNodes) if (noeud.nodeType === Node.TEXT_NODE) noeud.textContent = libDock;
+  }
+  const consignes = dock.querySelector('.di[data-cle="consignes"]');
+  // Avec des réserves (palettes), les soldes sont l'onglet « Supports » : pas d'icône en double.
+  if (consignes) consignes.hidden = !getConfigLivraison()?.activite || etatModule('consignes') === 'absent' || etatModule('reserves') !== 'absent';
 }
 
 function majDock(ecran) {

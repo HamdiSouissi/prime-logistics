@@ -18,10 +18,12 @@ import { ouvrirDeplacementPoints } from '../ui/deplacer-points.js';
 import { badgeNumero } from '../livraison/ui.js';
 import { creerChampHeure } from '../ui/heure-24h.js';
 import { showToast } from '../ui/toast.js';
+import { openActionSheet } from '../ui/action-sheet.js';
 import { enseigneColor, enseigneLabel, synchroniserCarnetLieux } from '../v11.js';
 import {
   confirmerArchivagePoint, confirmerSuppressionPoint, construireSectionArchives, creerActionsArchive, reactiverPoint,
 } from '../ui/lg-archived-places.js';
+import { aEnseigne, etatModule, libelleTypePoint } from '../activite-config.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -112,8 +114,8 @@ function libelleCreneau(lieu) {
 
 function sousLignePoint(lieu) {
   const typeTxt = lieu.type === 'boutique'
-    ? 'Boutique'
-    : (lieu.enseigne ? enseigneLabel(lieu.enseigne) : 'Magasin');
+    ? libelleTypePoint('boutique')
+    : (lieu.enseigne && aEnseigne() ? enseigneLabel(lieu.enseigne) : libelleTypePoint('magasin'));
   const creneau = libelleCreneau(lieu);
   return [typeTxt, lieu.adresse, creneau].filter(Boolean).join(' · ');
 }
@@ -167,7 +169,7 @@ function renderFichePoint(root, lieuInitial, onRetour) {
 
     const details = [
       ['Nom', etat.nom || '—'],
-      ['Type', etat.type === 'boutique' ? 'Boutique' : (etat.enseigne ? enseigneLabel(etat.enseigne) : 'Magasin')],
+      ['Type', etat.type === 'boutique' ? libelleTypePoint('boutique') : (etat.enseigne && aEnseigne() ? enseigneLabel(etat.enseigne) : libelleTypePoint('magasin'))],
       ['Adresse', etat.adresse || '—'],
       libelleCreneau(etat) ? ['Créneau', libelleCreneau(etat)] : null,
     ].filter(Boolean);
@@ -234,7 +236,7 @@ function renderFichePoint(root, lieuInitial, onRetour) {
 
   const inputNom = el('input', {
     className: 'pt-input',
-    attrs: { id: 'pt-nom', type: 'text', maxlength: '60', placeholder: 'Nom du magasin ou client', value: etat.nom },
+    attrs: { id: 'pt-nom', type: 'text', maxlength: '60', placeholder: aEnseigne() ? 'Nom du magasin ou client' : 'Nom du point', value: etat.nom },
   });
   const inputNumero = el('input', {
     className: 'pt-input',
@@ -252,13 +254,13 @@ function renderFichePoint(root, lieuInitial, onRetour) {
     type: 'button',
     className: `pt-seg__btn${etat.type === 'magasin' ? ' lens' : ''}`,
     attrs: { role: 'radio', 'aria-checked': String(etat.type === 'magasin') },
-    text: 'Magasin',
+    text: libelleTypePoint('magasin'),
   });
   const btnBoutique = el('button', {
     type: 'button',
     className: `pt-seg__btn${etat.type === 'boutique' ? ' lens' : ''}`,
     attrs: { role: 'radio', 'aria-checked': String(etat.type === 'boutique') },
-    text: 'Boutique',
+    text: libelleTypePoint('boutique'),
   });
 
   const selectEnseigne = el('select', { className: 'pt-select', attrs: { id: 'pt-enseigne' } }, ENSEIGNES.map(([val, lbl]) => {
@@ -270,7 +272,7 @@ function renderFichePoint(root, lieuInitial, onRetour) {
     el('label', { className: 'pt-field-lbl', attrs: { for: 'pt-enseigne' }, text: 'Enseigne' }),
     selectEnseigne,
   ]);
-  rowEnseigne.hidden = etat.type === 'boutique';
+  rowEnseigne.hidden = etat.type === 'boutique' || !aEnseigne();
 
   const majType = (nouveauType) => {
     etat.type = nouveauType;
@@ -279,7 +281,7 @@ function renderFichePoint(root, lieuInitial, onRetour) {
     btnMagasin.setAttribute('aria-checked', String(isMag));
     btnBoutique.classList.toggle('lens', !isMag);
     btnBoutique.setAttribute('aria-checked', String(!isMag));
-    rowEnseigne.hidden = !isMag;
+    rowEnseigne.hidden = !isMag || !aEnseigne();
   };
   btnMagasin.addEventListener('click', () => majType('magasin'));
   btnBoutique.addEventListener('click', () => majType('boutique'));
@@ -414,7 +416,7 @@ function renderFichePoint(root, lieuInitial, onRetour) {
         inputNom,
       ]),
       el('div', { className: 'row' }, [
-        el('label', { className: 'pt-field-lbl', attrs: { for: 'pt-numero' }, text: 'N° de magasin' }),
+        el('label', { className: 'pt-field-lbl', attrs: { for: 'pt-numero' }, text: aEnseigne() ? 'N° de magasin' : 'N° du point' }),
         inputNumero,
       ]),
       rowEnseigne,
@@ -585,6 +587,16 @@ function renderFichePoint(root, lieuInitial, onRetour) {
         on: { click: () => { ouvrirDeplacementDepuisFiche(); } },
       }),
     ]));
+    if (etatModule('consignes') === 'ouvert') {
+      body.append(el('div', { className: 'gc' }, [
+        el('button', {
+          type: 'button',
+          className: 'row',
+          text: 'Voir ses consignes',
+          on: { click: () => void import('./consignes.js').then((m) => m.ouvrirConsignesClient(etat.id)) },
+        }),
+      ]));
+    }
     body.append(el('div', { className: 'gc pt-danger-gc' }, [
       el('button', {
         type: 'button',
@@ -610,6 +622,37 @@ function renderFichePoint(root, lieuInitial, onRetour) {
 let derniersLieux = null;
 let archivesOuvertes = false;
 
+/** Icône du bouton « Sélectionner » sur petit écran. */
+function svgSelectionner() {
+  return svgElement(15, 15, '0 0 24 24', (svg) => {
+    svg.classList.add('tt-sel-ico');
+    const rond = document.createElementNS(SVG_NS, 'circle');
+    for (const [nom, valeur] of Object.entries({ cx: '12', cy: '12', r: '8.5', fill: 'none', stroke: 'currentColor', 'stroke-width': '2' })) {
+      rond.setAttribute(nom, valeur);
+    }
+    const coche = document.createElementNS(SVG_NS, 'path');
+    for (const [nom, valeur] of Object.entries({ d: 'M8.5 12.2l2.3 2.3 4.7-4.8', fill: 'none', stroke: 'currentColor', 'stroke-width': '2.2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) {
+      coche.setAttribute(nom, valeur);
+    }
+    svg.append(rond, coche);
+  });
+}
+
+/** Rond de sélection 22 px, identique aux Tournées types. */
+function rondSelection(cochee) {
+  const coche = svgElement(12, 12, '0 0 12 12', (svg) => {
+    const trait = document.createElementNS(SVG_NS, 'path');
+    for (const [nom, valeur] of Object.entries({ d: 'M2.5 6.2 4.9 8.6 9.5 3.7', fill: 'none', stroke: '#fff', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })) {
+      trait.setAttribute(nom, valeur);
+    }
+    svg.append(trait);
+  });
+  return el('span', {
+    className: `hi-sel-rond${cochee ? ' is-cochee' : ''}`,
+    attrs: { 'aria-hidden': 'true' },
+  }, cochee ? [coche] : []);
+}
+
 /** Construit l'écran « Points de livraison » (V1.3 Lot D). */
 export function renderPoints(root) {
   clear(root);
@@ -630,7 +673,52 @@ export function renderPoints(root) {
     on: { click: () => ouvrirFiche(null) },
   }, [svgPlus(), document.createTextNode('Ajouter')]);
 
+  // Sélection multiple pour « Changer le type » ; null hors du mode sélection.
+  // Proposée seulement si l'activité distingue deux types de points.
+  let selection = null;
+  const deuxTypes = libelleTypePoint('magasin') !== libelleTypePoint('boutique');
+  root.classList.remove('hi-selection');
+
+  const actionsDroite = () => {
+    if (selection !== null) {
+      const tout = idsSelectionnables().every((id) => selection.has(id));
+      return el('div', { className: 'hi-tb-actions' }, [
+        el('button', {
+          type: 'button',
+          className: 'hi-tout',
+          text: tout ? 'Tout désélectionner' : 'Tout sélectionner',
+          on: {
+            click: () => {
+              for (const id of idsSelectionnables()) {
+                if (tout) selection.delete(id);
+                else selection.add(id);
+              }
+              rafraichir();
+            },
+          },
+        }),
+        el('button', {
+          type: 'button',
+          className: 'hi-termine',
+          text: 'Terminé',
+          on: { click: () => { selection = null; rafraichir(); } },
+        }),
+      ]);
+    }
+    if (!deuxTypes || !lieux.some((l) => !l.archive)) return btnAjouter;
+    return el('div', { className: 'hi-tb-actions' }, [
+      el('button', {
+        type: 'button',
+        className: 'hi-export',
+        attrs: { 'aria-label': 'Sélectionner', title: 'Sélectionner' },
+        on: { click: () => { selection = new Set(); rafraichir(); } },
+      }, [svgSelectionner(), el('span', { className: 'tt-btn-lbl', text: 'Sélectionner' })]),
+      btnAjouter,
+    ]);
+  };
+
   const tb = barreTitre({ titre: 'Points de livraison', droite: btnAjouter });
+  const titreTb = tb.firstElementChild;
   const inputRecherche = el('input', {
     className: 'pt-search__input',
     attrs: {
@@ -668,6 +756,82 @@ export function renderPoints(root) {
   ]);
   root.append(tb, body);
 
+  let pointsVisibles = [];
+  const idsSelectionnables = () => pointsVisibles.map((l) => String(l.id));
+  const rafraichir = () => afficher(inputRecherche.value ?? '');
+
+  const changerType = (type) => {
+    const ids = [...selection];
+    void (async () => {
+      // places.type refuse plus de 1000 identifiants : envoi par lots, l'un après l'autre.
+      const modifies = new Set();
+      let echec = null;
+      for (let debut = 0; debut < ids.length; debut += 500) {
+        const lot = ids.slice(debut, debut + 500);
+        try {
+          await apiRequest('places.type', { ids: lot, type });
+        } catch (error) {
+          echec = error;
+          break;
+        }
+        lot.forEach((id) => modifies.add(id));
+      }
+      if (modifies.size > 0) {
+        lieux = lieux.map((item) => (modifies.has(String(item.id)) ? { ...item, type } : item));
+        derniersLieux = lieux;
+        void synchroniserCarnetLieux(lieux).catch(() => undefined);
+        invaliderPointsCarte();
+      }
+      if (echec) {
+        if (modifies.size > 0 && root.isConnected) rafraichir();
+        notifierBureau(formaterErreurApi(echec), { ton: 'warning', duree: 3500 });
+        return;
+      }
+      selection = null;
+      if (root.isConnected) rafraichir();
+      showToast(ids.length > 1 ? `${ids.length} points modifiés.` : 'Point modifié.');
+    })();
+  };
+
+  const majBarreSelection = () => {
+    root.classList.toggle('hi-selection', selection !== null);
+    root.querySelector('.hi-barre-selection')?.remove();
+    if (selection === null) return;
+    const nombre = selection.size;
+    root.append(el('div', {
+      className: 'hi-barre-selection',
+      attrs: { role: 'region', 'aria-label': 'Sélection' },
+    }, [
+      el('span', {
+        className: 'hi-barre-selection__compte num',
+        attrs: { 'aria-live': 'polite' },
+        text: `${nombre} sélectionné${nombre > 1 ? 's' : ''}`,
+      }),
+      el('button', {
+        type: 'button',
+        className: 'pt-type-btn',
+        text: 'Changer le type',
+        attrs: nombre === 0 ? { disabled: true } : {},
+        on: {
+          click: () => {
+            openActionSheet({
+              title: 'Changer le type',
+              description: nombre > 1 ? `${nombre} points` : '1 point',
+              build(body, close) {
+                body.append(...['magasin', 'boutique'].map((type) => el('button', {
+                  type: 'button',
+                  className: 'btn btn--secondary btn--block',
+                  text: libelleTypePoint(type),
+                  on: { click: () => { close(); changerType(type); } },
+                })));
+              },
+            });
+          },
+        },
+      }),
+    ]));
+  };
+
   const afficher = (recherche = '') => {
     clear(zoneListe);
     const q = recherche.trim().toLowerCase();
@@ -678,6 +842,9 @@ export function renderPoints(root) {
 
     const actifs = visibles.filter((l) => !l.archive);
     const archives = visibles.filter((l) => Boolean(l.archive));
+
+    pointsVisibles = actifs;
+    tb.replaceChildren(titreTb, actionsDroite());
 
     zoneListe.append(el('p', {
       className: 'cap',
@@ -693,22 +860,38 @@ export function renderPoints(root) {
     } else {
       for (const lieu of actifs) {
         const couleur = enseigneColor(lieu);
+        const id = String(lieu.id);
+        const cochee = selection?.has(id) === true;
         carte.append(el('button', {
           type: 'button',
-          className: 'row',
-          on: { click: () => ouvrirFiche(lieu) },
+          className: `row${cochee ? ' is-cochee' : ''}`,
+          attrs: selection === null ? {} : { 'aria-pressed': String(cochee) },
+          on: {
+            click: () => {
+              if (selection === null) {
+                ouvrirFiche(lieu);
+                return;
+              }
+              if (selection.has(id)) selection.delete(id);
+              else selection.add(id);
+              rafraichir();
+            },
+          },
         }, [
+          selection === null ? null : rondSelection(cochee),
           el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
           lieu.numero ? badgeNumero(lieu) : null,
           el('span', { className: 'pt-row__body' }, [
             el('span', { className: 'pt-row__name ell', text: lieu.nom }),
             el('span', { className: 'sub ell pt-row__sub', text: sousLignePoint(lieu) }),
           ]),
-          svgChevron(),
+          selection === null ? svgChevron() : null,
         ]));
       }
     }
     zoneListe.append(carte);
+    majBarreSelection();
+    if (selection !== null) return;
 
     const sectionArchives = construireSectionArchives({
       archives,

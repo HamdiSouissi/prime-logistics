@@ -1,6 +1,7 @@
 // Feuilles de livraison Magasin et Boutique (V1.4, Lot 8 §8.1-§8.8).
 // Conçoit le flux par étapes piloté par la définition de protocole de l'entreprise.
 
+import { nomEtape } from './regles.js';
 import { el } from '../ui/dom.js';
 import { getState } from '../state.js';
 import { getConfigLivraison, getUtilisateur } from '../auth.js';
@@ -10,36 +11,34 @@ import { nomArret } from '../v11.js';
 import { show } from '../ui/island.js';
 import {
   barreEtapes,
-  compteur,
+  enteteColis,
   enteteFeuille,
   entetePoint,
   fermerFeuille,
-  formaterCode,
   formaterHeure,
-  formaterTemp,
   iconeLv,
   ouvrirFeuille,
   tuilePhoto,
 } from './ui.js';
-import {
+import { actionApplicable,
   etatsEtapes,
-  motifCourt,
   obligationsEtapeSatisfaite,
   prochaineEtapeDisponible,
-  totauxLivraison,
 } from './moteur.js';
-import {
-  chargerCatalogueLocal,
-  ouvrirNouveauProduit,
-  rechercherProduits,
-  trouverParCode,
-} from './produits.js';
-import { ouvrirScanner } from './scan.js';
-import { construireVueSignature } from './signature.js';
+import { chargerCatalogueLocal } from './produits.js';
+import { chargerUnites, majUnite, unitesDuPoint, unitesDeLArret, unitesPourEnvoi, unitesRetireesPourEnvoi, colisConcerne } from './unites.js';
 import { aideEtape } from './aides-etapes.js';
+import { libelleTypePoint, libelleActivite, activiteCourante, estSensCollecte, estUniteFaite } from '../activite-config.js';
+import { noterRefusAutomatiques, refusAAppliquer, refusAutomatiques, zonesDe } from './zones.js';
+import { oublierSurveille } from './blocs/remise_surveillee.js';
+import { envoyerSignalements, signalementsAEnvoyer } from './signalements.js';
+import { bloc, blocConnu, chargerBlocs, presentationEtape, rendreEtape, styleCartes, utiliseBloc } from './blocs/index.js';
+import { rendreCommentaire } from './blocs/resume.js';
+import {
+  chargerUrlMedia, formaterCoords, genererUuid, libelleCourtPhoto, mediasUrls, modulePhoto, moduleStockage,
+} from './blocs/commun.js';
 
 const livraisonsMemo = new Map();
-const mediasUrls = new Map();
 const responsablesMemo = {};
 let minuterieEnvoi = 0;
 let envoiEnAttente = null;
@@ -65,20 +64,6 @@ if (typeof window !== 'undefined') {
   });
 }
 
-function genererUuid() {
-  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0;
-    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
-  });
-}
-
-async function moduleStockage() {
-  try { return await import('./stockage.js'); } catch { return null; }
-}
-async function modulePhoto() {
-  try { return await import('./photo.js'); } catch { return null; }
-}
 async function moduleEnvoi() {
   try { return await import('./envoi.js'); } catch { return null; }
 }
@@ -139,6 +124,8 @@ function construirePayloadServeur(liv) {
     ouverte_le: liv.ouverte_le,
     responsable_nom: liv.responsable_nom ?? null,
     reponses: liv.reponses ?? {},
+    ...(liv.unites?.length ? { unites: liv.unites } : {}),
+    ...(liv.unites_retirees?.length ? { unites_retirees: liv.unites_retirees } : {}),
     lignes: (liv.lignes ?? []).map((l, idx) => ({
       id: l.id,
       type: l.type,
@@ -167,8 +154,14 @@ function construirePayloadServeur(liv) {
 
 /** Retourne le protocole actif applicable à cet arrêt, ou null si l'activité n'est pas configurée. */
 export function protocolePourArret(stop) {
+  if (!stop) return null;
+  // V1.7.0.1 : une livraison commencée garde sa définition, même si la configuration a changé.
+  const locale = livraisonsMemo.get(stop.id);
+  if (locale?.definition) {
+    return { id: locale.protocole_id, version: locale.protocole_version, definition: locale.definition };
+  }
   const cfg = getConfigLivraison();
-  if (!cfg?.activite || !stop) return null;
+  if (!cfg?.protocoles) return null;
   const cle = stop.type === 'boutique' ? 'boutique' : 'magasin';
   const proto = cfg.protocoles?.[cle];
   if (!proto?.id || !proto?.definition) return null;
@@ -183,11 +176,11 @@ export async function livraisonEnCoursPourArret(arretId) {
 
 /** Cherche une livraison `en_cours` sur la tournée courante (réouverture au redémarrage). */
 export async function rouvrirLivraisonSiEnCours(tour) {
-  if (!tour || tour.status !== 'in_progress' || !getConfigLivraison()?.activite) return false;
+  if (!tour || tour.status !== 'in_progress') return false;
   for (const stop of tour.stops ?? []) {
     if (stop.status !== 'arrived') continue;
     const liv = await lireLivraisonLocale(stop.id);
-    if (liv?.statut === 'en_cours') {
+    if (liv?.statut === 'en_cours' && (liv.definition || getConfigLivraison()?.protocoles)) {
       await ouvrirFeuilleLivraison(stop);
       return true;
     }
@@ -196,13 +189,79 @@ export async function rouvrirLivraisonSiEnCours(tour) {
 }
 
 /** Passe une livraison locale en échec lors de la confirmation dans `screens/failure.js`. */
-export async function marquerLivraisonEchec(stop, motif, note) {
+export async function marquerLivraisonEchec(stop, motif, note, { livraisonId = null, photo = null } = {}) {
   if (!stop?.id) return;
-  const liv = await lireLivraisonLocale(stop.id);
-  if (!liv || liv.statut === 'verrouillee') return;
+  let liv = await lireLivraisonLocale(stop.id);
+  if (liv?.statut === 'verrouillee') return;
+  // V1.7.0.1 / V1.7.0.5 : livraison -> retour ; collecte -> attendu devient manquant (motif de l'échec).
+  const tour = getState().liveTour;
+  await chargerUnites(tour, { forcer: utiliseBloc(liv?.definition ?? protocolePourArret(stop), 'scan_unites') });
+  const anciens = {};
+  const collecte = estSensCollecte();
+  for (const unite of unitesDeLArret(tour, stop).filter((u) => colisConcerne(u, stop.id))) {
+    if (collecte) {
+      if (unite.statut !== 'attendu') continue;
+      anciens[unite.id] = unite.statut;
+      await majUnite(tour, unite, { statut: 'manquant', motif: motif || null, arret_id: stop.id });
+    } else {
+      if (unite.statut !== 'attendu' && unite.statut !== 'charge') continue;
+      anciens[unite.id] = unite.statut;
+      await majUnite(tour, unite, { statut: 'retour' });
+    }
+  }
+  // Mémorisés pour que l'annulation rétablisse exactement ceux-là.
+  const stock = await moduleStockage();
+  await stock?.ecrireMeta?.(`echec-colis:${stop.id}`, anciens).catch(() => {});
+  if (!liv && photo) {
+    const proto = protocolePourArret(stop);
+    if (proto) liv = nouvelleLivraison(stop, tour, proto, livraisonId ?? genererUuid());
+  }
+  if (!liv) return;
+  if (photo) {
+    const etape = liv.definition?.etapes?.[0]?.code ?? 'A';
+    liv.medias = [...(liv.medias ?? []), {
+      id: photo.id, etape, action: 'photo_echec', type: 'photo', temperature: null, pris_le: photo.pris_le, lat: photo.lat, lng: photo.lng,
+    }];
+    await stock?.ecrireMeta?.(`echec-photo:${stop.id}`, photo.id).catch(() => {});
+  }
+  liv.unites = unitesPourEnvoi(tour, { lieuId: stop.placeId, arretId: stop.id });
+  liv.unites_retirees = unitesRetireesPourEnvoi(tour);
   liv.statut = 'echec';
   liv.reponses = liv.reponses || {};
   liv.reponses._echec = { motif: motif || null, note: note || null };
+  await sauverLivraisonLocale(liv, { immediateEnvoi: true });
+}
+
+/** Annulation d'un échec : rétablit les colis que l'échec avait passés « à ramener ». */
+export async function retablirColisEchec(stop) {
+  const stock = await moduleStockage();
+  const cle = `echec-colis:${stop?.id}`;
+  // La photo de l'échec annulé disparaît avec lui.
+  const photoId = await stock?.lireMeta?.(`echec-photo:${stop?.id}`).catch(() => null);
+  if (photoId) {
+    const livPhoto = await lireLivraisonLocale(stop.id);
+    if (livPhoto) livPhoto.medias = (livPhoto.medias ?? []).filter((m) => m.id !== photoId);
+    const modPhoto = await modulePhoto();
+    await modPhoto?.supprimerPhotoLocale?.(photoId);
+    await stock.ecrireMeta(`echec-photo:${stop.id}`, null).catch(() => {});
+  }
+  const anciens = await stock?.lireMeta?.(cle).catch(() => null);
+  if (!anciens) return;
+  const tour = getState().liveTour;
+  const liv = await lireLivraisonLocale(stop.id);
+  await chargerUnites(tour, { forcer: utiliseBloc(liv?.definition ?? protocolePourArret(stop), 'scan_unites') });
+  for (const unite of unitesDeLArret(tour, stop)) {
+    if (anciens[unite.id] && (unite.statut === 'retour' || (estSensCollecte() && unite.statut === 'manquant'))) {
+      await majUnite(tour, unite, { statut: anciens[unite.id], motif: null });
+    }
+  }
+  await stock.ecrireMeta(cle, null).catch(() => {});
+  if (liv?.statut !== 'echec') return;
+  // L'envoi encore en attente ne doit pas renvoyer « à ramener ».
+  liv.unites = unitesPourEnvoi(tour, { lieuId: stop.placeId, arretId: stop.id });
+  liv.unites_retirees = unitesRetireesPourEnvoi(tour);
+  liv.statut = 'en_cours';
+  delete liv.reponses?._echec;
   await sauverLivraisonLocale(liv, { immediateEnvoi: true });
 }
 
@@ -222,39 +281,35 @@ function lignesInitialesDepuisPreparation(stop) {
   }));
 }
 
-function formaterCoords(lat, lng) {
-  if (!Number.isFinite(Number(lat)) || !Number.isFinite(Number(lng))) return '';
-  const f = (v) => Math.abs(Number(v)).toFixed(4).replace('.', ',');
-  const ns = Number(lat) >= 0 ? 'N' : 'S';
-  const ew = Number(lng) >= 0 ? 'E' : 'O';
-  return `${f(lat)} ${ns}, ${f(lng)} ${ew}`;
-}
-
-function libelleCourtPhoto(action) {
-  return action.libelle_court || action.libelle || 'Photo';
-}
-
-function parseTemperature(valeur) {
-  const texte = String(valeur ?? '').trim().replace(',', '.');
-  if (texte === '') return null;
-  const n = Number(texte);
-  if (!Number.isFinite(n) || n < -30 || n > 30) return null;
-  return Math.round(n * 10) / 10;
-}
-
-async function chargerUrlMedia(mediaId) {
-  if (!mediaId) return null;
-  if (mediasUrls.has(mediaId)) return mediasUrls.get(mediaId);
-  const stock = await moduleStockage();
-  if (stock?.lirePhotoBlob) {
-    const rec = await stock.lirePhotoBlob(mediaId).catch(() => null);
-    if (rec?.blob) {
-      const url = URL.createObjectURL(rec.blob);
-      mediasUrls.set(mediaId, url);
-      return url;
-    }
-  }
-  return null;
+/** Livraison vierge d'un arrêt (ouverture de la feuille, ou échec avec photo). */
+function nouvelleLivraison(arret, tour, proto, id) {
+  const premierCode = proto.definition.etapes?.[0]?.code ?? 'A';
+  return {
+    id,
+    arret_id: arret.id,
+    tournee_id: tour?.id ?? null,
+    lieu_id: arret.placeId ?? null,
+    point_snapshot: {
+      nom: nomArret(arret).nom,
+      adresse: nomArret(arret).adresse,
+      numero: arret.numero ?? null,
+      type: arret.type === 'boutique' ? 'boutique' : 'magasin',
+      prepare_par: arret.preparation?.prepare_par ?? null,
+    },
+    protocole_id: proto.id,
+    protocole_version: proto.version,
+    definition: proto.definition,
+    statut: 'en_cours',
+    etape_courante: premierCode,
+    etape_affichee: premierCode,
+    etapes_validees: [],
+    ouverte_le: arret.arrivedAt ?? new Date().toISOString(),
+    cloturee_le: null,
+    reponses: {},
+    lignes: lignesInitialesDepuisPreparation(arret),
+    responsable_nom: null,
+    medias: [],
+  };
 }
 
 async function lireNomResponsableMemo(lieuId) {
@@ -282,8 +337,10 @@ async function sauverNomResponsableMemo(lieuId, nom) {
 
 /** Ouvre (ou rouvre) la feuille de livraison pour un arrêt ayant un protocole actif. */
 export async function ouvrirFeuilleLivraison(stop) {
+  if (!stop) return false;
+  await lireLivraisonLocale(stop.id);
   const proto = protocolePourArret(stop);
-  if (!proto || !stop) return false;
+  if (!proto) return false;
 
   const state = getState();
   const tour = state.liveTour;
@@ -291,46 +348,27 @@ export async function ouvrirFeuilleLivraison(stop) {
   const cfg = getConfigLivraison() ?? {};
   const motifsEntreprise = Array.isArray(cfg.motifs_bl) && cfg.motifs_bl.length > 0
     ? cfg.motifs_bl
-    : ['Produit manquant', 'Étagère trop pleine', 'Refus magasin', 'Autre'];
+    : activiteCourante().motifs_bl;
 
   let liv = await lireLivraisonLocale(arret.id);
   if (!liv) {
-    const premierCode = proto.definition.etapes?.[0]?.code ?? 'A';
-    liv = {
-      id: genererUuid(),
-      arret_id: arret.id,
-      tournee_id: tour?.id ?? null,
-      lieu_id: arret.placeId ?? null,
-      point_snapshot: {
-        nom: nomArret(arret).nom,
-        adresse: nomArret(arret).adresse,
-        numero: arret.numero ?? null,
-        type: arret.type === 'boutique' ? 'boutique' : 'magasin',
-        prepare_par: arret.preparation?.prepare_par ?? null,
-      },
-      protocole_id: proto.id,
-      protocole_version: proto.version,
-      statut: 'en_cours',
-      etape_courante: premierCode,
-      etape_affichee: premierCode,
-      etapes_validees: [],
-      ouverte_le: arret.arrivedAt ?? new Date().toISOString(),
-      cloturee_le: null,
-      reponses: {},
-      lignes: lignesInitialesDepuisPreparation(arret),
-      responsable_nom: null,
-      medias: [],
-    };
+    liv = nouvelleLivraison(arret, tour, proto, genererUuid());
     await sauverLivraisonLocale(liv, { immediateEnvoi: false });
   }
 
   void chargerCatalogueLocal();
 
   const def = proto.definition;
+  const avecUnites = utiliseBloc(def, 'scan_unites');
+  const cartes = styleCartes(def);
+  await chargerBlocs(def, { tour });
+  const colisDuPoint = () => (avecUnites ? unitesDeLArret(tour, arret).filter((u) => colisConcerne(u, arret.id)) : []);
+  const colisAutreCamion = () => (avecUnites ? unitesDuPoint(tour, arret.placeId).filter((u) => u.autre_camion) : []);
+  const etapeSatisfaite = (code) => obligationsEtapeSatisfaite(def, code, liv.reponses, liv.lignes, [], colisDuPoint());
   let etapeAffichee = liv.etape_affichee || liv.etape_courante || def.etapes?.[0]?.code || 'A';
   let sousVueCloture = 'resume'; // 'resume' | 'signature'
-  let ligneBlEditee = null;
-  let vueSignature = null;
+  // État partagé avec les blocs (ligne du BL en cours de saisie, signature, commentaire).
+  const etat = { ligneBlEditee: null, vueSignature: null, flushCommentaire: null, minuterieCommentaire: 0 };
   let feuille = null;
   let enValidationFinale = false;
 
@@ -340,7 +378,19 @@ export async function ouvrirFeuilleLivraison(stop) {
   const totalArrets = Math.max(1, tour?.stops?.length ?? 1);
   const nomDuPoint = nomArret(arret).nom;
   const adresseDuPoint = nomArret(arret).adresse;
-  const libTypePoint = arret.type === 'boutique' ? 'Boutique' : 'Magasin';
+  const libTypePoint = libelleTypePoint(arret.type);
+  // Un choix en lien qui change de cas (« Pas de quai ici ») remplace le type affiché en en-tête.
+  const libCas = () => {
+    for (const e of def.etapes ?? []) {
+      for (const a of e.actions ?? []) {
+        if (a.emplacement !== 'lien') continue;
+        const valeur = liv.reponses?.[e.code]?.[a.code]?.valeur;
+        const option = valeur && valeur !== a.defaut ? (a.options ?? []).find((o) => o.code === valeur) : null;
+        if (option) return option.libelle;
+      }
+    }
+    return libTypePoint;
+  };
   // V1.5 : cagettes du point = comptage au chargement, sinon cagettes préparées, sinon saisie sur la fiche du point.
   const cagettesDuPoint = await (async () => {
     try {
@@ -376,10 +426,34 @@ export async function ouvrirFeuilleLivraison(stop) {
   }
 
   function invaliderSiModifiee(codeEtape) {
-    const idx = liv.etapes_validees.indexOf(codeEtape);
-    if (idx >= 0 && !obligationsEtapeSatisfaite(def, codeEtape, liv.reponses, liv.lignes)) {
-      liv.etapes_validees.splice(idx, 1);
+    // Une étape qui dépend de celle-ci (refus pour température) se revalide aussi, sans rien effacer.
+    const dependantes = (def.etapes || []).filter((e) => (e.actions || []).some((a) => a.refus?.etape === codeEtape)).map((e) => e.code);
+    for (const code of [codeEtape, ...dependantes]) {
+      const idx = liv.etapes_validees.indexOf(code);
+      if (idx >= 0 && !etapeSatisfaite(code)) liv.etapes_validees.splice(idx, 1);
     }
+  }
+
+  /** Photo facultative d'une ligne du bon de livraison : renvoie son identifiant. */
+  async function photoDeLigne(codeEtape) {
+    const modPhoto = await modulePhoto();
+    const capture = await modPhoto?.capturerPhoto?.({ parentType: 'livraison', parentId: liv.id, etape: codeEtape, action: 'photo_ligne' });
+    if (!capture) return null;
+    const url = URL.createObjectURL(capture.blob);
+    mediasUrls.set(capture.id, url);
+    liv.medias = [...(liv.medias ?? []), {
+      id: capture.id, etape: codeEtape, action: 'photo_ligne', type: 'photo', temperature: null,
+      pris_le: capture.pris_le, lat: capture.lat, lng: capture.lng, blobUrl: url,
+    }];
+    return capture.id;
+  }
+
+  async function retirerPhoto(mediaId) {
+    if (!mediaId) return;
+    liv.medias = (liv.medias ?? []).filter((m) => m.id !== mediaId);
+    mediasUrls.delete(mediaId);
+    const modPhoto = await modulePhoto();
+    await modPhoto?.supprimerPhotoLocale?.(mediaId);
   }
 
   async function capturerEtAssocierPhoto(codeEtape, action) {
@@ -469,9 +543,6 @@ export async function ouvrirFeuilleLivraison(stop) {
       });
     });
   }
-
-  let minuterieCommentaire = 0;
-  let flushCommentaire = null;
 
   async function capturerPhotoLibre(codeEtape) {
     if (liv.statut === 'verrouillee') return;
@@ -592,783 +663,92 @@ export async function ouvrirFeuilleLivraison(stop) {
     return frag;
   }
 
-  function ouvrirRechercheAjoutBl() {
-    const conteneur = el('div', { className: 'lv-sheet-inner' });
-    conteneur.style.cssText = 'display:flex;flex-direction:column;flex:1;min-height:0';
-    let modale = null;
-    let requete = '';
+  /* ---------------- V1.7.0.1 : étapes rendues bloc par bloc (colis) ---------------- */
 
-    const champ = el('input', {
-      attrs: { type: 'text', placeholder: 'Produit ou code-barres', 'aria-label': 'Rechercher un produit à ajouter' },
-    });
-    const boiteRes = el('div', { className: 'lv-card' });
-    boiteRes.hidden = true;
+  /** Envoi des colis après une saisie (statut ou scellé) sur cette feuille. */
+  async function sauverColis() {
+    liv.unites = unitesPourEnvoi(tour, { lieuId: arret.placeId, arretId: arret.id });
+    liv.unites_retirees = unitesRetireesPourEnvoi(tour);
+    for (const e of def.etapes || []) invaliderSiModifiee(e.code);
+    await sauverLivraisonLocale(liv, { immediateEnvoi: true });
+  }
 
-    const ajouterAuBl = (produit, source) => {
-      const code = produit.code_barres || null;
-      const existant = liv.lignes.find(
-        (l) => l.type === 'bl' && ((produit.id && l.produit_id === produit.id) || (code && l.code_barres === code))
-      );
-      if (existant) {
-        existant.qte_finale = Math.min(999, (Number(existant.qte_finale) || 0) + 1);
-      } else {
-        liv.lignes.push({
-          id: genererUuid(),
-          type: 'bl',
-          produit_id: produit.id ?? null,
-          code_barres: code,
-          libelle: produit.libelle,
-          qte_initiale: null,
-          qte_finale: 1,
-          motif: aPrepare ? 'Ajouté sur place' : null,
-          note: null,
-          source,
-        });
-      }
-      void sauverLivraisonLocale(liv);
-      if (modale) fermerFeuille(modale);
+  /** Bacs refusés (ou de nouveau remettables) d'après les décisions saisies. */
+  async function appliquerRefus() {
+    if (!zonesDe(def).length) return;
+    const maj = refusAAppliquer(def, liv.reponses, colisDuPoint());
+    if (!maj.length) return;
+    const auto = new Set(refusAutomatiques(liv.reponses));
+    for (const { unite, champs } of maj) {
+      if (champs.statut === 'refuse') {
+        auto.add(unite.code);
+        // Bac refusé après sa signature : la remise et la signature sont retirées.
+        if (unite.surveille) await oublierSurveille(contexte, unite);
+      } else auto.delete(unite.code);
+      await majUnite(tour, unite, { ...champs, arret_id: arret.id });
+    }
+    noterRefusAutomatiques(liv, auto);
+    for (const e of def.etapes || []) invaliderSiModifiee(e.code);
+    liv.unites = unitesPourEnvoi(tour, { lieuId: arret.placeId, arretId: arret.id });
+    liv.unites_retirees = unitesRetireesPourEnvoi(tour);
+  }
+
+  const signalementsDe = (etapeDef) => (zonesDe(def).length ? signalementsAEnvoyer({
+    definition: def, etape: etapeDef, reponses: liv.reponses?.[etapeDef.code], unites: colisDuPoint(),
+    base: { moment: 'livraison', tournee_id: tour?.id, arret_id: arret.id, livraison_id: liv.id, chargement_id: null },
+  }) : []);
+
+  async function declarerEchec() {
+    etat.vueSignature?.detruire?.();
+    if (feuille) fermerFeuille(feuille);
+    const { markFailed } = await import('../live-actions.js');
+    void markFailed(arret.id);
+  }
+
+  /** Ce qu'un bloc peut lire et faire ; il n'importe jamais la feuille. */
+  const contexte = {
+    arret, tour, liv, def, cfg, etat, cartes, motifsEntreprise, nomDuPoint, nomRespInitial,
+    etape: null,
+    get presentation() { return presentationEtape(this.etape); },
+    get aPrepare() { return aPrepare; },
+    get nomPreparateur() { return nomPreparateur; },
+    reponseEtape, trouverMedia, mediaEnAttente, invaliderSiModifiee, sauverLivraisonLocale,
+    capturerEtAssocierPhoto, supprimerPhotoEtape, ouvrirVisionneuseOuCapture, sectionPhotosLibres,
+    colisDuPoint, colisAutreCamion, photoDeLigne, retirerPhoto, sauverColis, appliquerRefus,
+    lignesResume: (types) => (def.etapes || []).flatMap((etapeAction) => (etapeAction.actions || [])
+      .filter((a) => types.includes(a.bloc))
+      .flatMap((a) => bloc(a.bloc).lignesResume?.(a, { ...contexte, etapeAction }) ?? [])),
+    majBoutonsPied: () => majBoutonsPied(),
+    redessiner: () => dessiner(),
+    prendrePhoto: (action) => capturerEtAssocierPhoto(contexte.etape.code, action),
+    modifier: async () => {
+      invaliderSiModifiee(contexte.etape.code);
+      await sauverLivraisonLocale(liv);
       dessiner();
-    };
-
-    const majResultats = () => {
-      boiteRes.replaceChildren();
-      if (requete.trim().length < 2) {
-        boiteRes.hidden = true;
-        return;
-      }
-      const res = rechercherProduits(requete, 6);
-      boiteRes.hidden = false;
-      if (res.length === 0) {
-        boiteRes.append(el('div', { className: 'lv-row' }, [el('span', { className: 'lv-sub', text: 'Aucun produit trouvé' })]));
-        return;
-      }
-      for (const p of res) {
-        const ligne = el('button', {
-          type: 'button',
-          className: 'lv-row',
-          on: { click: () => ajouterAuBl(p, 'recherche') },
-        }, [
-          el('div', { className: 'lv-grow' }, [
-            el('div', { className: 'lv-ttl', text: p.libelle }),
-            p.code_barres ? el('div', { className: 'lv-mono', text: formaterCode(p.code_barres) }) : null,
-          ]),
-          iconeLv('chevron-droit', { taille: 12, couleur: '#8A8A8E' }),
-        ]);
-        ligne.firstElementChild.nextSibling || null;
-        ligne.querySelector('.lv-ttl').style.fontWeight = '500';
-        boiteRes.append(ligne);
-      }
-    };
-
-    champ.addEventListener('input', () => {
-      requete = champ.value;
-      majResultats();
-    });
-
-    const btnScan = el('button', {
-      type: 'button',
-      className: 'lv-sq',
-      attrs: { 'aria-label': 'Scanner un code-barres' },
-      on: {
-        click: async () => {
-          const code = await ouvrirScanner();
-          if (!code) return;
-          const connu = trouverParCode(code);
-          if (connu) {
-            ajouterAuBl(connu, 'scan');
-            return;
-          }
-          const cree = await ouvrirNouveauProduit(code);
-          if (cree) ajouterAuBl(cree, 'scan');
-        },
-      },
-    }, [iconeLv('scanner', { taille: 22, couleur: '#fff', epaisseur: 2 })]);
-
-    const ligneRech = el('div', {}, [
-      el('label', { className: 'lv-field lv-grow' }, [iconeLv('loupe', { taille: 16 }), champ]),
-      btnScan,
-    ]);
-    ligneRech.style.cssText = 'display:flex;gap:8px;align-items:center';
-
-    const corps = el('div', { className: 'lv-body' }, [ligneRech, boiteRes]);
-    conteneur.append(
-      enteteFeuille('Ajouter un produit', { fermer: () => modale && fermerFeuille(modale) }),
-      corps,
-    );
-    modale = ouvrirFeuille(conteneur, {
-      label: 'Ajouter un produit',
-      fermable: true,
-      surFermer: () => {},
-    });
-    requestAnimationFrame(() => champ.focus());
-  }
-
-  function construireEtapePhotoSeule(etapeDef) {
-    const frag = document.createDocumentFragment();
-    const photos = (etapeDef.actions || []).filter((a) => a.bloc === 'photo');
-    const rep = reponseEtape(etapeDef.code);
-    const oblPhotos = photos.filter((a) => a.obligatoire);
-    const prisesObl = oblPhotos.filter((a) => rep[a.code]?.media_id).length;
-
-    const cap = el('div', { className: 'lv-cap' }, [
-      el('span', { text: `ÉTAPE ${etapeDef.code} · ${String(etapeDef.nom || 'ARRIVÉE').toUpperCase()}` }),
-      el('span', { text: `${prisesObl} / ${oblPhotos.length || photos.length}` }),
-    ]);
-    frag.append(cap);
-
-    for (const action of photos) {
-      const mediaId = rep[action.code]?.media_id ?? null;
-      const media = trouverMedia(mediaId);
-      const url = media ? (mediasUrls.get(mediaId) || media.blobUrl || null) : null;
-      if (media && !url) {
-        void chargerUrlMedia(mediaId).then((loaded) => { if (loaded) dessiner(); });
-      }
-      const tempVal = rep[action.code]?.temperature ?? media?.temperature ?? null;
-      const coordsTxt = media ? formaterCoords(media.lat, media.lng) : '';
-      const heureTxt = media ? [formaterHeure(media.pris_le), coordsTxt].filter(Boolean).join(' · ') : '';
-
-      const tuile = tuilePhoto({
-        libelle: media ? action.libelle : `Prendre la photo · ${action.libelle}`,
-        sousLibelle: !media && action.obligatoire !== false ? 'Obligatoire pour valider l’étape' : '',
-        media,
-        src: url,
-        temperature: tempVal,
-        heure: heureTxt,
-        enAttente: mediaEnAttente(media),
-        vide: !media,
-        grande: true,
-        tailleIcone: 34,
-        surClic: () => (media ? ouvrirVisionneuseOuCapture(etapeDef.code, action) : void capturerEtAssocierPhoto(etapeDef.code, action)),
-        surSupprimer: media ? () => void supprimerPhotoEtape(etapeDef.code, action) : null,
-      });
-      frag.append(tuile);
-
-      if (action.temperature) {
-        const inputTemp = el('input', {
-          attrs: {
-            type: 'text',
-            inputmode: 'decimal',
-            placeholder: 'facultatif',
-            'aria-label': 'Température lue en degrés',
-          },
-        });
-        inputTemp.value = tempVal !== null && tempVal !== undefined ? String(tempVal).replace('.', ',') : '';
-        inputTemp.addEventListener('change', () => {
-          const t = parseTemperature(inputTemp.value);
-          rep[action.code] = { ...(rep[action.code] || {}), temperature: t };
-          if (media) media.temperature = t;
-          inputTemp.value = t !== null ? String(t).replace('.', ',') : '';
-          void sauverLivraisonLocale(liv);
-          dessiner();
-        });
-        const champ = el('label', { className: 'lv-field' }, [
-          el('span', { className: 'lv-sub', text: 'Température lue' }),
-          inputTemp,
-          el('span', { className: 'lv-sub', text: '°C' }),
-        ]);
-        champ.style.flex = 'none';
-        champ.firstElementChild.style.flex = 'none';
-        frag.append(champ);
-      }
-
-      if (media) {
-        const btnReprendre = el('button', {
-          type: 'button',
-          className: 'lv-pill w',
-          on: { click: () => void capturerEtAssocierPhoto(etapeDef.code, action) },
-        }, [iconeLv('camera', { taille: 18 }), document.createTextNode('Reprendre la photo')]);
-        btnReprendre.style.flex = 'none';
-        frag.append(btnReprendre);
-      }
-    }
-
-    frag.append(sectionPhotosLibres(etapeDef.code));
-    return frag;
-  }
-
-  function construireEtapePerimes(etapeDef) {
-    const frag = document.createDocumentFragment();
-    const rep = reponseEtape(etapeDef.code);
-    const photos = (etapeDef.actions || []).filter((a) => a.bloc === 'photo');
-    const prises = photos.filter((a) => rep[a.code]?.media_id).length;
-
-    frag.append(el('div', { className: 'lv-cap' }, [
-      el('span', { text: `PHOTOS · ÉTAPE ${etapeDef.code}` }),
-      el('span', { text: `${prises} / ${photos.length}` }),
-    ]));
-
-    const grille = el('div', { className: 'lv-shots' });
-    let tempActionPrise = null;
-    for (const action of photos) {
-      const mediaId = rep[action.code]?.media_id ?? null;
-      const media = trouverMedia(mediaId);
-      const url = media ? (mediasUrls.get(mediaId) || media.blobUrl || null) : null;
-      if (media && !url) {
-        void chargerUrlMedia(mediaId).then((loaded) => { if (loaded) dessiner(); });
-      }
-      if (action.temperature && media) tempActionPrise = { action, media };
-      const tuile = tuilePhoto({
-        libelle: libelleCourtPhoto(action),
-        media,
-        src: url,
-        temperature: rep[action.code]?.temperature ?? media?.temperature ?? null,
-        heure: media ? formaterHeure(media.pris_le) : '',
-        enAttente: mediaEnAttente(media),
-        vide: !media,
-        tailleIcone: 22,
-        surClic: () => (media ? ouvrirVisionneuseOuCapture(etapeDef.code, action) : void capturerEtAssocierPhoto(etapeDef.code, action)),
-        surSupprimer: media ? () => void supprimerPhotoEtape(etapeDef.code, action) : null,
-      });
-      if (!media) tuile.style.fontSize = '11px';
-      grille.append(tuile);
-    }
-    frag.append(grille);
-
-    if (tempActionPrise) {
-      const { action, media } = tempActionPrise;
-      const tempVal = rep[action.code]?.temperature ?? media?.temperature ?? null;
-      const inputTemp = el('input', {
-        attrs: {
-          type: 'text',
-          inputmode: 'decimal',
-          placeholder: 'facultatif',
-          'aria-label': 'Température vitrine lue en degrés',
-        },
-      });
-      inputTemp.value = tempVal !== null && tempVal !== undefined ? String(tempVal).replace('.', ',') : '';
-      inputTemp.addEventListener('change', () => {
-        const t = parseTemperature(inputTemp.value);
-        rep[action.code] = { ...(rep[action.code] || {}), temperature: t };
-        media.temperature = t;
-        inputTemp.value = t !== null ? String(t).replace('.', ',') : '';
-        void sauverLivraisonLocale(liv);
-        dessiner();
-      });
-      const champ = el('label', { className: 'lv-field' }, [
-        el('span', { className: 'lv-sub', text: 'Température vitrine lue' }),
-        inputTemp,
-        el('span', { className: 'lv-sub', text: '°C' }),
-      ]);
-      champ.style.flex = 'none';
-      champ.firstElementChild.style.flex = 'none';
-      frag.append(champ);
-    }
-
-    const actionSaisie = (etapeDef.actions || []).find((a) => a.bloc === 'saisie_produits');
-    const codeSaisie = actionSaisie?.code || 'saisie_perimes';
-    const perimes = liv.lignes.filter((l) => l.type === 'perime');
-    const totalArticles = perimes.reduce((s, l) => s + (Number(l.qte_finale) || 0), 0);
-
-    frag.append(el('div', { className: 'lv-cap' }, [
-      el('span', { text: 'PRODUITS PÉRIMÉS RETIRÉS' }),
-      el('span', { text: `${perimes.length} LIGNE${perimes.length > 1 ? 'S' : ''} · ${totalArticles} ARTICLE${totalArticles > 1 ? 'S' : ''}` }),
-    ]));
-
-    let requete = '';
-    const boiteRes = el('div', { className: 'lv-card' });
-    boiteRes.hidden = true;
-    const champRech = el('input', {
-      attrs: { type: 'text', placeholder: 'Rechercher un produit', 'aria-label': 'Rechercher un produit périmé' },
-    });
-
-    const ajouterPerime = (produit, source) => {
-      const code = produit.code_barres || null;
-      const existant = liv.lignes.find(
-        (l) => l.type === 'perime' && ((produit.id && l.produit_id === produit.id) || (code && l.code_barres === code))
-      );
-      if (existant) {
-        existant.qte_finale = Math.min(999, (Number(existant.qte_finale) || 0) + 1);
-      } else {
-        liv.lignes.push({
-          id: genererUuid(),
-          type: 'perime',
-          produit_id: produit.id ?? null,
-          code_barres: code,
-          libelle: produit.libelle,
-          qte_initiale: null,
-          qte_finale: 1,
-          motif: null,
-          note: null,
-          source,
-        });
-      }
-      rep[codeSaisie] = { ...(rep[codeSaisie] || {}), aucun: false };
-      invaliderSiModifiee(etapeDef.code);
+    },
+    aller: (code) => {
+      etat.flushCommentaire?.();
+      etapeAffichee = code;
+      liv.etape_affichee = code;
+      liv.etape_courante = code;
+      sousVueCloture = 'resume';
       void sauverLivraisonLocale(liv);
       dessiner();
-    };
+    },
+    resumerBloc: (type) => bloc(type).resumer?.(null, contexte) ?? null,
+  };
 
-    const majResultats = () => {
-      boiteRes.replaceChildren();
-      if (requete.trim().length < 2) {
-        boiteRes.hidden = true;
-        return;
-      }
-      const res = rechercherProduits(requete, 6);
-      boiteRes.hidden = false;
-      if (res.length === 0) {
-        boiteRes.append(el('div', { className: 'lv-row' }, [el('span', { className: 'lv-sub', text: 'Aucun produit trouvé' })]));
-        return;
-      }
-      for (const p of res) {
-        const row = el('button', {
-          type: 'button',
-          className: 'lv-row',
-          on: { click: () => ajouterPerime(p, 'recherche') },
-        }, [
-          el('div', { className: 'lv-grow' }, [
-            el('div', { className: 'lv-ttl', text: p.libelle }),
-            p.code_barres ? el('div', { className: 'lv-mono', text: formaterCode(p.code_barres) }) : null,
-          ]),
-          iconeLv('plus', { taille: 16 }),
-        ]);
-        row.querySelector('.lv-ttl').style.fontWeight = '500';
-        boiteRes.append(row);
-      }
-    };
-
-    champRech.addEventListener('input', () => {
-      requete = champRech.value;
-      majResultats();
-    });
-
-    const btnScan = el('button', {
-      type: 'button',
-      className: 'lv-sq',
-      attrs: { 'aria-label': 'Scanner un code-barres' },
-      on: {
-        click: async () => {
-          const code = await ouvrirScanner();
-          if (!code) return;
-          const connu = trouverParCode(code);
-          if (connu) {
-            ajouterPerime(connu, 'scan');
-            return;
-          }
-          const cree = await ouvrirNouveauProduit(code);
-          if (cree) ajouterPerime(cree, 'scan');
-        },
-      },
-    }, [iconeLv('scanner', { taille: 22, couleur: '#fff', epaisseur: 2 })]);
-
-    const ligneRech = el('div', {}, [
-      el('label', { className: 'lv-field lv-grow' }, [iconeLv('loupe', { taille: 16 }), champRech]),
-      btnScan,
-    ]);
-    ligneRech.style.cssText = 'display:flex;gap:8px;align-items:center';
-    frag.append(ligneRech, boiteRes);
-
-    const carteLignes = el('div', { className: 'lv-card' });
-    if (perimes.length === 0) {
-      const estAucun = rep[codeSaisie]?.aucun === true;
-      const chipAucun = el('button', {
-        type: 'button',
-        className: `lv-chip${estAucun ? ' sel' : ''}`,
-        text: 'Aucun périmé',
-        on: {
-          click: () => {
-            rep[codeSaisie] = { ...(rep[codeSaisie] || {}), aucun: !estAucun };
-            invaliderSiModifiee(etapeDef.code);
-            void sauverLivraisonLocale(liv);
-            dessiner();
-          },
-        },
-      });
-      const videTxt = el('span', { className: 'lv-sub', text: 'Aucun périmé saisi' });
-      videTxt.style.flex = '1';
-      carteLignes.append(el('div', { className: 'lv-row' }, [videTxt, chipAucun]));
-    } else {
-      for (const l of perimes) {
-        const sousTxt = l.source === 'scan' && l.code_barres
-          ? `scanné · ${formaterCode(l.code_barres)}`
-          : 'recherche manuelle';
-        const ttl = el('div', { className: 'lv-ttl', text: l.libelle });
-        ttl.style.fontWeight = '500';
-        const stp = compteur(l.qte_finale, {
-          min: 0,
-          surChange: (v) => {
-            if (v <= 0) {
-              liv.lignes = liv.lignes.filter((x) => x.id !== l.id);
-            } else {
-              l.qte_finale = Math.min(999, v);
-            }
-            invaliderSiModifiee(etapeDef.code);
-            void sauverLivraisonLocale(liv);
-            dessiner();
-          },
-        });
-        carteLignes.append(el('div', { className: 'lv-row' }, [
-          el('div', { className: 'lv-grow' }, [ttl, el('div', { className: 'lv-mono', text: sousTxt })]),
-          stp,
-        ]));
-      }
+  /** Premier résultat non vide d'une méthode facultative des blocs d'une étape. */
+  function demanderAuxBlocs(etapeDef, methode) {
+    for (const action of etapeDef.actions || []) {
+      const reponse = bloc(action.bloc)[methode]?.(action, contexte);
+      if (reponse) return reponse;
     }
-    frag.append(carteLignes);
-    frag.append(sectionPhotosLibres(etapeDef.code));
-    return frag;
-  }
-
-  function construireEtapeBl(etapeDef) {
-    const frag = document.createDocumentFragment();
-    const rep = reponseEtape(etapeDef.code);
-    const estBoutique = arret.type === 'boutique';
-    const photos = (etapeDef.actions || []).filter((a) => a.bloc === 'photo');
-
-    for (const action of photos) {
-      const mediaId = rep[action.code]?.media_id ?? null;
-      const media = trouverMedia(mediaId);
-      const url = media ? (mediasUrls.get(mediaId) || media.blobUrl || null) : null;
-      if (media && !url) {
-        void chargerUrlMedia(mediaId).then((loaded) => { if (loaded) dessiner(); });
-      }
-      frag.append(el('div', { className: 'lv-cap' }, [
-        el('span', { text: estBoutique ? 'PHOTO DES CARTONS' : 'PHOTO APRÈS MISE EN RAYON' }),
-        el('span', { text: `${media ? 1 : 0} / 1` }),
-      ]));
-
-      const coordsTxt = media ? formaterCoords(media.lat, media.lng) : '';
-      const heureTxt = media ? [formaterHeure(media.pris_le), coordsTxt].filter(Boolean).join(' · ') : '';
-      const tuile = tuilePhoto({
-        libelle: media ? '' : (estBoutique ? 'Prendre la photo des cartons' : 'Prendre la photo de la vitrine'),
-        sousLibelle: !media && action.obligatoire !== false ? 'Obligatoire pour valider l’étape' : '',
-        media,
-        src: url,
-        heure: heureTxt,
-        enAttente: mediaEnAttente(media),
-        vide: !media,
-        grande: true,
-        tailleIcone: 34,
-        surClic: () => (media ? ouvrirVisionneuseOuCapture(etapeDef.code, action) : void capturerEtAssocierPhoto(etapeDef.code, action)),
-        surSupprimer: media ? () => void supprimerPhotoEtape(etapeDef.code, action) : null,
-      });
-      frag.append(tuile);
-    }
-
-    const lignesBl = liv.lignes.filter((l) => l.type === 'bl');
-    const nbEcarts = lignesBl.filter((l) => l.qte_initiale !== null && Number(l.qte_finale) !== Number(l.qte_initiale)).length;
-    const capGauche = nomPreparateur ? `BL · PRÉPARÉ PAR ${String(nomPreparateur).toUpperCase()}` : 'BL';
-    const capDroite = aPrepare
-      ? `${lignesBl.length} LIGNE${lignesBl.length > 1 ? 'S' : ''} · ${nbEcarts} ÉCART${nbEcarts > 1 ? 'S' : ''}`
-      : `${lignesBl.length} LIGNE${lignesBl.length > 1 ? 'S' : ''}`;
-
-    frag.append(el('div', { className: 'lv-cap' }, [
-      el('span', { text: capGauche }),
-      el('span', { text: capDroite }),
-    ]));
-
-    const carteBl = el('div', { className: 'lv-card' });
-    for (const l of lignesBl) {
-      const ajoutee = l.qte_initiale === null || l.qte_initiale === undefined;
-      const modifiee = !ajoutee && Number(l.qte_finale) !== Number(l.qte_initiale);
-      const manqueMotif = modifiee && (!l.motif || (l.motif === 'Autre' && !String(l.note ?? '').trim()));
-      const enEdition = ligneBlEditee === l.id || manqueMotif;
-
-      const surChangeQte = (v) => {
-        const min = ajoutee ? 0 : 0;
-        const nouvelleQte = Math.max(min, Math.min(999, v));
-        if (ajoutee && nouvelleQte === 0) {
-          liv.lignes = liv.lignes.filter((x) => x.id !== l.id);
-          if (ligneBlEditee === l.id) ligneBlEditee = null;
-        } else {
-          l.qte_finale = nouvelleQte;
-          if (!ajoutee && nouvelleQte === Number(l.qte_initiale)) {
-            l.motif = null;
-            l.note = null;
-            if (ligneBlEditee === l.id) ligneBlEditee = null;
-          } else if (!ajoutee) {
-            ligneBlEditee = l.id;
-          }
-        }
-        invaliderSiModifiee(etapeDef.code);
-        void sauverLivraisonLocale(liv);
-        dessiner();
-      };
-
-      const stp = compteur(l.qte_finale, {
-        min: ajoutee ? 0 : 0,
-        actif: enEdition,
-        surChange: surChangeQte,
-      });
-
-      if (!ajoutee && enEdition) {
-        const bloc = el('div', {});
-        bloc.style.cssText = 'border-top:.5px solid rgba(0,0,0,.1);background:rgba(255,255,255,.55);padding:10px 12px;display:flex;flex-direction:column;gap:8px';
-        const ttl = el('div', { className: 'lv-ttl', text: l.libelle });
-        ttl.style.fontWeight = '500';
-        const tagEcart = el('span', { className: 'lv-tag t-o' }, [
-          el('span', { className: 'lv-strike', text: String(l.qte_initiale) }),
-          document.createTextNode(` → ${l.qte_finale}`),
-        ]);
-        const colEd = el('div', { className: 'lv-grow' }, [ttl, tagEcart]);
-        colEd.style.cssText = 'display:flex;flex-direction:column;gap:4px;align-items:flex-start';
-        const enteteL = el('div', {}, [colEd, stp]);
-        enteteL.style.cssText = 'display:flex;align-items:center;gap:10px';
-        bloc.append(enteteL);
-
-        const reqTxt = el('div', { text: 'Motif obligatoire' });
-        reqTxt.style.cssText = 'font-size:12px;font-weight:600;color:#A4262C';
-        bloc.append(reqTxt);
-
-        const chips = el('div', {});
-        chips.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px';
-        for (const motif of motifsEntreprise) {
-          const sel = l.motif === motif;
-          chips.append(el('button', {
-            type: 'button',
-            className: `lv-chip${sel ? ' sel' : ''}`,
-            text: motif,
-            on: {
-              click: () => {
-                l.motif = motif;
-                if (motif !== 'Autre') {
-                  l.note = null;
-                  ligneBlEditee = null;
-                }
-                invaliderSiModifiee(etapeDef.code);
-                void sauverLivraisonLocale(liv);
-                dessiner();
-              },
-            },
-          }));
-        }
-        bloc.append(chips);
-
-        if (l.motif === 'Autre') {
-          const inputAutre = el('input', {
-            attrs: {
-              type: 'text',
-              maxlength: '200',
-              placeholder: 'Précisez le motif',
-              'aria-label': 'Précisez le motif',
-            },
-          });
-          inputAutre.value = l.note ?? '';
-          inputAutre.addEventListener('input', () => {
-            l.note = inputAutre.value.trim().slice(0, 200);
-            invaliderSiModifiee(etapeDef.code);
-            void sauverLivraisonLocale(liv);
-            majBoutonsPied();
-          });
-          inputAutre.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' && l.note) {
-              ligneBlEditee = null;
-              dessiner();
-            }
-          });
-          bloc.append(el('label', { className: 'lv-field' }, [inputAutre]));
-        }
-        carteBl.append(bloc);
-      } else if (modifiee) {
-        const ttl = el('div', { className: 'lv-ttl', text: l.libelle });
-        ttl.style.fontWeight = '500';
-        const col = el('div', { className: 'lv-grow' }, [
-          ttl,
-          el('div', { attrs: { style: 'display:flex;gap:6px;flex-wrap:wrap' } }, [
-            el('span', { className: 'lv-tag t-n' }, [
-              el('span', { className: 'lv-strike', text: String(l.qte_initiale) }),
-              document.createTextNode(' → '),
-              el('b', { text: String(l.qte_finale) }),
-            ]),
-            el('button', {
-              type: 'button',
-              className: 'lv-tag t-o',
-              text: l.motif === 'Autre' && l.note ? `${l.motif} · ${l.note}` : l.motif,
-              on: {
-                click: () => {
-                  ligneBlEditee = l.id;
-                  dessiner();
-                },
-              },
-            }),
-          ]),
-        ]);
-        col.style.cssText = 'display:flex;flex-direction:column;gap:6px';
-        const row = el('div', { className: 'lv-row' }, [col, stp]);
-        row.style.cssText = 'align-items:flex-start;padding-top:10px;padding-bottom:10px';
-        carteBl.append(row);
-      } else {
-        const ttl = el('div', { className: 'lv-ttl', text: l.libelle });
-        ttl.style.fontWeight = '500';
-        const info = ajoutee
-          ? (aPrepare
-            ? el('span', { className: 'lv-tag t-o', text: 'Ajouté sur place' })
-            : el('div', { className: 'lv-sub', text: 'Saisi sur place' }))
-          : el('div', { className: 'lv-sub', text: 'Conforme' });
-        if (!ajoutee || !aPrepare) info.style.fontSize = '12px';
-        carteBl.append(el('div', { className: 'lv-row' }, [
-          el('div', { className: 'lv-grow' }, [ttl, info]),
-          stp,
-        ]));
-      }
-    }
-
-    const txtAjout = el('span', {
-      className: 'lv-grow',
-      text: aPrepare ? 'Ajouter un produit non prévu' : 'Ajouter un produit',
-    });
-    txtAjout.style.cssText = 'font-size:14px;font-weight:600;color:#0A6CE0';
-    const rowAjout = el('button', {
-      type: 'button',
-      className: 'lv-row',
-      on: { click: () => ouvrirRechercheAjoutBl() },
-    }, [iconeLv('plus', { taille: 16, stroke: '#0A6CE0' }), txtAjout]);
-    rowAjout.style.minHeight = '44px';
-    carteBl.append(rowAjout);
-
-    frag.append(carteBl);
-    frag.append(sectionPhotosLibres(etapeDef.code));
-    return frag;
-  }
-
-  function construireEtapeResume(etapeDef) {
-    const frag = document.createDocumentFragment();
-    const actResume = (etapeDef.actions || []).find((a) => a.bloc === 'resume');
-    const tableaux = Array.isArray(actResume?.tableaux) ? actResume.tableaux : ['bl'];
-    const totaux = totauxLivraison(liv.lignes);
-
-    if (tableaux.includes('perimes')) {
-      const perimes = liv.lignes.filter((l) => l.type === 'perime');
-      frag.append(el('div', { className: 'lv-cap' }, [
-        el('span', { text: 'PRODUITS RETIRÉS · PÉRIMÉS' }),
-        el('span', { text: 'QTÉ' }),
-      ]));
-      const cardPerimes = el('div', { className: 'lv-card' });
-      if (perimes.length === 0) {
-        const vide = el('div', { className: 'lv-row' }, [el('span', { className: 'lv-sub', text: 'Aucun périmé' })]);
-        vide.style.minHeight = '38px';
-        cardPerimes.append(vide);
-      } else {
-        for (const l of perimes) {
-          const ttl = el('span', { className: 'lv-grow lv-ttl', text: l.libelle });
-          ttl.style.cssText = 'font-weight:500;font-size:14px';
-          const row = el('div', { className: 'lv-row' }, [ttl, el('b', { text: String(l.qte_finale) })]);
-          row.style.minHeight = '38px';
-          cardPerimes.append(row);
-        }
-      }
-      const totalVal = el('b', { text: String(totaux.totalPerimes) });
-      totalVal.style.cssText = 'font-size:17px;color:#A4262C';
-      const totalRow = el('div', { className: 'lv-row' }, [
-        el('span', { className: 'lv-grow lv-ttl', text: 'Total retiré' }),
-        totalVal,
-      ]);
-      totalRow.style.cssText = 'min-height:42px;border-top:1px solid rgba(0,0,0,.25);background:rgba(255,228,228,.6);border-radius:0 0 14px 14px';
-      cardPerimes.append(totalRow);
-      frag.append(cardPerimes);
-    }
-
-    const bl = liv.lignes.filter((l) => l.type === 'bl');
-    frag.append(el('div', { className: 'lv-cap' }, [
-      el('span', { text: 'PRODUITS LIVRÉS · BL' }),
-      el('span', { text: 'QTÉ' }),
-    ]));
-    const cardBl = el('div', { className: 'lv-card' });
-    for (const l of bl) {
-      const ttl = el('span', { className: 'lv-grow lv-ttl', text: l.libelle });
-      ttl.style.cssText = 'font-weight:500;font-size:14px';
-      const ajoutee = l.qte_initiale === null || l.qte_initiale === undefined;
-      const ecart = !ajoutee && Number(l.qte_finale) !== Number(l.qte_initiale);
-      let badge = null;
-      if (ajoutee) {
-        badge = el('span', { className: 'lv-tag t-o', text: 'Ajouté' });
-      } else if (ecart) {
-        badge = el('span', { className: 'lv-tag t-o' }, [
-          el('span', { className: 'lv-strike', text: String(l.qte_initiale) }),
-          document.createTextNode(` → ${l.qte_finale}${l.motif ? ` · ${motifCourt(l.motif)}` : ''}`),
-        ]);
-      }
-      const qte = el('b', { text: String(l.qte_finale) });
-      qte.style.cssText = 'min-width:18px;text-align:right';
-      const row = el('div', { className: 'lv-row' }, [ttl, badge, qte]);
-      row.style.minHeight = '38px';
-      cardBl.append(row);
-    }
-    const prevuSub = aPrepare ? el('span', { className: 'lv-sub', text: `prévu ${totaux.totalBlPrevu}` }) : null;
-    if (prevuSub) prevuSub.style.fontSize = '12px';
-    const totalBlVal = el('b', { text: String(totaux.totalBlLivre) });
-    totalBlVal.style.cssText = 'font-size:17px;color:#1E6B32';
-    const totalBlRow = el('div', { className: 'lv-row' }, [
-      el('span', { className: 'lv-grow lv-ttl', text: 'Total livré' }),
-      prevuSub,
-      totalBlVal,
-    ]);
-    totalBlRow.style.cssText = 'min-height:42px;border-top:1px solid rgba(0,0,0,.25);background:rgba(230,244,234,.7);border-radius:0 0 14px 14px';
-    cardBl.append(totalBlRow);
-    frag.append(cardBl);
-
-    const repResume = reponseEtape(etapeDef.code);
-    const valInitCom = String(repResume._commentaire?.texte || '');
-    const compteurCom = el('span', { text: `${valInitCom.length} / 500` });
-    frag.append(el('div', { className: 'lv-cap' }, [
-      el('span', { text: 'COMMENTAIRE · FACULTATIF' }),
-      compteurCom,
-    ]));
-    const taCom = el('textarea', {
-      attrs: {
-        rows: '3',
-        maxlength: '500',
-        placeholder: 'Ex. : quai encombré, responsable absent à l’arrivée, produit abîmé…',
-        'aria-label': 'Commentaire sur la livraison (facultatif)',
-      },
-    });
-    taCom.style.cssText = 'width:100%;box-sizing:border-box;border:0;background:transparent;font:inherit;font-size:15px;color:#1C1C1E;padding:10px 12px;resize:none;outline:none;min-height:76px';
-    taCom.value = valInitCom;
-    const sauverCommentaire = () => {
-      const texte = taCom.value.trim().slice(0, 500);
-      if (texte) reponseEtape(etapeDef.code)._commentaire = { texte };
-      else delete reponseEtape(etapeDef.code)._commentaire;
-      void sauverLivraisonLocale(liv);
-    };
-    flushCommentaire = () => {
-      if (minuterieCommentaire) {
-        window.clearTimeout(minuterieCommentaire);
-        minuterieCommentaire = 0;
-        sauverCommentaire();
-      }
-    };
-    taCom.addEventListener('input', () => {
-      compteurCom.textContent = `${taCom.value.length} / 500`;
-      window.clearTimeout(minuterieCommentaire);
-      minuterieCommentaire = window.setTimeout(() => {
-        minuterieCommentaire = 0;
-        sauverCommentaire();
-      }, 400);
-    });
-    frag.append(el('div', { className: 'lv-card' }, [taCom]));
-
-    frag.append(sectionPhotosLibres(etapeDef.code));
-    return frag;
-  }
-
-  function construireEtapeSignature(etapeDef) {
-    const frag = document.createDocumentFragment();
-    const texteCom = String(reponseEtape(etapeDef.code)._commentaire?.texte || '').trim();
-    if (texteCom) {
-      const ligneCom = el('div', { className: 'lv-sub', text: `Commentaire : ${texteCom}` });
-      ligneCom.style.fontSize = '13px';
-      frag.append(ligneCom);
-    }
-    const actTexte = (etapeDef.actions || []).find((a) => a.bloc === 'texte');
-    vueSignature?.detruire?.();
-    vueSignature = construireVueSignature({
-      libelleResponsable: actTexte?.libelle || 'Responsable',
-      nomInitial: liv.responsable_nom || nomRespInitial || '',
-      surChangementNom: (nom) => {
-        liv.responsable_nom = nom;
-        if (actTexte) {
-          reponseEtape(etapeDef.code)[actTexte.code] = { texte: nom };
-        }
-        majBoutonsPied();
-      },
-      surEtatSignature: () => {
-        majBoutonsPied();
-      },
-    });
-    frag.append(vueSignature.element);
-    return frag;
+    return null;
   }
 
   let btnPrincipalPied = null;
+  let btnSecondaireCloture = null;
 
   function majBoutonsPied() {
     if (!btnPrincipalPied) return;
@@ -1376,14 +756,47 @@ export async function ouvrirFeuilleLivraison(stop) {
     if (!etapeDef) return;
     if (etapeDef.regle === 'cloture') {
       if (sousVueCloture === 'signature') {
-        const pret = Boolean(vueSignature?.obtenirNom()) && Boolean(vueSignature?.aSignature()) && !enValidationFinale;
+        const pret = Boolean(etat.vueSignature?.obtenirNom()) && Boolean(etat.vueSignature?.aSignature()) && !enValidationFinale;
         btnPrincipalPied.className = `lv-pill ${pret ? 'k' : 'off'}`;
         btnPrincipalPied.disabled = !pret;
+      } else if (autresDeCloture(etapeDef).length) {
+        const pret = autresDeCloture(etapeDef).every((a) => (!a.obligatoire && a.format !== 'email' && a.bloc !== 'liste_bl_modifiable')
+          || bloc(a.bloc).satisfait(a, liv.reponses?.[etapeDef.code]?.[a.code] ?? {}, { lignes: liv.lignes, reponses: liv.reponses, unites: colisDuPoint() }));
+        btnPrincipalPied.className = `lv-pill ${pret ? 'k' : 'off'}${cartes ? ' co-pill' : ''}`;
+        btnPrincipalPied.disabled = !pret;
+        if (btnSecondaireCloture) {
+          btnSecondaireCloture.disabled = !pret;
+        }
+        if (def.fiche === 'etapes') {
+          const restant = !pret && demanderAuxBlocs(etapeDef, 'libelleRestant');
+          if (restant) {
+            btnPrincipalPied.textContent = restant;
+          } else {
+            const actSig = (etapeDef.actions || []).find((a) => a.bloc === 'signature');
+            const avecSig = Boolean(actSig) && actionApplicable(actSig, liv.reponses);
+            btnPrincipalPied.replaceChildren(...(avecSig
+              ? [document.createTextNode('Passer à la signature'), iconeLv('chevron-droit', { taille: 14, couleur: '#fff' })]
+              : [document.createTextNode(libelleActivite('terminer', 'Terminer la livraison'))]));
+          }
+        }
       }
       return;
     }
+    if (signalementsDe(etapeDef).length) {
+      btnPrincipalPied.className = 'lv-pill k co-pill';
+      btnPrincipalPied.disabled = false;
+      btnPrincipalPied.textContent = 'Envoyer le signalement';
+      return;
+    }
+    const echec = demanderAuxBlocs(etapeDef, 'echecPropose');
+    if (echec) {
+      btnPrincipalPied.className = 'lv-pill k';
+      btnPrincipalPied.disabled = false;
+      btnPrincipalPied.textContent = echec;
+      return;
+    }
     const validee = liv.etapes_validees.includes(etapeDef.code);
-    const satisfaite = obligationsEtapeSatisfaite(def, etapeDef.code, liv.reponses, liv.lignes);
+    const satisfaite = etapeSatisfaite(etapeDef.code);
     if (validee && satisfaite) {
       btnPrincipalPied.className = 'lv-pill off';
       btnPrincipalPied.disabled = true;
@@ -1391,73 +804,143 @@ export async function ouvrirFeuilleLivraison(stop) {
     } else {
       btnPrincipalPied.className = `lv-pill ${satisfaite ? 'k' : 'off'}`;
       btnPrincipalPied.disabled = !satisfaite;
-      btnPrincipalPied.textContent = 'Valider l’étape';
+      // Définitions à zones : le bouton dit ce qui manque.
+      btnPrincipalPied.textContent = (!satisfaite && zonesDe(def).length && demanderAuxBlocs(etapeDef, 'libelleManque'))
+        || libelleValidation(etapeDef, satisfaite);
     }
   }
 
+  /** Actions de clôture affichées par leur bloc (le nom et la signature ont leur propre vue). */
+  function autresDeCloture(etapeDef) {
+    if (def.fiche === 'etapes') {
+      return (etapeDef.actions || []).filter((a) => blocConnu(a.bloc)
+        && !['resume', 'signature'].includes(a.bloc)
+        && actionApplicable(a, liv.reponses));
+    }
+    const aRoleNom = (etapeDef.actions || []).some((a) => a.bloc === 'texte' && a.role === 'nom');
+    return (etapeDef.actions || []).filter((a) => blocConnu(a.bloc)
+      && !['resume', 'signature'].includes(a.bloc)
+      && (a.bloc !== 'texte' || a.emplacement === 'resume' || (aRoleNom && a.role !== 'nom'))
+      && actionApplicable(a, liv.reponses));
+  }
+
+  function libelleValidation(etapeDef, satisfaite) {
+    // « 1 palette à traiter » passe avant le libellé de l'étape, si la définition le demande.
+    const restant = !satisfaite && etapeDef.annonce_restant && demanderAuxBlocs(etapeDef, 'libelleRestant');
+    if (restant) return restant;
+    if (etapeDef.libelle_validation) return etapeDef.libelle_validation;
+    if (!cartes) return 'Valider l’étape';
+    // Définition enregistrée avant 1.7.0.1 : le libellé n'était pas porté par l'étape.
+    if ((etapeDef.actions || []).some((a) => a.bloc === 'choix' && !a.emplacement)) return 'Valider la remise';
+    return (!satisfaite && demanderAuxBlocs(etapeDef, 'libelleRestant')) || 'Valider l’étape';
+  }
+
   async function validerEtTerminer(etapeDef) {
-    if (enValidationFinale || !vueSignature) return;
-    const nom = vueSignature.obtenirNom();
-    if (!nom || !vueSignature.aSignature()) return;
+    if (enValidationFinale || !etat.vueSignature) return;
+    const nom = etat.vueSignature.obtenirNom();
+    if (!nom || !etat.vueSignature.aSignature()) return;
     enValidationFinale = true;
     majBoutonsPied();
 
-    const pngBlob = await vueSignature.exporterPng();
-    if (!pngBlob) {
-      enValidationFinale = false;
-      majBoutonsPied();
-      return;
-    }
-
-    const maintenantIso = new Date().toISOString();
-    const actTexte = (etapeDef.actions || []).find((a) => a.bloc === 'texte');
-    const actSig = (etapeDef.actions || []).find((a) => a.bloc === 'signature');
-    const sigId = genererUuid();
-
-    const stock = await moduleStockage();
-    const envoi = await moduleEnvoi();
-    if (stock?.sauverPhotoBlob) {
-      try {
-        await stock.sauverPhotoBlob({
-          id: sigId,
-          blob: pngBlob,
-          mime: 'image/png',
-          type: 'signature',
-          livraison_id: liv.id,
-          chargement_id: null,
-          utilisateur_id: getUtilisateur()?.id ?? null,
-          etape: etapeDef.code,
-          action: actSig?.code || 'signature',
-          pris_le: maintenantIso,
-          envoye: false,
-        });
-      } catch {
-        await stock.supprimerPhotoBlob?.(sigId).catch(() => {});
-        show({ icon: 'warning', title: 'Photo non enregistrée sur le téléphone, reprenez-la', duration: 4000 });
-        await envoi?.journaliserErreurStockage?.('écriture photo refusée');
+    try {
+      const pngBlob = await etat.vueSignature.exporterPng();
+      if (!pngBlob) {
         enValidationFinale = false;
         majBoutonsPied();
         return;
       }
+
+      const maintenantIso = new Date().toISOString();
+      const actTexte = (etapeDef.actions || []).find((a) => a.bloc === 'texte' && a.role === 'nom')
+        ?? (etapeDef.actions || []).find((a) => a.bloc === 'texte' && a.emplacement !== 'resume');
+      const actSig = (etapeDef.actions || []).find((a) => a.bloc === 'signature');
+      const sigId = genererUuid();
+
+      const stock = await moduleStockage();
+      const envoi = await moduleEnvoi();
+      if (stock?.sauverPhotoBlob) {
+        try {
+          await stock.sauverPhotoBlob({
+            id: sigId,
+            blob: pngBlob,
+            mime: 'image/png',
+            type: 'signature',
+            livraison_id: liv.id,
+            chargement_id: null,
+            utilisateur_id: getUtilisateur()?.id ?? null,
+            etape: etapeDef.code,
+            action: actSig?.code || 'signature',
+            pris_le: maintenantIso,
+            envoye: false,
+          });
+        } catch {
+          await stock.supprimerPhotoBlob?.(sigId).catch(() => {});
+          show({ icon: 'warning', title: 'Photo non enregistrée sur le téléphone, reprenez-la', duration: 4000 });
+          await envoi?.journaliserErreurStockage?.('écriture photo refusée');
+          enValidationFinale = false;
+          majBoutonsPied();
+          return;
+        }
+      }
+
+      const repCloture = reponseEtape(etapeDef.code);
+      if (actTexte) repCloture[actTexte.code] = { texte: nom };
+      if (actSig) repCloture[actSig.code] = { media_id: sigId };
+
+      liv.medias = (liv.medias ?? []).filter((m) => m.action !== (actSig?.code || 'signature'));
+      liv.medias.push({
+        id: sigId,
+        etape: etapeDef.code,
+        action: actSig?.code || 'signature',
+        type: 'signature',
+        temperature: null,
+        pris_le: maintenantIso,
+        lat: null,
+        lng: null,
+      });
+      liv.responsable_nom = nom;
+      await sauverNomResponsableMemo(arret.placeId, nom);
+      await cloturer(etapeDef, maintenantIso);
+    } catch {
+      abandonnerValidation();
     }
+  }
 
-    const repCloture = reponseEtape(etapeDef.code);
-    if (actTexte) repCloture[actTexte.code] = { texte: nom };
-    if (actSig) repCloture[actSig.code] = { media_id: sigId };
+  /** Mode de remise sans signature : ni nom ni signature dans la preuve. */
+  async function terminerSansSignature(etapeDef) {
+    if (enValidationFinale) return;
+    enValidationFinale = true;
+    const rep = reponseEtape(etapeDef.code);
+    for (const action of etapeDef.actions || []) {
+      if (def.fiche === 'etapes') {
+        // Pour un déroulé par étapes, seuls le nom et la signature non demandés sont effacés.
+        if (action.bloc === 'signature' || action.role === 'nom') delete rep[action.code];
+      } else if (action.bloc === 'signature' || (action.bloc === 'texte' && action.emplacement !== 'resume')) {
+        delete rep[action.code];
+      }
+    }
+    liv.medias = (liv.medias ?? []).filter((m) => m.type !== 'signature');
+    liv.responsable_nom = null;
+    try {
+      await cloturer(etapeDef, new Date().toISOString());
+    } catch {
+      abandonnerValidation();
+    }
+  }
 
-    liv.medias = (liv.medias ?? []).filter((m) => m.action !== (actSig?.code || 'signature'));
-    liv.medias.push({
-      id: sigId,
-      etape: etapeDef.code,
-      action: actSig?.code || 'signature',
-      type: 'signature',
-      temperature: null,
-      pris_le: maintenantIso,
-      lat: null,
-      lng: null,
-    });
-    liv.responsable_nom = nom;
-    if (!liv.etapes_validees.includes(etapeDef.code)) {
+  /** Une étape a échoué avant le verrouillage : on rend la main au chauffeur. */
+  function abandonnerValidation() {
+    if (liv.statut === 'verrouillee') return;
+    enValidationFinale = false;
+    majBoutonsPied();
+    show({ icon: 'warning', title: 'La livraison n’a pas été terminée. Réessayez.', duration: 4000 });
+  }
+
+  /** Verrouille la livraison, ferme la feuille et marque l'arrêt fait. */
+  async function cloturer(etapeDef, maintenantIso) {
+    for (const etape of def.etapes || []) demanderAuxBlocs(etape, 'avantCloture');
+    const dejaValidee = liv.etapes_validees.includes(etapeDef.code);
+    if (!dejaValidee) {
       liv.etapes_validees.push(etapeDef.code);
     }
     liv.etape_courante = etapeDef.code;
@@ -1465,36 +948,52 @@ export async function ouvrirFeuilleLivraison(stop) {
     liv.cloturee_le = maintenantIso;
     liv.statut = 'verrouillee';
 
-    await sauverNomResponsableMemo(arret.placeId, nom);
-    await sauverLivraisonLocale(liv, { immediateEnvoi: true });
-
-    if (envoi?.enregistrerOperation) {
-      await envoi.enregistrerOperation({
-        type: 'livraison.verrouiller',
-        payload: { id: liv.id, arret_id: liv.arret_id, verrouille_le: maintenantIso },
-      });
+    try {
+      await sauverLivraisonLocale(liv, { immediateEnvoi: true });
+      const envoi = await moduleEnvoi();
+      if (envoi?.enregistrerOperation) {
+        await envoi.enregistrerOperation({
+          type: 'livraison.verrouiller',
+          payload: { id: liv.id, arret_id: liv.arret_id, verrouille_le: maintenantIso },
+        });
+      }
+    } catch (erreur) {
+      liv.statut = 'en_cours';
+      liv.cloturee_le = null;
+      if (!dejaValidee) liv.etapes_validees = liv.etapes_validees.filter((c) => c !== etapeDef.code);
+      await sauverLivraisonLocale(liv).catch(() => {});
+      throw erreur;
     }
 
-    vueSignature.detruire?.();
-    vueSignature = null;
+    etat.vueSignature?.detruire?.();
+    etat.vueSignature = null;
     if (feuille) fermerFeuille(feuille);
 
     const { markDone } = await import('../live-actions.js');
     await markDone(arret.id, { now: Date.parse(maintenantIso), verrouillee: true });
-    show({ tone: 'success', icon: 'check', title: `Livraison terminée · ${nomDuPoint}`, duration: 3500 });
+    if (utiliseBloc(def, 'bordereau')) {
+      const { ouvrirBordereauCollecte } = await import('./collecte-bordereau.js');
+      const livMaj = await lireLivraisonLocale(arret.id);
+      void ouvrirBordereauCollecte({ liv: livMaj ?? liv, arret, tour, unites: colisDuPoint() });
+    } else {
+      show({ tone: 'success', icon: 'check', title: `Livraison terminée · ${nomDuPoint}`, duration: 3500 });
+    }
   }
 
   function dessiner() {
-    vueSignature?.detruire?.();
-    vueSignature = null;
+    etat.vueSignature?.detruire?.();
+    etat.vueSignature = null;
+    const defilement = etat.etapeDessinee === etapeAffichee ? racine.querySelector('.lv-body')?.scrollTop ?? 0 : 0;
+    etat.etapeDessinee = etapeAffichee;
     racine.replaceChildren();
 
     const etapeDef = (def.etapes || []).find((e) => e.code === etapeAffichee) ?? def.etapes?.[0];
     const tagArrivee = el('span', { className: 'lv-tag t-n', text: `Arrivé ${formaterHeure(liv.ouverte_le)}` });
-    const entete = enteteFeuille(`Livraison · arrêt ${indexArret} sur ${totalArrets}`, { tag: tagArrivee, fermer: false });
+    const entete = enteteFeuille(`${estSensCollecte() ? 'Collecte' : 'Livraison'} · arrêt ${indexArret} sur ${totalArrets}`, { tag: tagArrivee, fermer: false });
 
     const etats = etatsEtapes(def, liv.etapes_validees);
-    const barre = barreEtapes(def, etats, etapeAffichee, (code) => {
+    const defAffichee = { ...def, etapes: (def.etapes || []).map((e) => ({ ...e, nom: nomEtape(e, liv.reponses) })) };
+    const barre = barreEtapes(defAffichee, etats, etapeAffichee, (code) => {
       if (etapeAffichee === code && etapeDef?.regle === 'cloture' && sousVueCloture === 'signature') {
         sousVueCloture = 'resume';
         dessiner();
@@ -1508,87 +1007,162 @@ export async function ouvrirFeuilleLivraison(stop) {
       dessiner();
     });
 
+    const numeroPoint = arret.numero ?? liv.point_snapshot?.numero ?? null;
+    if (cartes) barre.classList.add('co-steps');
+    const enRemise = etapeDef?.actions?.some((a) => a.bloc === 'choix' && !a.emplacement);
+    const enLignes = (def.etapes || []).some((e) => (e.actions || []).some((a) => a.saisie === 'feuille'));
+    const nbProduits = (liv.lignes || []).filter((l) => l.type === 'bl').length;
+    const aScanUnites = (def.etapes || []).some((e) => (e.actions || []).some((a) => a.bloc === 'scan_unites'));
+    const aBlModifiable = (def.etapes || []).some((e) => (e.actions || []).some((a) => a.bloc === 'liste_bl_modifiable'));
+    const nbUnites = colisDuPoint().filter((u) => !enRemise || estUniteFaite(u)).length;
+    let pastilleEntete = enLignes ? `${nbProduits} produit${nbProduits > 1 ? 's' : ''}` : null;
+    if (def.fiche === 'etapes') {
+      if (aScanUnites) {
+        const u = def.mots?.unite;
+        const motU = u ? (nbUnites > 1 ? (u.pluriel || u.singulier || 'colis') : (u.singulier || 'colis')) : null;
+        pastilleEntete = motU ? `${nbUnites} ${motU}` : null;
+      } else if (aBlModifiable) {
+        pastilleEntete = `${nbProduits} produit${nbProduits > 1 ? 's' : ''}`;
+      } else {
+        pastilleEntete = false;
+      }
+    }
     const corps = el('div', { className: 'lv-body' }, [
-      entetePoint({ numero: arret.numero ?? liv.point_snapshot?.numero ?? null, type: arret.type, nom: nomDuPoint }, `${adresseDuPoint} · ${libTypePoint}`, { pastilles: { cagettes: cagettesDuPoint } }),
+      cartes
+        ? enteteColis({
+          pastille: pastilleEntete,
+          numero: indexArret,
+          nom: nomDuPoint,
+          sous: [adresseDuPoint, libCas(), numeroPoint ? `N° ${numeroPoint}` : null].filter(Boolean).join(' · '),
+          nombre: nbUnites,
+        })
+        : entetePoint({ numero: numeroPoint, type: arret.type, nom: nomDuPoint }, `${adresseDuPoint} · ${libCas()}`, { pastilles: { cagettes: cagettesDuPoint } }),
       barre,
     ]);
+    // Avec des colis, les aides passent sous les éléments dessinés.
+    const aides = [];
 
     if (def.aide && Array.isArray(def.aide_etapes) && def.aide_etapes.includes(etapeAffichee)) {
       const aide = el('p', { className: 'lv-sub', text: def.aide });
       aide.style.cssText = 'font-size:12px;margin:-4px 4px 0';
-      corps.append(aide);
+      aides.push(aide);
     }
 
     const texteAideEtape = aideEtape(def?.code, etapeDef);
     if (texteAideEtape) {
-      corps.append(el('div', { className: 'lv-aide' }, [
+      aides.push(el('div', { className: 'lv-aide' }, [
         el('i', { className: 'lv-aide__i', text: 'i', attrs: { 'aria-hidden': 'true' } }),
         el('span', { text: texteAideEtape }),
       ]));
     }
+    if (!cartes) corps.append(...aides);
 
-    if (etapeDef) {
-      if (etapeDef.regle === 'cloture') {
-        if (sousVueCloture === 'signature') corps.append(construireEtapeSignature(etapeDef));
-        else corps.append(construireEtapeResume(etapeDef));
-      } else if (etapeDef.actions?.some((a) => a.bloc === 'saisie_produits')) {
-        corps.append(construireEtapePerimes(etapeDef));
-      } else if (etapeDef.actions?.some((a) => a.bloc === 'liste_bl_modifiable')) {
-        corps.append(construireEtapeBl(etapeDef));
-      } else {
-        corps.append(construireEtapePhotoSeule(etapeDef));
+    contexte.etape = etapeDef ?? null;
+    if (etapeDef?.regle === 'cloture') {
+      const type = sousVueCloture === 'signature' ? 'signature' : 'resume';
+      const resumeDabord = type === 'resume' && Boolean(def.resume_en_premier || def.code === 'collecte_enlevement');
+      contexte.commentaireApresCloture = resumeDabord;
+      if (type === 'resume' && !resumeDabord) for (const action of autresDeCloture(etapeDef)) corps.append(bloc(action.bloc).rendre(action, contexte));
+      corps.append(bloc(type).rendre((etapeDef.actions || []).find((a) => a.bloc === type), contexte));
+      if (resumeDabord) {
+        if (def.fiche === 'etapes') {
+          corps.append(rendreEtape({ ...contexte, etape: { ...etapeDef, actions: autresDeCloture(etapeDef) }, presentation: 'blocs' }));
+        } else {
+          for (const action of autresDeCloture(etapeDef)) corps.append(bloc(action.bloc).rendre(action, contexte));
+        }
+        corps.append(rendreCommentaire(contexte));
       }
+      for (const action of etapeDef.actions || []) {
+        if (!blocConnu(action.bloc)) corps.append(bloc(action.bloc).rendre(action, contexte));
+      }
+      if (type === 'resume') corps.append(sectionPhotosLibres(etapeDef.code));
+    } else if (etapeDef) {
+      corps.append(rendreEtape(contexte));
     }
+    if (cartes) corps.append(...aides);
 
     const pied = el('div', { className: 'lv-foot' });
+    btnSecondaireCloture = null;
     if (etapeDef?.regle === 'cloture') {
       if (sousVueCloture === 'signature') {
         btnPrincipalPied = el('button', {
           type: 'button',
           className: 'lv-pill off',
-          text: 'Valider et terminer la livraison',
+          text: libelleActivite('valider_terminer', 'Valider et terminer la livraison'),
           on: { click: () => void validerEtTerminer(etapeDef) },
         });
         btnPrincipalPied.disabled = true;
         pied.append(btnPrincipalPied);
       } else {
+        const actSig = (etapeDef.actions || []).find((a) => a.bloc === 'signature');
+        const avecSignature = Boolean(actSig) && actionApplicable(actSig, liv.reponses);
+        const sigFacultative = avecSignature && !actSig.obligatoire;
         btnPrincipalPied = el('button', {
           type: 'button',
           className: 'lv-pill k',
           on: {
             click: () => {
-              flushCommentaire?.();
+              etat.flushCommentaire?.();
+              if (!avecSignature) {
+                void terminerSansSignature(etapeDef);
+                return;
+              }
               sousVueCloture = 'signature';
               dessiner();
             },
           },
-        }, [document.createTextNode('Passer à la signature'), iconeLv('chevron-droit', { taille: 14, couleur: '#fff' })]);
+        }, avecSignature
+          ? [document.createTextNode('Passer à la signature'), iconeLv('chevron-droit', { taille: 14, couleur: '#fff' })]
+          : [document.createTextNode(libelleActivite('terminer', 'Terminer la livraison'))]);
         pied.append(btnPrincipalPied);
+        if (sigFacultative) {
+          pied.classList.add('lv-foot--pile');
+          btnSecondaireCloture = el('button', {
+            type: 'button',
+            className: 'lv-pill w',
+            text: 'Terminer sans signature',
+            on: {
+              click: () => {
+                etat.flushCommentaire?.();
+                void terminerSansSignature(etapeDef);
+              },
+            },
+          });
+          pied.append(btnSecondaireCloture);
+        }
       }
     } else {
       const btnEchec = el('button', {
         type: 'button',
         className: 'lv-pill w red',
         text: 'Échec',
-        on: {
-          click: async () => {
-            vueSignature?.detruire?.();
-            if (feuille) fermerFeuille(feuille);
-            const { markFailed } = await import('../live-actions.js');
-            void markFailed(arret.id);
-          },
-        },
+        on: { click: () => void declarerEchec() },
       });
       btnEchec.style.flex = 'none';
       btnEchec.style.padding = '0 18px';
+
+      if (cartes) pied.classList.add('co-pied-duo');
 
       btnPrincipalPied = el('button', {
         type: 'button',
         className: 'lv-pill off',
         text: 'Valider l’étape',
         on: {
-          click: () => {
-            if (!obligationsEtapeSatisfaite(def, etapeDef.code, liv.reponses, liv.lignes)) return;
+          click: async () => {
+            const aSignaler = signalementsDe(etapeDef);
+            if (aSignaler.length) {
+              await envoyerSignalements(aSignaler, tour?.id);
+              await sauverLivraisonLocale(liv);
+              dessiner();
+              return;
+            }
+            if (demanderAuxBlocs(etapeDef, 'echecPropose')) {
+              void declarerEchec();
+              return;
+            }
+            if (!etapeSatisfaite(etapeDef.code)) return;
+            // Palettes : heure du début du déchargement, écrite une seule fois.
+            demanderAuxBlocs(etapeDef, 'avantValidation');
             if (!liv.etapes_validees.includes(etapeDef.code)) {
               liv.etapes_validees.push(etapeDef.code);
             }
@@ -1607,7 +1181,9 @@ export async function ouvrirFeuilleLivraison(stop) {
       pied.append(btnEchec, btnPrincipalPied);
     }
 
+    if (cartes) pied.querySelectorAll('.lv-pill').forEach((b) => b.classList.add('co-pill'));
     racine.append(entete, corps, pied);
+    corps.scrollTop = defilement;
     majBoutonsPied();
   }
 

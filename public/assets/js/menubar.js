@@ -43,6 +43,7 @@ import {
   marquerToutLu,
 } from './menubar-notifs.js';
 import { dateLocaleIso } from './ui/format.js';
+import { activiteCourante, estOuvert, estSensCollecte, etatModule, libelleActivite, motUnite, titreUnite, uniteActivite } from './activite-config.js';
 
 const DESKTOP_QUERY = '(min-width: 1024px) and (min-height: 600px)';
 
@@ -86,6 +87,7 @@ let panneauOuvert = null; // { id, bouton, panneau, estMenuGauche, onFermer }
 let dialogueOuvert = null; // { backdrop, cleanupFocus }
 let derniersCompteurs = { points: null, tournees: null, problemes: null };
 let dernierResume = resumeLive([]);
+let dernierUnites = null;
 let dernierRecuLe = 0;
 let minuteurDirectMaj = 0;
 let minuteurMeteo = 0;
@@ -302,7 +304,8 @@ function ouvrirDialogueApropos() {
 
 function ouvrirDialogueNouveautes() {
   const puces = [
-    'Déroulé de livraison avec photos, périmés, BL modifiable et signature.',
+    ['Déroulé de livraison avec photos', etatModule('perimes') !== 'absent' ? 'périmés' : null,
+      etatModule('produits') !== 'absent' ? 'BL modifiable' : null].filter(Boolean).join(', ') + ' et signature.',
     'Nouveau rôle Préparateur et catalogue de produits.',
     'Fiche de livraison consultable par le chauffeur et le dispatcher.',
     'Menu Produits dans la barre de menus (raccourci ⌘5).',
@@ -658,7 +661,8 @@ function itemsMenuPoints() {
 }
 
 function itemsMenuProduits() {
-  if (!produitsMenuAutorise()) return [];
+  if (!produitsMenuAutorise() || etatModule('produits') === 'absent') return [];
+  if (etatModule('produits') === 'verrouille') return [entreeVerrouillee('Produits', 'produits_saisie')];
   const okPrepa = preparationAutorise();
   return [
     {
@@ -792,6 +796,8 @@ const MENUS_GAUCHE = [
   { id: 'tournees', titre: 'Tournées', items: itemsMenuTournees },
   { id: 'points', titre: 'Points', items: itemsMenuPoints },
   { id: 'produits', titre: 'Produits', items: itemsMenuProduits },
+  { id: 'consignes', titre: 'Consignes', items: itemsMenuConsignes },
+  { id: 'colis', titre: 'Colis', items: itemsMenuColis },
   { id: 'affichage', titre: 'Affichage', items: itemsMenuAffichage },
   { id: 'fenetre', titre: 'Fenêtre', items: itemsMenuFenetre },
   { id: 'aide', titre: 'Aide', items: itemsMenuAide },
@@ -1175,6 +1181,7 @@ export function initBarreMenus() {
   abonnerLive(({ data, recuLe }) => {
     dernierRecuLe = recuLe;
     dernierResume = resumeLive(data?.tours);
+    dernierUnites = data?.unites ?? null;
     majIndicateursDirect();
     if (panneauOuvert?.id === 'direct') {
       remplirPanneauDirect();
@@ -1496,20 +1503,44 @@ function majIndicateursDirect() {
     }
   }
 
-  // Livrés du jour
-  uiDroite.livresBtn.hidden = r.total === 0;
-  if (r.total > 0) {
-    uiDroite.livresNum.textContent = String(r.livres);
-    uiDroite.livresTot.textContent = `/${r.total}`;
-    const rempli = Math.round((37.7 * r.livres / r.total) * 10) / 10;
-    if (uiDroite.livresArc) {
-      uiDroite.livresArc.style.display = r.livres === 0 ? 'none' : '';
-      uiDroite.livresArc.setAttribute('stroke-dasharray', `${rempli} 40`);
+  // Livrés / Unités enlevées du jour
+  if (estSensCollecte()) {
+    const uTot = Number(dernierUnites?.total ?? 0);
+    const uEnl = Number(dernierUnites?.enlevees ?? 0);
+    uiDroite.livresBtn.hidden = uTot === 0;
+    if (uTot > 0) {
+      uiDroite.livresNum.textContent = String(uEnl);
+      uiDroite.livresTot.textContent = `/${uTot}`;
+      uiDroite.livresLbl.textContent = ` ${motUnite(uTot)} enlevée${uTot > 1 ? 's' : ''}`;
+      const rempli = Math.round((37.7 * uEnl / uTot) * 10) / 10;
+      if (uiDroite.livresArc) {
+        uiDroite.livresArc.style.display = uEnl === 0 ? 'none' : '';
+        uiDroite.livresArc.setAttribute('stroke-dasharray', `${rempli} 40`);
+      }
+      uiDroite.livresBtn.setAttribute(
+        'aria-label',
+        `${uEnl} ${motUnite(uEnl)} sur ${uTot} enlevée${uEnl > 1 ? 's' : ''}`,
+      );
     }
-    uiDroite.livresBtn.setAttribute(
-      'aria-label',
-      `${r.livres} livraison${r.livres > 1 ? 's' : ''} sur ${r.total} effectuée${r.livres > 1 ? 's' : ''}`,
-    );
+  } else {
+    uiDroite.livresBtn.hidden = r.total === 0;
+    if (r.total > 0) {
+      uiDroite.livresNum.textContent = String(r.livres);
+      uiDroite.livresTot.textContent = `/${r.total}`;
+      uiDroite.livresLbl.textContent = ' livrés';
+      const rempli = Math.round((37.7 * r.livres / r.total) * 10) / 10;
+      if (uiDroite.livresArc) {
+        uiDroite.livresArc.style.display = r.livres === 0 ? 'none' : '';
+        uiDroite.livresArc.setAttribute('stroke-dasharray', `${rempli} 40`);
+      }
+      uiDroite.livresBtn.setAttribute(
+        'aria-label',
+        `${r.livres} livraison${r.livres > 1 ? 's' : ''} sur ${r.total} effectuée${r.livres > 1 ? 's' : ''}`,
+      );
+    }
+  }
+  if (uiDroite.kpiLivreesLbl) {
+    uiDroite.kpiLivreesLbl.textContent = libelleActivite('fait_pluriel', 'Livrées');
   }
 
   // Échecs
@@ -1589,6 +1620,7 @@ function construireDroite() {
     },
   }, [alertesLib, alertesDroit]);
 
+  const kpiLivreesLbl = el('div', { className: 'pl-mb-direct__kpi-lbl', text: libelleActivite('fait_pluriel', 'Livrées') });
   const directPanneau = el('div', {
     className: 'pl-mb-direct pl-verre',
     attrs: { role: 'dialog', 'aria-label': 'Suivi en direct', hidden: 'hidden' },
@@ -1599,7 +1631,7 @@ function construireDroite() {
     ]),
     el('div', { className: 'pl-mb-direct__kpis' }, [
       el('div', { className: 'pl-mb-direct__kpi' }, [kpiEnCours, el('div', { className: 'pl-mb-direct__kpi-lbl', text: 'En cours' })]),
-      el('div', { className: 'pl-mb-direct__kpi' }, [kpiLivrees, el('div', { className: 'pl-mb-direct__kpi-lbl', text: 'Livrées' })]),
+      el('div', { className: 'pl-mb-direct__kpi' }, [kpiLivrees, kpiLivreesLbl]),
       el('div', { className: 'pl-mb-direct__kpi' }, [kpiEchecs, el('div', { className: 'pl-mb-direct__kpi-lbl', text: 'Échecs' })]),
       el('div', { className: 'pl-mb-direct__kpi' }, [kpiRetard, el('div', { className: 'pl-mb-direct__kpi-lbl', text: 'Retard' })]),
     ]),
@@ -1848,9 +1880,9 @@ function construireDroite() {
 
   uiDroite = {
     directBtn, directDot, directTxt, directSep, directRetard,
-    directPanneau, directMaj, kpiEnCours, kpiLivrees, kpiEchecs, kpiRetard, directListe,
+    directPanneau, directMaj, kpiEnCours, kpiLivrees, kpiLivreesLbl, kpiEchecs, kpiRetard, directListe,
     btnCentrerRetards, alertesLib, alertesDroit,
-    livresBtn, livresArc, livresNum, livresTot,
+    livresBtn, livresArc, livresNum, livresTot, livresLbl,
     echecsBtn, echecsNum,
     traficSpan, traficSvg, traficTxt,
     meteoSpan, meteoIc, meteoTxt,
@@ -1877,6 +1909,7 @@ function construireDroite() {
   if (dernier?.data) {
     dernierRecuLe = dernier.recuLe;
     dernierResume = resumeLive(dernier.data?.tours);
+    dernierUnites = dernier.data?.unites ?? null;
   }
   etatNotifs = lireNotifs(userIdCourant());
   majIndicateursDirect();
@@ -1978,18 +2011,58 @@ function synchroniserCycleBarre() {
   }
 }
 
+/** Module de l'activité que le forfait n'ouvre pas : la fenêtre « cadenas » à la place du menu. */
+function entreeVerrouillee(nom, fonction) {
+  return { libelle: `${nom} · dans un autre forfait…`, action: () => void import('./forfait.js').then((m) => m.ouvrirVerrou(fonction)) };
+}
+
+function colisMenuAutorise() {
+  return produitsMenuAutorise() && etatModule('unites') !== 'absent';
+}
+
+function itemsMenuColis() {
+  if (!colisMenuAutorise()) return [];
+  if (etatModule('unites') === 'verrouille') return [entreeVerrouillee(titreUnite(), 'preuves')];
+  return [
+    { libelle: `Voir les ${uniteActivite().pluriel}`, action: () => setState({ screen: SCREENS.COLIS }) },
+    {
+      libelle: `Ajouter un ${uniteActivite().singulier}…`,
+      action: () => {
+        setState({ screen: SCREENS.COLIS });
+        void import('./screens/colis.js').then((m) => m.ouvrirAjoutColis());
+      },
+    },
+  ];
+}
+
+function consignesMenuAutorise() {
+  return produitsMenuAutorise() && etatModule('consignes') !== 'absent' && etatModule('reserves') === 'absent';
+}
+
+function itemsMenuConsignes() {
+  if (!consignesMenuAutorise()) return [];
+  if (etatModule('consignes') === 'verrouille') return [entreeVerrouillee('Consignes', 'preuves')];
+  return [{ libelle: 'Voir les consignes', action: () => setState({ screen: SCREENS.CONSIGNES }) }];
+}
+
 /** Met à jour la visibilité et l'état de la barre de menus. */
 export function majBarreMenus(state = null, compteurs = null) {
   if (compteurs) derniersCompteurs = compteurs;
   if (!nav) return;
 
   const okPlan = planningAutorise();
-  const okProduits = produitsMenuAutorise();
+  const okProduits = produitsMenuAutorise() && etatModule('produits') !== 'absent';
   for (const entree of entreesMenusGauche) {
     if (entree.id === 'planning' || entree.id === 'points') {
       entree.wrap.hidden = !okPlan;
     } else if (entree.id === 'produits') {
       entree.wrap.hidden = !okProduits;
+    } else if (entree.id === 'colis') {
+      entree.wrap.hidden = !colisMenuAutorise();
+      const titre = entree.wrap.querySelector('button');
+      if (titre) titre.textContent = estOuvert('demandes') ? (activiteCourante().nom_court || 'Collectes') : titreUnite();
+    } else if (entree.id === 'consignes') {
+      entree.wrap.hidden = !consignesMenuAutorise();
     }
   }
 
