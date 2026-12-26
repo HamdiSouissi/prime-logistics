@@ -7979,8 +7979,9 @@ body.role-bureau [data-ecran="tourneetype"] .tt-foot .pill:disabled {
   padding: 20px;
 }
 
+/* Une confirmation passe toujours au-dessus des fenêtres, dont « Mon forfait » (800) et l'écran bloqué (1100). */
 .lg-alert-backdrop {
-  z-index: 520;
+  z-index: 1120;
 }
 
 .tt-conflict-link {
