@@ -42,6 +42,7 @@ const livraisonsMemo = new Map();
 const responsablesMemo = {};
 let minuterieEnvoi = 0;
 let envoiEnAttente = null;
+let envoiEnAttenteArretId = null;
 
 function viderEnvoiEnAttente() {
   if (minuterieEnvoi) {
@@ -50,6 +51,7 @@ function viderEnvoiEnAttente() {
   }
   const fn = envoiEnAttente;
   envoiEnAttente = null;
+  envoiEnAttenteArretId = null;
   if (fn) void fn();
 }
 
@@ -99,14 +101,17 @@ async function sauverLivraisonLocale(liv, { immediateEnvoi = false } = {}) {
     window.clearTimeout(minuterieEnvoi);
     minuterieEnvoi = 0;
     envoiEnAttente = null;
+    envoiEnAttenteArretId = null;
     await envoyer();
   } else {
     window.clearTimeout(minuterieEnvoi);
     envoiEnAttente = envoyer;
+    envoiEnAttenteArretId = liv.arret_id;
     minuterieEnvoi = window.setTimeout(() => {
       minuterieEnvoi = 0;
       const fn = envoiEnAttente;
       envoiEnAttente = null;
+      envoiEnAttenteArretId = null;
       if (fn) void fn();
     }, 2000);
   }
@@ -197,10 +202,19 @@ export async function aDonneesSaisiesLivraison(arretId) {
  * et rétablit les statuts des unités scannées lors de l'annulation d'une arrivée.
  */
 export async function nettoyerLivraisonLocaleAnnulee(stop) {
-  if (!stop?.id) return { avaitLivraison: false, avaitEnvoi: false };
+  if (!stop?.id) return { avaitLivraison: false, livraisonEnvoyee: false };
+  // Annule un envoi différé (debounce 2 s) éventuel avant qu'il ne parte en file.
+  if (minuterieEnvoi && String(envoiEnAttenteArretId ?? '') === String(stop.id)) {
+    window.clearTimeout(minuterieEnvoi);
+    minuterieEnvoi = 0;
+    envoiEnAttente = null;
+    envoiEnAttenteArretId = null;
+  }
   const stock = await moduleStockage();
   const envoi = await moduleEnvoi();
-  const liv = await lireLivraisonLocale(stop.id);
+  // Relit aussi IndexedDB : `envoi.js` y pose `envoye: true` dès la confirmation serveur.
+  const livStock = stock?.lireLivraison ? await stock.lireLivraison(stop.id).catch(() => null) : null;
+  const liv = livStock ?? livraisonsMemo.get(stop.id) ?? null;
   const avaitLivraison = Boolean(liv);
 
   // 1. Photos locales liées au brouillon.
@@ -212,10 +226,10 @@ export async function nettoyerLivraisonLocaleAnnulee(stop) {
   }
 
   // 2. Opérations encore en attente dans la file locale d'envoi.
-  let retires = 0;
+  let enVol = false;
   if (envoi?.annulerEnvoisPourArret) {
-    const res = await envoi.annulerEnvoisPourArret(stop.id, liv?.id ?? null).catch(() => ({ retires: 0 }));
-    retires = Number(res?.retires ?? 0);
+    const res = await envoi.annulerEnvoisPourArret(stop.id, liv?.id ?? null).catch(() => ({ retires: 0, enVol: false }));
+    enVol = Boolean(res?.enVol);
   }
 
   // 3. Rétablissement des unités modifiées à cet arrêt (s'inspire de retablirColisEchec).
@@ -240,15 +254,16 @@ export async function nettoyerLivraisonLocaleAnnulee(stop) {
     await stock?.ecrireMeta?.(cleMeta, null).catch(() => {});
   }
 
-  // 4. Suppression du brouillon local et fermeture éventuelle de la feuille.
+  // 4. Suppression du brouillon local (mémoire + IndexedDB) et fermeture éventuelle de la feuille.
+  livraisonsMemo.delete(stop.id);
   await stock?.supprimerLivraison?.(stop.id).catch(() => {});
   if (feuilleActive && String(feuilleActive.arretId) === String(stop.id)) {
     fermerFeuille(feuilleActive.feuille);
     feuilleActive = null;
   }
 
-  // Si aucune opération n'était en attente mais qu'une livraison existait, elle a déjà pu être envoyée au serveur.
-  return { avaitLivraison, avaitEnvoi: avaitLivraison && retires === 0 };
+  const livraisonEnvoyee = Boolean(livStock?.envoye || liv?.envoye || enVol);
+  return { avaitLivraison, livraisonEnvoyee };
 }
 
 /** Vérifie si un arrêt possède déjà une livraison locale en cours. */

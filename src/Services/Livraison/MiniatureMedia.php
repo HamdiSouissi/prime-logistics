@@ -13,6 +13,74 @@ final class MiniatureMedia
     public const COTE_MAX = 360;
     public const QUALITE = 75;
 
+    /** Chemin du dossier racine des médias (`storage/medias`). */
+    public static function racineMedias(): string
+    {
+        return dirname(__DIR__, 3) . '/storage/medias';
+    }
+
+    /**
+     * Résout un chemin relatif dans le dossier des médias en interdisant toute sortie
+     * (caractères nuls, `..`, lien symbolique ou chemin absolu hors racine).
+     */
+    public static function resoudreChemin(string $relatif, ?string $racine = null): ?string
+    {
+        $propre = str_replace('\\', '/', trim($relatif));
+        if ($propre === '' || str_contains($propre, "\0") || str_contains($propre, '..') || str_starts_with($propre, '/')) {
+            return null;
+        }
+        $racineReelle = realpath($racine ?? self::racineMedias());
+        if ($racineReelle === false) {
+            return null;
+        }
+        $prefixe = rtrim($racineReelle, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+        $cible = $prefixe . str_replace('/', DIRECTORY_SEPARATOR, $propre);
+
+        $cibleReelle = realpath($cible);
+        if ($cibleReelle !== false) {
+            return str_starts_with($cibleReelle, $prefixe) ? $cibleReelle : null;
+        }
+        $dossierReel = realpath(dirname($cible));
+        if ($dossierReel === false) {
+            return null;
+        }
+        if ($dossierReel !== $racineReelle && !str_starts_with($dossierReel, $prefixe)) {
+            return null;
+        }
+
+        return $dossierReel . DIRECTORY_SEPARATOR . basename($cible);
+    }
+
+    /**
+     * Supprime une liste de médias (original + miniature `-mini.jpg`) strictement
+     * à l'intérieur du dossier des médias. Un fichier déjà absent n'est pas une erreur.
+     *
+     * @param list<string> $cheminsRelatifs
+     */
+    public static function supprimerFichiers(array $cheminsRelatifs, ?string $racine = null): void
+    {
+        $racineReelle = realpath($racine ?? self::racineMedias());
+        if ($racineReelle === false) {
+            return;
+        }
+        $prefixe = rtrim($racineReelle, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+        foreach (array_unique($cheminsRelatifs) as $relatif) {
+            if (!is_string($relatif) || $relatif === '') {
+                continue;
+            }
+            $chemin = self::resoudreChemin($relatif, $racineReelle);
+            if ($chemin === null) {
+                continue;
+            }
+            foreach ([$chemin, self::cheminMiniature($chemin)] as $fichier) {
+                $reel = realpath($fichier);
+                if ($reel !== false && str_starts_with($reel, $prefixe) && is_file($reel)) {
+                    @unlink($reel);
+                }
+            }
+        }
+    }
+
     /** Chemin de la miniature d'un original (`…/<id>.jpg` → `…/<id>-mini.jpg`). */
     public static function cheminMiniature(string $original): string
     {

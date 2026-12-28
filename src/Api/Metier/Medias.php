@@ -10,7 +10,7 @@ use PrimeLogistics\Services\Livraison\MiniatureMedia;
  * V1.4 — API métier : téléversement et lecture sécurisée des photos et signatures.
  */
 
-$mediaRacine = static fn (): string => dirname(__DIR__, 3) . '/storage/medias';
+$mediaRacine = static fn (): string => MiniatureMedia::racineMedias();
 
 $router->register('medias.upload', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession, $mediaRacine): void {
     $session = $sessionOuRefusee(['chauffeur']);
@@ -166,11 +166,10 @@ $router->register('medias.get', static function (Request $request) use ($session
         }
     }
 
-    $relatif = str_replace('\\', '/', (string) $media['chemin']);
-    if (str_contains($relatif, '..')) {
+    $chemin = MiniatureMedia::resoudreChemin((string) $media['chemin'], $mediaRacine());
+    if ($chemin === null) {
         Response::error('MEDIA_NOT_FOUND', 'Média introuvable.', 404);
     }
-    $chemin = $mediaRacine() . '/' . ltrim($relatif, '/');
     if (!is_file($chemin)) {
         Response::error('MEDIA_NOT_FOUND', 'Fichier absent.', 404);
     }

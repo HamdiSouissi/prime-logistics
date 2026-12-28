@@ -10,6 +10,7 @@ use PrimeLogistics\Repositories\LieuxRepository;
 use PrimeLogistics\Repositories\PausesRepository;
 use PrimeLogistics\Repositories\TourneesRepository;
 use PrimeLogistics\Repositories\UnitesRepository;
+use PrimeLogistics\Services\Livraison\MiniatureMedia;
 
 /**
  * Reconstruction de la tournée depuis la file d'événements du téléphone (M3/M5).
@@ -28,6 +29,8 @@ final class SyncService
     public ?string $dernierMotif = null;
     /** Vrai quand l'événement en cours de traitement vient d'être inscrit dans `evenements`. */
     private bool $ligneInseree = false;
+    /** Chemins relatifs (storage/medias) à supprimer sur le disque après validation en base. @var list<string> */
+    private array $fichiersMediasASupprimer = [];
 
     /** null = pas encore vérifié ; false = table `elements_supprimes` absente. */
     private ?bool $tableSupprimes = null;
@@ -57,8 +60,9 @@ final class SyncService
      */
     public function process(array $event, string $utilisateurId): string
     {
+        $this->fichiersMediasASupprimer = [];
         try {
-            return \PrimeLogistics\Repositories\Repository::enTransaction(
+            $statut = \PrimeLogistics\Repositories\Repository::enTransaction(
                 $this->pdo,
                 function () use ($event, $utilisateurId): string {
                     $this->ligneInseree = false;
@@ -73,8 +77,19 @@ final class SyncService
                 }
             );
         } catch (\PrimeLogistics\Repositories\IdentifiantPrisException) {
+            $this->fichiersMediasASupprimer = [];
             return 'refuse'; // audit SEC-13 : identifiant d'une autre entreprise
+        } catch (\Throwable $e) {
+            $this->fichiersMediasASupprimer = [];
+            throw $e;
         }
+        if ($this->fichiersMediasASupprimer !== []) {
+            $aSupprimer = $this->fichiersMediasASupprimer;
+            $this->fichiersMediasASupprimer = [];
+            MiniatureMedia::supprimerFichiers($aSupprimer);
+        }
+
+        return $statut;
     }
 
     private function processInterne(array $event, string $utilisateurId): string
@@ -617,6 +632,10 @@ final class SyncService
         $de = (string) ($event['data']['de'] ?? '');
         $arret = $stopId !== '' ? $this->arrets->find($tourId, $stopId) : null;
         if ($arret === null) {
+            // Un arrêt inconnu du serveur sur une annulation d'arrivée n'a rien à annuler : ne bloque pas la file.
+            if ($de === 'arrivee' && $stopId !== '') {
+                return 'recu';
+            }
             return 'refuse';
         }
         if ($de === 'fin_sur_place' || $de === 'echec') {
@@ -686,6 +705,15 @@ final class SyncService
                 "UPDATE unites SET statut = IF(tournee_id IS NULL, 'attendu', 'charge'), motif = NULL, statut_le = NOW()
                  WHERE entreprise_id = ? AND arret_id = ? AND sens <> 'collecte' AND statut IN ('livre','refuse','avarie','retour')"
             )->execute([$this->entrepriseId, $arretId]);
+        }
+        $stMedias = $this->pdo->prepare(
+            "SELECT chemin FROM medias WHERE entreprise_id = ? AND livraison_id = ? AND chemin IS NOT NULL AND chemin <> ''"
+        );
+        $stMedias->execute([$this->entrepriseId, $livId]);
+        foreach ($stMedias->fetchAll(\PDO::FETCH_COLUMN) as $chemin) {
+            if (is_string($chemin) && $chemin !== '') {
+                $this->fichiersMediasASupprimer[] = $chemin;
+            }
         }
         $this->pdo->prepare('DELETE FROM medias WHERE entreprise_id = ? AND livraison_id = ?')
             ->execute([$this->entrepriseId, $livId]);

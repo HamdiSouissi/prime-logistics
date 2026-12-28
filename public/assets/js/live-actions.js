@@ -658,11 +658,11 @@ export async function annulerArrivee(stopId) {
   });
   if (!confirme) return false;
 
-  const { avaitEnvoi } = await nettoyerLivraisonLocaleAnnulee(stop);
+  const { livraisonEnvoyee } = await nettoyerLivraisonLocaleAnnulee(stop);
   const updated = applyStopAction(liveTour, stopId, 'cancel_arrive');
   const retires = await retirerEvenement({ type: 'arrivee', tourId: liveTour.id, stopId });
-  // Si l'arrivée était déjà partie ou qu'une livraison locale avait pu être synchronisée, envoyer l'annulation serveur.
-  if (retires === 0 || avaitEnvoi) {
+  // N'envoie `annulation` que si `arrivee` est déjà partie ou qu'une livraison a réellement été envoyée (ou en vol).
+  if (retires === 0 || livraisonEnvoyee) {
     await enregistrerEvenement({ type: 'annulation', tourId: liveTour.id, stopId, data: { de: 'arrivee' } });
   }
   setState({ liveTour: updated, highlightedStopId: nextStop(updated)?.id ?? null });

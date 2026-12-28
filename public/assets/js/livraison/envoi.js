@@ -86,21 +86,27 @@ function ecrireJournal({ action = 'file', resultat = 'ok', code = null, status =
  * ou une livraison (lors d'une annulation d'arrivée).
  */
 export async function annulerEnvoisPourArret(arretId, livraisonId = null) {
-  if (!arretId && !livraisonId) return { retires: 0 };
+  if (!arretId && !livraisonId) return { retires: 0, enVol: false };
   const ops = await listerOperations().catch(() => []);
   let retires = 0;
+  let enVol = false;
   for (const op of ops) {
     const p = op?.payload ?? {};
     const correspond = (arretId && String(p.arret_id ?? '') === String(arretId))
       || (livraisonId && (String(p.livraison_id ?? '') === String(livraisonId) || String(p.id ?? '') === String(livraisonId)));
     if (!correspond) continue;
+    if (op.op_id !== undefined && op.op_id !== null && op.op_id === opEnVolId) {
+      // Déjà en cours d'envoi HTTP vers le serveur : l'annulation devra aussi être transmise.
+      enVol = true;
+      continue;
+    }
     if (op.op_id !== undefined && op.op_id !== null) {
       await supprimerOperation(op.op_id).catch(() => {});
       retires += 1;
     }
   }
   if (retires > 0) notifierChangement();
-  return { retires };
+  return { retires, enVol };
 }
 
 /** Journalise une erreur de stockage local (photo ou signature refusée par le téléphone). */
