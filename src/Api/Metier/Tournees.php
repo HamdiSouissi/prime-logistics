@@ -146,6 +146,7 @@ $router->register('tours.today', static function (Request $request) use ($sessio
             'date' => (string) $row['date'],
             'tourtype_id' => (string) $row['tournee_type_id'],
             'tourtype_nom' => (string) $row['tournee_type_nom'],
+            'tourtype_couleur' => isset($row['tournee_type_couleur']) && is_string($row['tournee_type_couleur']) && $row['tournee_type_couleur'] !== '' ? (string) $row['tournee_type_couleur'] : null,
             'depart_prevu' => $row['depart_prevu'] !== null ? substr((string) $row['depart_prevu'], 0, 5) : null,
             'statut' => (string) $row['statut'],
             'ordre_modifie_par_chauffeur' => !empty($row['ordre_modifie_par_chauffeur']),
@@ -185,7 +186,7 @@ $router->register('planning.mine', static function (Request $request) use ($sess
     $statement = $pdo->prepare(
         'SELECT a.id, a.date, a.tournee_type_id, a.depart_prevu, a.statut,
                 a.ordre_chauffeur_json, a.ordre_modifie_par_chauffeur,
-                tt.nom AS tournee_nom
+                tt.nom AS tournee_nom, tt.couleur AS tournee_couleur
          FROM affectations a
          JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
          WHERE a.entreprise_id = ? AND a.chauffeur_id = ? AND a.date BETWEEN ? AND ?
@@ -212,6 +213,7 @@ $router->register('planning.mine', static function (Request $request) use ($sess
             'date' => (string) $row['date'],
             'tourtype_id' => (string) $row['tournee_type_id'],
             'tournee_nom' => (string) $row['tournee_nom'],
+            'tournee_couleur' => isset($row['tournee_couleur']) && is_string($row['tournee_couleur']) && $row['tournee_couleur'] !== '' ? (string) $row['tournee_couleur'] : null,
             'depart_prevu' => $row['depart_prevu'] !== null ? substr((string) $row['depart_prevu'], 0, 5) : null,
             'statut' => (string) $row['statut'],
             'points' => count($lieux),

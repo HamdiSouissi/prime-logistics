@@ -172,7 +172,8 @@ final class UnitesRepository extends Repository
                        u.depot_etat, u.depot_le, u.depot_note,
                        l.nom AS point_nom, l.adresse AS point_adresse, l.numero AS point_numero, l.type AS point_type,
                        l.lat AS point_lat, l.lng AS point_lng,
-                       IF(t.id IS NULL, NULL, ' . TourneesRepository::SQL_NOM . ') AS tournee_nom, us.nom AS chauffeur_nom
+                       IF(t.id IS NULL, NULL, ' . TourneesRepository::SQL_NOM . ') AS tournee_nom,
+                       IF(t.id IS NULL, NULL, ' . TourneesRepository::SQL_COULEUR . ') AS tournee_couleur, us.nom AS chauffeur_nom
                 FROM unites u
                 LEFT JOIN lieux l ON l.id = u.lieu_id AND l.entreprise_id = u.entreprise_id
                 LEFT JOIN tournees t ON t.id = u.tournee_id AND t.entreprise_id = u.entreprise_id

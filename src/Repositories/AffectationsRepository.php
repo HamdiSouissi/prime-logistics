@@ -13,7 +13,7 @@ final class AffectationsRepository extends Repository
     public function find(string $id): ?array
     {
         return $this->fetchOne(
-            'SELECT a.*, tt.nom AS tournee_type_nom, tt.ponctuelle AS tournee_type_ponctuelle, u.nom AS chauffeur_nom
+            'SELECT a.*, tt.nom AS tournee_type_nom, tt.couleur AS tournee_type_couleur, tt.ponctuelle AS tournee_type_ponctuelle, u.nom AS chauffeur_nom
              FROM affectations a
              JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
              JOIN utilisateurs u ON u.id = a.chauffeur_id AND u.entreprise_id = a.entreprise_id
@@ -26,7 +26,7 @@ final class AffectationsRepository extends Repository
     public function semaine(string $lundi): array
     {
         return $this->fetchAll(
-            'SELECT a.*, tt.nom AS tournee_type_nom, tt.ponctuelle AS tournee_type_ponctuelle, u.nom AS chauffeur_nom
+            'SELECT a.*, tt.nom AS tournee_type_nom, tt.couleur AS tournee_type_couleur, tt.ponctuelle AS tournee_type_ponctuelle, u.nom AS chauffeur_nom
              FROM affectations a
              JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
              JOIN utilisateurs u ON u.id = a.chauffeur_id AND u.entreprise_id = a.entreprise_id
@@ -40,7 +40,7 @@ final class AffectationsRepository extends Repository
     public function duJour(string $date): array
     {
         return $this->fetchAll(
-            'SELECT a.*, tt.nom AS tournee_type_nom, u.nom AS chauffeur_nom, u.telephone AS chauffeur_telephone
+            'SELECT a.*, tt.nom AS tournee_type_nom, tt.couleur AS tournee_type_couleur, u.nom AS chauffeur_nom, u.telephone AS chauffeur_telephone
              FROM affectations a
              JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
              JOIN utilisateurs u ON u.id = a.chauffeur_id AND u.entreprise_id = a.entreprise_id
@@ -58,7 +58,7 @@ final class AffectationsRepository extends Repository
     public function duJourChauffeur(string $chauffeurId, string $date): array
     {
         return $this->fetchAll(
-            'SELECT a.*, tt.nom AS tournee_type_nom
+            'SELECT a.*, tt.nom AS tournee_type_nom, tt.couleur AS tournee_type_couleur
              FROM affectations a
              JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
              WHERE a.entreprise_id = ? AND a.chauffeur_id = ? AND a.date = ?

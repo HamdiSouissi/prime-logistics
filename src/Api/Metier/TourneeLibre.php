@@ -114,6 +114,7 @@ $formaterAffectationLibre = static function (array $row): array {
         'date' => (string) $row['date'],
         'tourtype_id' => (string) $row['tournee_type_id'],
         'tourtype_nom' => (string) $row['tournee_type_nom'],
+        'tourtype_couleur' => isset($row['tournee_type_couleur']) && is_string($row['tournee_type_couleur']) && $row['tournee_type_couleur'] !== '' ? (string) $row['tournee_type_couleur'] : null,
         'chauffeur_id' => (string) $row['chauffeur_id'],
         'chauffeur_nom' => (string) $row['chauffeur_nom'],
         'depart_prevu' => $row['depart_prevu'] !== null ? substr((string) $row['depart_prevu'], 0, 5) : null,

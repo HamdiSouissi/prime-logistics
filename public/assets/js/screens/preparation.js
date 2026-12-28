@@ -679,7 +679,7 @@ async function dessiner(root) {
     for (const t of tourneesDuJour) {
       const e = etatTournee(t);
       const ouverte = cleDepliee === t.cle;
-      const couleur = t.couleur || couleurTournee(t.nom, noms);
+      const couleur = couleurTournee(t, noms);
       const pct = e.tot > 0 ? Math.round((e.nb / e.tot) * 100) : 0;
 
       const entete = el('button', {

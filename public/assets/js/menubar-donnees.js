@@ -1,7 +1,7 @@
 // V1.3.3 — Données en direct de la barre de menus (fonctions pures + bus live.today).
 
 import { apiRequest } from './api.js';
-import { couleurTournee, nomCourt } from './bureau-format.js';
+import { couleurTournee, enregistrerCouleursTournees, nomCourt } from './bureau-format.js';
 import { estEnRetard, formaterDuree, niveauEcart } from './ui/ecart.js';
 
 const INTERVALLE_LIVE_MS = 30_000;
@@ -202,7 +202,7 @@ export function resumeLive(tours, maintenant = Date.now()) {
         && tour.id !== null
         && tour.id !== undefined
         && String(tour.id).trim() !== '',
-      couleur: couleurTournee(tour?.tournee_type?.nom),
+      couleur: couleurTournee(tour?.tournee_type ?? tour?.tournee_type?.nom),
       nomTournee: nomCourtTournee(tour?.tournee_type?.nom),
       nomChauffeur: nomCourt(tour?.chauffeur?.nom) || '—',
       faits: tFaits,
@@ -252,6 +252,7 @@ async function rafraichirSiPret() {
   chargementEnCours = true;
   try {
     const data = await apiRequest('live.today');
+    if (Array.isArray(data?.tours)) enregistrerCouleursTournees(data.tours);
     publierLive(data);
   } catch {
     // Erreur réseau : on garde les dernières données affichées.

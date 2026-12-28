@@ -256,7 +256,7 @@ function ouvrirModifierTournee(tourType) {
       if (!inputNom?.isConnected || !Array.isArray(liste)) return;
       listeExistante = liste;
       const nomsTries = liste.map((t) => t.name);
-      const couleur = couleurTournee(nomInitial, nomsTries);
+      const couleur = couleurTournee({ id: tourType?.id, nom: nomInitial, couleur: tourType?.couleur }, nomsTries);
       api.majSousTitre(`${nomInitial} · ${nbPoints} point${nbPoints > 1 ? 's' : ''}`, couleur);
       majEtat();
     });
@@ -265,7 +265,7 @@ function ouvrirModifierTournee(tourType) {
   ouvrirPanneau({
     titre: 'Modifier la tournée',
     sousTitre: `${nomInitial} · ${nbPoints} point${nbPoints > 1 ? 's' : ''}`,
-    pointCouleur: couleurTournee(nomInitial),
+    pointCouleur: couleurTournee({ id: tourType?.id, nom: nomInitial, couleur: tourType?.couleur }),
     largeur: 420,
     action: {
       libelle: 'Enregistrer',
@@ -1237,7 +1237,7 @@ function renderTourTypeDetailBureau(root, state) {
   const depart = departBrut.slice(0, 5);
   const finLabel = settings.returnToDepot !== false ? 'Dépôt' : 'Dernier';
 
-  const dot = el('i', { className: 'dot', style: { background: couleurTournee(tourType.name) }, attrs: { 'aria-hidden': 'true' } });
+  const dot = el('i', { className: 'dot', style: { background: couleurTournee(tourType) }, attrs: { 'aria-hidden': 'true' } });
   const countsSpan = el('span', { className: 'sub tt-tb-counts', text: accord((tourType.placeIds ?? []).length, 'point') });
   const tb = el('div', { className: 'tb' }, [
     dot,
@@ -1327,7 +1327,7 @@ function renderTourTypeDetailBureau(root, state) {
 
     const resolved = resolvedRaw.filter(Boolean);
     const nomsTries = tourTypes.map((t) => t.name);
-    const couleur = couleurTournee(tourType.name, nomsTries);
+    const couleur = couleurTournee(tourType, nomsTries);
     dot.style.background = couleur;
     countsSpan.textContent = compterTypes(resolved);
 
@@ -1880,7 +1880,7 @@ function dessinerCartePicker() {
   if (!carte || !calque || !window.L || !picker.actif) return;
 
   calque.clearLayers();
-  const couleurCourante = couleurTournee(picker.tourType?.name ?? '', picker.nomsTries);
+  const couleurCourante = couleurTournee(picker.tourType ?? '', picker.nomsTries);
   const coords = [];
 
   for (const point of picker.places) {
@@ -1950,7 +1950,7 @@ function mettreAJourAppartenancesPicker(tourTypes, tourType) {
       for (const pid of tt.placeIds ?? []) existingIds.add(String(pid));
       continue;
     }
-    const couleur = couleurTournee(tt.name, nomsTries);
+    const couleur = couleurTournee(tt, nomsTries);
     for (const pid of tt.placeIds ?? []) {
       placeToTourType.set(String(pid), { id: String(tt.id), name: tt.name, color: couleur });
     }
@@ -2404,7 +2404,7 @@ function rendreModeAjout(root, tourType) {
 
   clear(root);
 
-  const couleur = couleurTournee(tourType.name, picker.nomsTries);
+  const couleur = couleurTournee(tourType, picker.nomsTries);
   const tb = el('div', { className: 'tb' }, [
     el('i', { className: 'dot', style: { background: couleur }, attrs: { 'aria-hidden': 'true' } }),
     el('span', { className: 'tb-title', text: 'Ajouter des points' }),

@@ -244,6 +244,7 @@ $router->register('live.today', static function (Request $request) use ($session
             'tournee_type' => [
                 'id' => $t['tournee_type_id'] !== null ? (string) $t['tournee_type_id'] : null,
                 'nom' => (string) $t['nom_affiche'],
+                'couleur' => isset($t['tournee_type_couleur']) && is_string($t['tournee_type_couleur']) && $t['tournee_type_couleur'] !== '' ? (string) $t['tournee_type_couleur'] : null,
             ],
             'depart_prevu' => $t['depart_prevu'],
             'depart_reel' => $t['depart_reel'],
@@ -323,6 +324,7 @@ $router->register('live.today', static function (Request $request) use ($session
             'tournee_type' => [
                 'id' => (string) $affectation['tournee_type_id'],
                 'nom' => (string) $affectation['tournee_type_nom'],
+                'couleur' => isset($affectation['tournee_type_couleur']) && is_string($affectation['tournee_type_couleur']) && $affectation['tournee_type_couleur'] !== '' ? (string) $affectation['tournee_type_couleur'] : null,
             ],
             'depart_prevu' => $affectation['depart_prevu'],
             'depart_reel' => null,

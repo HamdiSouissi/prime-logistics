@@ -30,7 +30,7 @@ final class TourTypeStatsService
     {
         $entreprise = $this->entreprise($entrepriseId);
         $typesStmt = $this->pdo->prepare(
-            'SELECT id, nom FROM tournees_types WHERE entreprise_id = ? AND ponctuelle = 0 ORDER BY nom ASC'
+            'SELECT id, nom, couleur FROM tournees_types WHERE entreprise_id = ? AND ponctuelle = 0 ORDER BY nom ASC'
         );
         $typesStmt->execute([$entrepriseId]);
         $types = $typesStmt->fetchAll(\PDO::FETCH_ASSOC);
@@ -57,6 +57,7 @@ final class TourTypeStatsService
             $out[] = [
                 'id' => $id,
                 'nom' => (string) $type['nom'],
+                'couleur' => isset($type['couleur']) && is_string($type['couleur']) && $type['couleur'] !== '' ? (string) $type['couleur'] : null,
                 'points_actifs' => $actifs,
                 'points_sautes' => $sautes,
                 'jours_habituels' => $joursLabels,

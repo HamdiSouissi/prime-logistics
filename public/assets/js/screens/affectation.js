@@ -525,7 +525,7 @@ export function renderAffectation(root, state) {
         attrs: { role: 'radio', 'aria-checked': String(sel) },
         on: { click: () => { if (!sel) patchAffectation({ tourtypeId: tt.id }); } },
       }, [
-        el('i', { className: 'dot', style: { background: couleurTournee(tt.nom, nomsTries) }, attrs: { 'aria-hidden': 'true' } }),
+        el('i', { className: 'dot', style: { background: couleurTournee(tt, nomsTries) }, attrs: { 'aria-hidden': 'true' } }),
         el('span', { className: 'affecter-opt__body' }, [
           el('span', { className: 'affecter-opt__title', text: tt.nom }),
           el('span', { className: info.classe || 'sub num', text: info.texte }),

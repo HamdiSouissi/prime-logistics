@@ -101,14 +101,20 @@ export function openPlanning() {
 async function chargerTourTypesStats() {
   try {
     const data = await apiRequest('tourtypes.stats', {});
-    if (Array.isArray(data?.stats)) return data.stats;
+    if (Array.isArray(data?.stats)) {
+      import('./bureau-format.js').then((m) => m.enregistrerCouleursTournees?.(data.stats)).catch(() => {});
+      return data.stats;
+    }
   } catch {
     // Repli si l'action stats est indisponible (ex. mock partiel).
   }
   const data = await apiRequest('tourtypes.list', {});
-  return (Array.isArray(data?.tourtypes) ? data.tourtypes : []).map((tt) => ({
+  const liste = Array.isArray(data?.tourtypes) ? data.tourtypes : [];
+  import('./bureau-format.js').then((m) => m.enregistrerCouleursTournees?.(liste)).catch(() => {});
+  return liste.map((tt) => ({
     id: String(tt.id),
     nom: String(tt.nom),
+    couleur: tt.couleur ?? null,
     points_actifs: Array.isArray(tt.places) ? tt.places.length : 0,
     points_sautes: 0,
     jours_habituels: [],

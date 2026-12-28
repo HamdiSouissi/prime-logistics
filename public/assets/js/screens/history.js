@@ -310,7 +310,7 @@ export async function ouvrirDateCalendrier(dateIso) {
 }
 
 function construirePreviewPlanifiee(aff, depot, stops) {
-  const couleur = couleurTournee(aff.tournee_nom);
+  const couleur = couleurTournee({ id: aff.tourtype_id, nom: aff.tournee_nom, couleur: aff.tournee_couleur });
   return {
     depot: depot ?? null,
     tourColor: couleur,
@@ -523,7 +523,7 @@ function semaine(state) {
       for (const aff of affs) {
         const cliquable = Array.isArray(aff.places) && aff.places.length > 0;
         lignes.push(ligneJour({
-          couleur: couleurTournee(aff.tournee_nom),
+          couleur: couleurTournee({ id: aff.tourtype_id, nom: aff.tournee_nom, couleur: aff.tournee_couleur }),
           titre: `${libelle} · ${aff.tournee_nom}`,
           sous: `${aff.points} point${aff.points > 1 ? 's' : ''}${aff.depart_prevu ? ` · départ ${aff.depart_prevu}` : ''}${aff.ordre_modifie_par_chauffeur ? ' · ordre modifié' : ''}`,
           // V1.3.x : statut réel (une tournée terminée n'est plus « Prévue »).

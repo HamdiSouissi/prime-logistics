@@ -139,7 +139,7 @@ function renderDetailTournee(root, tour) {
   root.dataset.ecran = 'suividetail';
   monterRetourEnDirect();
 
-  const couleur = couleurTournee(tour.tournee_type?.nom);
+  const couleur = couleurTournee(tour.tournee_type ?? tour.tournee_type?.nom);
   const nomTour = tour.tournee_type?.nom ?? 'Tournée';
   const nomChauffeur = nomCourt(tour.chauffeur?.nom) || '—';
   const prenom = prenomDe(tour.chauffeur?.nom) || 'le chauffeur';

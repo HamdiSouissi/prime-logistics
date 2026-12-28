@@ -94,7 +94,7 @@ final class ConflitHoraireService
             ? substr(trim($departPrevu), 0, 5)
             : self::HEURE_DEFAUT;
 
-        $sql = "SELECT a.id, a.tournee_type_id, a.depart_prevu, a.statut, tt.nom AS tournee_type_nom
+        $sql = "SELECT a.id, a.tournee_type_id, a.depart_prevu, a.statut, tt.nom AS tournee_type_nom, tt.couleur AS tournee_type_couleur
                 FROM affectations a
                 JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
                 WHERE a.entreprise_id = ?
@@ -148,6 +148,7 @@ final class ConflitHoraireService
             $autres[] = [
                 'affectation_id' => (string) $row['id'],
                 'nom' => (string) $row['tournee_type_nom'],
+                'couleur' => isset($row['tournee_type_couleur']) && is_string($row['tournee_type_couleur']) && $row['tournee_type_couleur'] !== '' ? (string) $row['tournee_type_couleur'] : null,
                 'debut' => $debutAutre,
                 'fin' => '~' . self::minutesEnHeure($fin2),
                 'chevauche' => $chevauche,
@@ -191,7 +192,7 @@ final class ConflitHoraireService
         $stmt = $this->pdo->prepare(
             "SELECT a.id, a.date, a.tournee_type_id, a.chauffeur_id, a.depart_prevu, a.statut,
                     {$colConflitIgnore},
-                    tt.nom AS tournee_type_nom, tt.ponctuelle AS tournee_type_ponctuelle,
+                    tt.nom AS tournee_type_nom, tt.couleur AS tournee_type_couleur, tt.ponctuelle AS tournee_type_ponctuelle,
                     u.nom AS chauffeur_nom, u.actif AS chauffeur_actif,
                     (SELECT COUNT(*)
                      FROM tournees_types_lieux ttl
@@ -252,6 +253,7 @@ final class ConflitHoraireService
                 'tourtype_id' => $ttId,
                 'ponctuelle' => !empty($row['tournee_type_ponctuelle']),
                 'nom' => (string) $row['tournee_type_nom'],
+                'couleur' => isset($row['tournee_type_couleur']) && is_string($row['tournee_type_couleur']) && $row['tournee_type_couleur'] !== '' ? (string) $row['tournee_type_couleur'] : null,
                 'chauffeur_id' => (string) $row['chauffeur_id'],
                 'chauffeur_nom' => (string) $row['chauffeur_nom'],
                 'chauffeur_actif' => (int) $row['chauffeur_actif'] === 1,

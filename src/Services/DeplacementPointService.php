@@ -91,7 +91,7 @@ final class DeplacementPointService
             return null;
         }
         $aff = $this->ligne(
-            'SELECT a.*, tt.nom AS tournee_type_nom, tt.ponctuelle AS tournee_type_ponctuelle, u.nom AS chauffeur_nom
+            'SELECT a.*, tt.nom AS tournee_type_nom, tt.couleur AS tournee_type_couleur, tt.ponctuelle AS tournee_type_ponctuelle, u.nom AS chauffeur_nom
              FROM affectations a
              JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
              JOIN utilisateurs u ON u.id = a.chauffeur_id AND u.entreprise_id = a.entreprise_id
@@ -121,7 +121,7 @@ final class DeplacementPointService
     public function tourneesCibles(string $date): array
     {
         $rows = $this->lignes(
-            "SELECT a.*, tt.nom AS tournee_type_nom, tt.ponctuelle AS tournee_type_ponctuelle, u.nom AS chauffeur_nom
+            "SELECT a.*, tt.nom AS tournee_type_nom, tt.couleur AS tournee_type_couleur, tt.ponctuelle AS tournee_type_ponctuelle, u.nom AS chauffeur_nom
              FROM affectations a
              JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
              JOIN utilisateurs u ON u.id = a.chauffeur_id AND u.entreprise_id = a.entreprise_id
@@ -180,6 +180,7 @@ final class DeplacementPointService
                 'tournee_id' => $t !== null ? (string) $t['id'] : null,
                 'tournee_type_id' => (string) $r['tournee_type_id'],
                 'nom' => (string) $r['tournee_type_nom'],
+                'couleur' => isset($r['tournee_type_couleur']) && is_string($r['tournee_type_couleur']) && $r['tournee_type_couleur'] !== '' ? (string) $r['tournee_type_couleur'] : null,
                 'chauffeur_nom' => (string) $r['chauffeur_nom'],
                 'statut' => $demarree ? 'en_cours' : 'prevue',
                 'depart_prevu' => $depart,

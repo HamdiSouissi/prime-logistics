@@ -1320,7 +1320,7 @@ function annoncerNouvellesNotifs(nouvelles, tours, uid) {
       duree: item.type === 'terminee' ? 4000 : 6000,
       tournee: {
         code: nomCourtTournee(tour?.tournee_type?.nom),
-        couleur: couleurTournee(tour?.tournee_type?.nom),
+        couleur: couleurTournee(tour?.tournee_type ?? tour?.tournee_type?.nom),
       },
       titre: item.titre,
       detail: item.detail,

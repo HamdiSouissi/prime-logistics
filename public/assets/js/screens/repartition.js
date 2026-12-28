@@ -5,7 +5,7 @@
 import { apiRequest } from '../api.js';
 import { estEnLigne } from '../connectivite.js';
 import { getEntreprise } from '../auth.js';
-import { couleurTournee, initialesNom, nomCourt } from '../bureau-format.js';
+import { couleurTournee, enregistrerCouleursTournees, initialesNom, nomCourt, prochaineCouleurLibre } from '../bureau-format.js';
 import {
   cheminRoutier,
   demanderTracesRoutiers,
@@ -364,6 +364,7 @@ async function chargerDonneesEtape1() {
     for (const aid of archivesIds) rep.selectedPointIds.delete(aid);
     void synchroniserCarnetLieux(rep.places).catch(() => undefined);
     rep.tourTypes = Array.isArray(ttResp?.tourtypes) ? ttResp.tourtypes : [];
+    enregistrerCouleursTournees(rep.tourTypes);
     rep.placesChargees = true;
   } catch (err) {
     rep.placesErreur = err?.message || 'Impossible de charger les points.';
@@ -760,7 +761,7 @@ function renduEtape1(body) {
       const pts = Array.isArray(tt.places) ? tt.places : [];
       const ptIds = pts.map((pl) => (pl?.id ? String(pl.id) : '')).filter(Boolean);
       const selectionnee = ptIds.length > 0 && ptIds.every((id) => rep.selectedPointIds.has(id));
-      const couleur = couleurTournee(tt.nom, nomsTries);
+      const couleur = couleurTournee(tt, nomsTries);
 
       const icone = el('span', {
         className: 'rep-tt-tile__ic',
@@ -1280,6 +1281,7 @@ async function lancerCalcul(avecConfirmation = false) {
       duree_max: rep.dureeMaxMin,
       chargement_min: rep.chargementMin,
     });
+    assurerCouleursUniques(res.tournees);
     rep.resultat = res;
     rep.deplacementsManuels = false;
     rep.tourneeDeplieeIdx = null;
@@ -1292,6 +1294,21 @@ async function lancerCalcul(avecConfirmation = false) {
   } finally {
     rep.calculEnCours = false;
     rafraichir();
+  }
+}
+
+function assurerCouleursUniques(tournees) {
+  if (!Array.isArray(tournees)) return;
+  const prises = rep.tourTypes.map((tt) => tt?.couleur).filter(Boolean);
+  for (const t of tournees) {
+    const c = typeof t.couleur === 'string' ? t.couleur.trim().toUpperCase() : '';
+    if (c && /^#[0-9A-F]{6}$/.test(c) && !prises.includes(c)) {
+      t.couleur = c;
+      prises.push(c);
+    } else {
+      t.couleur = prochaineCouleurLibre(prises);
+      prises.push(t.couleur);
+    }
   }
 }
 
@@ -1317,6 +1334,7 @@ async function reevaluerTournees(tourneesModifieesIndices) {
       tournees: payloadTournees,
       modifiees: tourneesModifieesIndices,
     });
+    assurerCouleursUniques(res.tournees);
     rep.resultat = res;
     rep.deplacementsManuels = true;
   } catch (err) {

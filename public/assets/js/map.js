@@ -1114,7 +1114,7 @@ function chargerTracesTourTypes(depot, retourDepot, cle) {
         if (lieux.length === 0) continue;
         const suite = [[depot.lat, depot.lng], ...lieux.map((p) => [Number(p.lat), Number(p.lng)])];
         if (retourDepot) suite.push([depot.lat, depot.lng]);
-        donnees.push({ couleur: couleurTournee(tt.name, noms), suite });
+        donnees.push({ id: tt.id, nom: tt.name, couleur: couleurTournee(tt, noms), suite, lieux });
       }
       tracesTourTypesDonnees = donnees;
       tracesTourTypesCle = cle;

@@ -298,6 +298,7 @@ export async function chargerTourtypesEntreprise(force = false) {
   try {
     const data = await apiRequest('tourtypes.list', {});
     const liste = Array.isArray(data?.tourtypes) ? data.tourtypes : [];
+    import('./bureau-format.js').then((m) => m.enregistrerCouleursTournees?.(liste)).catch(() => {});
     const places = await getPlaces();
     const byId = new Map(places.map((place) => [place.id, place]));
     for (const tourtype of liste) {
@@ -324,6 +325,7 @@ export async function chargerTourtypesEntreprise(force = false) {
     tourtypesServeur = liste.map((tourtype) => ({
       id: tourtype.id,
       name: tourtype.nom,
+      couleur: tourtype.couleur ?? null,
       placeIds: (tourtype.places ?? []).map((place) => place.id),
       archivedPlaceIds: [],
       skippedToday: [],

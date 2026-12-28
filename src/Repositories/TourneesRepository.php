@@ -93,11 +93,17 @@ final class TourneesRepository extends Repository
           WHERE an.id = t.affectation_id AND an.entreprise_id = t.entreprise_id),
         t.tournee_type_nom, 'Tournée libre')";
 
+    /** Couleur affichée d'une tournée (alias `t`), même résolution que SQL_NOM. */
+    public const SQL_COULEUR = "COALESCE(
+        (SELECT c1.couleur FROM tournees_types c1 WHERE c1.id = t.tournee_type_id AND c1.entreprise_id = t.entreprise_id),
+        (SELECT c2.couleur FROM affectations ac JOIN tournees_types c2 ON c2.id = ac.tournee_type_id AND c2.entreprise_id = ac.entreprise_id
+          WHERE ac.id = t.affectation_id AND ac.entreprise_id = t.entreprise_id))";
+
     /** Tournées d'un jour précis (V1.3 suivi en direct), avec nom et téléphone du chauffeur. */
     public function duJour(string $date): array
     {
         return $this->fetchAll(
-            'SELECT t.*, ' . self::SQL_NOM . ' AS nom_affiche, u.nom AS chauffeur_nom, u.telephone AS chauffeur_telephone
+            'SELECT t.*, ' . self::SQL_NOM . ' AS nom_affiche, ' . self::SQL_COULEUR . ' AS tournee_type_couleur, u.nom AS chauffeur_nom, u.telephone AS chauffeur_telephone
              FROM tournees t
              LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id AND u.entreprise_id = t.entreprise_id
              WHERE t.entreprise_id = ? AND t.date = ?
@@ -117,7 +123,7 @@ final class TourneesRepository extends Repository
     /** Historique : le chauffeur voit les siennes, dispatcher/admin toutes. */
     public function parChauffeur(string $chauffeurId, ?string $depuis = null, ?string $jusquA = null, ?int $limite = null): array
     {
-        $sql = 'SELECT t.*, ' . self::SQL_NOM . ' AS tournee_type_nom, u.nom AS chauffeur_nom
+        $sql = 'SELECT t.*, ' . self::SQL_NOM . ' AS tournee_type_nom, ' . self::SQL_COULEUR . ' AS tournee_type_couleur, u.nom AS chauffeur_nom
                 FROM tournees t
                 LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id AND u.entreprise_id = t.entreprise_id
                 WHERE t.entreprise_id = ? AND t.chauffeur_id = ?';
@@ -140,7 +146,7 @@ final class TourneesRepository extends Repository
 
     public function toutes(?string $depuis = null, ?string $jusquA = null, ?int $limite = null): array
     {
-        $sql = 'SELECT t.*, ' . self::SQL_NOM . ' AS tournee_type_nom, u.nom AS chauffeur_nom
+        $sql = 'SELECT t.*, ' . self::SQL_NOM . ' AS tournee_type_nom, ' . self::SQL_COULEUR . ' AS tournee_type_couleur, u.nom AS chauffeur_nom
                 FROM tournees t
                 LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id AND u.entreprise_id = t.entreprise_id
                 WHERE t.entreprise_id = ?';

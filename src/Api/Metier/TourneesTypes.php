@@ -46,6 +46,7 @@ $router->register('tourtypes.list', static function (Request $request) use ($ses
         $list[] = [
             'id' => (string) $row['id'],
             'nom' => (string) $row['nom'],
+            'couleur' => isset($row['couleur']) && is_string($row['couleur']) && $row['couleur'] !== '' ? (string) $row['couleur'] : null,
             'places' => array_map($lieuPublic, $lieuxParTournee[(string) $row['id']] ?? []),
         ];
     }
@@ -68,6 +69,7 @@ $router->register('tourtypes.get', static function (Request $request) use ($sess
         'tourtype' => [
             'id' => (string) $row['id'],
             'nom' => (string) $row['nom'],
+            'couleur' => isset($row['couleur']) && is_string($row['couleur']) && $row['couleur'] !== '' ? (string) $row['couleur'] : null,
             'ponctuelle' => !empty($row['ponctuelle']),
             'places' => array_map($lieuPublic, $row['lieux'] ?? []),
         ],
@@ -200,6 +202,7 @@ $router->register('tourtypes.save', static function (Request $request) use ($ses
         'tourtype' => [
             'id' => $id,
             'nom' => $nom,
+            'couleur' => isset($avecLieux['couleur']) && is_string($avecLieux['couleur']) && $avecLieux['couleur'] !== '' ? (string) $avecLieux['couleur'] : null,
             'ponctuelle' => !empty($avecLieux['ponctuelle']),
             'places' => array_map($lieuPublic, $avecLieux['lieux'] ?? []),
         ],
@@ -281,6 +284,7 @@ $router->register('tourtypes.move_places', static function (Request $request) us
         'tourtype' => [
             'id' => (string) $result['tourtype']['id'],
             'nom' => (string) $result['tourtype']['nom'],
+            'couleur' => isset($result['tourtype']['couleur']) && is_string($result['tourtype']['couleur']) && $result['tourtype']['couleur'] !== '' ? (string) $result['tourtype']['couleur'] : null,
             'places' => array_map($lieuPublic, $result['tourtype']['lieux'] ?? []),
         ],
         'added_count' => $result['added_count'],

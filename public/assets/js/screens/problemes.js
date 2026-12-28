@@ -444,7 +444,7 @@ function construireCarteProbleme(prob, nomsTries) {
       const blocTours = el('div', { className: 'prob-tours' });
       for (const a of affs) {
         blocTours.append(el('div', { className: 'row prob-tour-row' }, [
-          el('i', { className: 'dot', style: { background: couleurTournee(a.nom, nomsTries) }, attrs: { 'aria-hidden': 'true' } }),
+          el('i', { className: 'dot', style: { background: couleurTournee(a, nomsTries) }, attrs: { 'aria-hidden': 'true' } }),
           el('span', { className: 'prob-tour-row__nom ell', text: String(a.nom) }),
           el('span', { className: 'prob-tour-row__hor num', text: `${a.debut} → ${a.fin}` }),
         ]));

@@ -27,6 +27,7 @@ final class HistoriqueRepository extends Repository
                        u.nom AS chauffeur_nom,
                        COALESCE(tt.id, tta.id, t.tournee_type_id) AS tournee_type_id,
                        COALESCE(tt.nom, tta.nom, t.tournee_type_nom, 'Tournée') AS tournee_type_nom,
+                       COALESCE(tt.couleur, tta.couleur) AS tournee_type_couleur,
                        COALESCE(tt.ponctuelle, tta.ponctuelle, 0) AS ponctuelle
                 FROM tournees t
                 LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id AND u.entreprise_id = t.entreprise_id
@@ -68,7 +69,7 @@ final class HistoriqueRepository extends Repository
     public function nonFaites(array $f): array
     {
         $sql = "SELECT a.id, a.date, a.chauffeur_id, a.depart_prevu, a.tournee_type_id,
-                       u.nom AS chauffeur_nom, tt.nom AS tournee_type_nom, tt.ponctuelle,
+                       u.nom AS chauffeur_nom, tt.nom AS tournee_type_nom, tt.couleur AS tournee_type_couleur, tt.ponctuelle,
                        (SELECT COUNT(*) FROM tournees_types_lieux ttl
                          WHERE ttl.tournee_type_id = a.tournee_type_id AND ttl.archive = 0) AS points
                 FROM affectations a
@@ -167,6 +168,7 @@ final class HistoriqueRepository extends Repository
             "SELECT t.*, COALESCE(t.depart_prevu, a.depart_prevu) AS depart_prevu_calc,
                     u.nom AS chauffeur_nom, ur.nom AS rouverte_par_nom,
                     COALESCE(tt.nom, tta.nom, t.tournee_type_nom, 'Tournée') AS tournee_type_nom_calc,
+                    COALESCE(tt.couleur, tta.couleur) AS tournee_type_couleur,
                     COALESCE(tt.ponctuelle, tta.ponctuelle, 0) AS ponctuelle
              FROM tournees t
              LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id AND u.entreprise_id = t.entreprise_id
@@ -185,7 +187,7 @@ final class HistoriqueRepository extends Repository
     public function affectationNonFaite(string $id): ?array
     {
         $affectation = $this->fetchOne(
-            "SELECT a.*, u.nom AS chauffeur_nom, tt.nom AS tournee_type_nom, tt.ponctuelle
+            "SELECT a.*, u.nom AS chauffeur_nom, tt.nom AS tournee_type_nom, tt.couleur AS tournee_type_couleur, tt.ponctuelle
              FROM affectations a
              JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
              LEFT JOIN utilisateurs u ON u.id = a.chauffeur_id AND u.entreprise_id = a.entreprise_id

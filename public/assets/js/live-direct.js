@@ -8,7 +8,7 @@ import { iconeLv } from './livraison/ui.js';
 import { formatHeure24 } from './ui/format.js';
 import { apiRequest, estReponseInchangee, formaterErreurApi } from './api.js';
 import { getEntreprise } from './auth.js';
-import { couleurTournee, initialesNom, nomCourt } from './bureau-format.js';
+import { couleurTournee, enregistrerCouleursTournees, initialesNom, nomCourt } from './bureau-format.js';
 import { aBlocActif, accord, estOuvert, estSensCollecte, estUniteFaite, libelleActivite, motUnite, titreUnite } from './activite-config.js';
 import { notifierBureau } from './liquid-glass.js';
 import { setState } from './state.js';
@@ -48,7 +48,7 @@ let dejaCharge = false;
 let dernierDessinLf = 0; // instant du dernier redessin complet (un redessin au moins par minute)
 
 function couleurPour(tour) {
-  return couleurTournee(tour?.tournee_type?.nom);
+  return couleurTournee(tour?.tournee_type ?? tour?.tournee_type?.nom);
 }
 
 function trierTournees(liste) {
@@ -1009,6 +1009,7 @@ export async function chargerEnDirect({ fenetre = hoteFenetre, onClickTour = cli
     }
     dernierDessinLf = Date.now();
     const liste = Array.isArray(data?.tours) ? data.tours : [];
+    enregistrerCouleursTournees(liste);
     toursParId.clear();
     for (const tour of liste) {
       toursParId.set(String(tour.id), tour);

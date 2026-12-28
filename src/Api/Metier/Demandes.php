@@ -126,7 +126,7 @@ $router->register('demandes.liste', static function (Request $request) use ($ses
 
     // Tournées prévues du jour (affectations) + arrêts existants + bordereaux
     $stAff = $pdo->prepare(
-        'SELECT a.id, a.date, a.tournee_type_id, a.ordre_chauffeur_json, tt.nom AS tournee_nom, u.nom AS chauffeur_nom
+        'SELECT a.id, a.date, a.tournee_type_id, a.ordre_chauffeur_json, tt.nom AS tournee_nom, tt.couleur AS tournee_couleur, u.nom AS chauffeur_nom
          FROM affectations a
          LEFT JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
          LEFT JOIN utilisateurs u ON u.id = a.chauffeur_id AND u.entreprise_id = a.entreprise_id
@@ -138,7 +138,7 @@ $router->register('demandes.liste', static function (Request $request) use ($ses
     $effectifs = (new PointsAffectationRepository($pdo, $entrepriseId))->lieuxEffectifs($affectations);
     foreach ($affectations as $aff) {
         foreach ($effectifs[(string) $aff['id']] ?? [] as $lieu) {
-            $prevu[(string) $lieu['id']] ??= ['tournee' => $aff['tournee_nom'], 'chauffeur' => $aff['chauffeur_nom']];
+            $prevu[(string) $lieu['id']] ??= ['tournee' => $aff['tournee_nom'], 'tournee_couleur' => $aff['tournee_couleur'] ?? null, 'chauffeur' => $aff['chauffeur_nom']];
         }
     }
 
@@ -146,7 +146,7 @@ $router->register('demandes.liste', static function (Request $request) use ($ses
     $stArr = $pdo->prepare(
         'SELECT a.id AS arret_id, a.lieu_id, a.statut AS arret_statut, a.motif_echec, a.tournee_id,
                 l.id AS livraison_id, l.statut AS livraison_statut,
-                ' . TourneesRepository::SQL_NOM . ' AS tournee_nom, u.nom AS chauffeur_nom
+                ' . TourneesRepository::SQL_NOM . ' AS tournee_nom, ' . TourneesRepository::SQL_COULEUR . ' AS tournee_couleur, u.nom AS chauffeur_nom
          FROM arrets a
          JOIN tournees t ON t.id = a.tournee_id AND t.entreprise_id = a.entreprise_id
          LEFT JOIN livraisons l ON l.arret_id = a.id AND l.entreprise_id = a.entreprise_id
