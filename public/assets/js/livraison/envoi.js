@@ -81,6 +81,28 @@ function ecrireJournal({ action = 'file', resultat = 'ok', code = null, status =
   return journalChain;
 }
 
+/**
+ * V1.7.2 : supprime de la file d'envoi toutes les opérations en attente liées à un arrêt
+ * ou une livraison (lors d'une annulation d'arrivée).
+ */
+export async function annulerEnvoisPourArret(arretId, livraisonId = null) {
+  if (!arretId && !livraisonId) return { retires: 0 };
+  const ops = await listerOperations().catch(() => []);
+  let retires = 0;
+  for (const op of ops) {
+    const p = op?.payload ?? {};
+    const correspond = (arretId && String(p.arret_id ?? '') === String(arretId))
+      || (livraisonId && (String(p.livraison_id ?? '') === String(livraisonId) || String(p.id ?? '') === String(livraisonId)));
+    if (!correspond) continue;
+    if (op.op_id !== undefined && op.op_id !== null) {
+      await supprimerOperation(op.op_id).catch(() => {});
+      retires += 1;
+    }
+  }
+  if (retires > 0) notifierChangement();
+  return { retires };
+}
+
 /** Journalise une erreur de stockage local (photo ou signature refusée par le téléphone). */
 export function journaliserErreurStockage(detail = 'écriture photo refusée') {
   return ecrireJournal({ action: 'stockage', resultat: 'erreur', detail });

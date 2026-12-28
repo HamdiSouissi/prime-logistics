@@ -632,6 +632,44 @@ async function annulerFinSurPlace(snapshot, stopId) {
   setState({ liveTour: snapshot });
 }
 
+/**
+ * V1.7.2 : annule une arrivée (sans limite de temps, avec ou sans protocole de livraison).
+ * Efface le brouillon local, ses photos, ses envois en attente et synchronise `annulation`.
+ */
+export async function annulerArrivee(stopId) {
+  const current = getState();
+  const liveTour = current.liveTour;
+  const stop = liveTour?.stops.find((item) => item.id === stopId);
+  if (!liveTour || !stop || stop.status !== 'arrived') return false;
+
+  const { aDonneesSaisiesLivraison, nettoyerLivraisonLocaleAnnulee } = await import('./livraison/feuille-livraison.js');
+  const aDonnees = await aDonneesSaisiesLivraison(stopId).catch(() => false);
+  const nom = nomArret(stop).nom || 'ce point';
+  const message = aDonnees
+    ? 'Les données saisies (scans, quantités, photos, signature) seront effacées.'
+    : 'L’arrêt reviendra à faire dans votre tournée.';
+
+  const confirme = await confirmDialog({
+    title: `Annuler l’arrivée chez ${nom} ?`,
+    message,
+    confirmLabel: 'Annuler l’arrivée',
+    cancelLabel: 'Rester',
+    danger: true,
+  });
+  if (!confirme) return false;
+
+  const { avaitEnvoi } = await nettoyerLivraisonLocaleAnnulee(stop);
+  const updated = applyStopAction(liveTour, stopId, 'cancel_arrive');
+  const retires = await retirerEvenement({ type: 'arrivee', tourId: liveTour.id, stopId });
+  // Si l'arrivée était déjà partie ou qu'une livraison locale avait pu être synchronisée, envoyer l'annulation serveur.
+  if (retires === 0 || avaitEnvoi) {
+    await enregistrerEvenement({ type: 'annulation', tourId: liveTour.id, stopId, data: { de: 'arrivee' } });
+  }
+  setState({ liveTour: updated, highlightedStopId: nextStop(updated)?.id ?? null });
+  showToast('Arrivée annulée', { detail: nom, duration: 3000 });
+  return true;
+}
+
 /** Ouvre l'écran dédié Échec (DESIGN §5.4) : motif radiogroup + note facultative. */
 export async function markFailed(stopId) {
   const current = getState();

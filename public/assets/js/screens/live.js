@@ -8,7 +8,7 @@ import { chronoTournee } from '../chauffeur-lg.js';
 import { recalculateLive } from '../core/prediction.js';
 import { statsEcart } from '../ui/ecart.js';
 import {
-  discardLiveTour, finishLiveTour, launchNavigation, leaveLiveScreen, openNavigationTo,
+  annulerArrivee, discardLiveTour, finishLiveTour, launchNavigation, leaveLiveScreen, openNavigationTo,
   markArrived, markDone, markFailed, openNavigationSettings, pauseLiveTour,
   recalculateTraffic, openLiveEditor, closeLiveEditor, saveLiveOrder, liveSplit,
   changePauseReason, resumeLiveTour,
@@ -162,7 +162,7 @@ function actionsRow(stop, tour) {
     if (labelSpan) labelSpan.prepend(iconeLv('cadenas', { taille: 14 }), ' ');
   }
   const arriveeDesactive = settled || (arrived && !aProtocole);
-  return el('div', { className: 'pl-actions' }, [
+  const rangee = el('div', { className: 'pl-actions' }, [
     goBtn,
     actionButton('Arrivé', {
       variant: 'plain', glyph: 'pinOutline', iconOptions: { stroke: 2 },
@@ -179,6 +179,16 @@ function actionsRow(stop, tour) {
       variant: 'fail', glyph: 'xCircle', iconOptions: { stroke: 2.4 },
       disabled: settled, disabledHint: 'Arrêt déjà traité',
       onActivate: () => void markFailed(stop.id),
+    }),
+  ]);
+  if (!arrived || settled) return rangee;
+  return el('div', { className: 'pl-actions-wrap' }, [
+    rangee,
+    el('button', {
+      type: 'button',
+      className: 'pl-cancel-arrive',
+      text: 'Annuler l’arrivée',
+      on: { click: () => void annulerArrivee(stop.id) },
     }),
   ]);
 }
@@ -320,6 +330,19 @@ function stopLine(stop, { active, eta, tour }) {
         attrs: { title: nomArret(stop).nom },
       }, stopLabelContent(nomArret(stop).adresse, nomArret(stop).nom, numeroEtiquette(stop), true)),
       el('span', { className: `pl-live-row__state${tone ? ` pl-live-row__state--${tone}` : ''}`, text: right }),
+      stop.status === 'arrived'
+        ? el('button', {
+          type: 'button',
+          className: 'pl-cancel-arrive pl-cancel-arrive--row',
+          text: 'Annuler l’arrivée',
+          on: {
+            click: (ev) => {
+              ev.stopPropagation();
+              void annulerArrivee(stop.id);
+            },
+          },
+        })
+        : null,
       el('span', { className: 'pl-live-row__sync', attrs: { style: 'display:inline-flex;align-items:center;flex:none' } }),
     ]),
   ]);

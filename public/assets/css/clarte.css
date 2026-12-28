@@ -1992,3 +1992,46 @@ button.pl-chevron { padding: 0; border: 0; }
 .en-arret-corps strong { display: block; font-size: 15px; color: #1C1C1E; }
 .en-arret-sub { display: block; font-size: 13px; color: #545458; }
 .en-arret-nb { font-weight: 700; font-size: 15px; color: #1C1C1E; }
+
+/* V1.7.2 — Bouton discret « Annuler l'arrivée » (chauffeur, Clarté iOS). */
+.pl-actions-wrap { display: flex; flex-direction: column; gap: 6px; }
+.pl-cancel-arrive {
+  align-self: center;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.pl-cancel-arrive:active { opacity: .6; }
+.pl-cancel-arrive--row {
+  margin-left: 6px;
+  padding: 2px 6px;
+  min-height: 28px;
+  font-size: 12px;
+  flex: none;
+}
+.lv-cancel-arrive {
+  align-self: center;
+  flex: none;
+  min-height: 32px;
+  margin: 0 0 6px;
+  padding: 4px 12px;
+  border: 0;
+  background: transparent;
+  color: #6E6E73;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.lv-cancel-arrive:active { opacity: .6; }

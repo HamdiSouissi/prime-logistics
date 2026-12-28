@@ -262,7 +262,7 @@ export async function listerChargements() {
 }
 
 export async function lireLivraison(arretId) {
-  if (!arretId) return null;
+  if (!arretId || supprimesMemo.get('livraisons').has(arretId)) return null;
   if (memoire.get('livraisons').has(arretId)) {
     return memoire.get('livraisons').get(arretId) ?? null;
   }
@@ -271,8 +271,16 @@ export async function lireLivraison(arretId) {
 
 export async function sauverLivraison(liv) {
   if (!liv?.arret_id) return;
+  supprimesMemo.get('livraisons').delete(liv.arret_id);
   memoire.get('livraisons').set(liv.arret_id, liv);
   return execStore('livraisons', 'readwrite', (s) => s.put(liv), () => undefined);
+}
+
+export async function supprimerLivraison(arretId) {
+  if (!arretId) return;
+  supprimesMemo.get('livraisons').add(arretId);
+  memoire.get('livraisons').delete(arretId);
+  return execStore('livraisons', 'readwrite', (s) => s.delete(arretId), () => undefined);
 }
 
 export async function listerLivraisons() {

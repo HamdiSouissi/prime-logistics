@@ -5,7 +5,7 @@
    ne peut plus fournir un fichier périmé. API jamais en cache, tuiles plafonnées. */
 'use strict';
 
-const ASSET_VERSION = 'v289';
+const ASSET_VERSION = 'v290';
 // Calculée : le nom des caches suit toujours la version des ressources.
 const VERSION = `prime-${ASSET_VERSION}`;
 const SHELL_CACHE = VERSION + '-shell';
@@ -180,6 +180,8 @@ const SHELL_ASSETS = [
   '/assets/js/live-tour.js',
   '/assets/js/map-lasso.js',
   '/assets/js/map.js',
+  '/assets/js/map-stop-marker.js',
+  '/assets/js/map-stop-popup.js',
   '/assets/js/navigation-links.js',
   '/assets/js/notifications.js',
   '/assets/js/push.js',

@@ -615,7 +615,8 @@ final class SyncService
     {
         $stopId = (string) ($event['stopId'] ?? '');
         $de = (string) ($event['data']['de'] ?? '');
-        if ($stopId === '' || $this->arrets->find($tourId, $stopId) === null) {
+        $arret = $stopId !== '' ? $this->arrets->find($tourId, $stopId) : null;
+        if ($arret === null) {
             return 'refuse';
         }
         if ($de === 'fin_sur_place' || $de === 'echec') {
@@ -627,6 +628,15 @@ final class SyncService
                 $this->colisDeLArret($tourId, $stopId, false);
             }
         } elseif ($de === 'arrivee') {
+            $statutArret = (string) ($arret['statut'] ?? '');
+            if ($statutArret === 'fait' || $statutArret === 'echec') {
+                $this->dernierMotif = 'ARRET_TERMINE';
+                return 'refuse';
+            }
+            if (!$this->annulerLivraisonEnCours($stopId)) {
+                $this->dernierMotif = 'LIVRAISON_VERROUILLEE';
+                return 'refuse';
+            }
             $this->arrets->maj($tourId, $stopId, [
                 'arrivee_reelle' => null, 'arrivee_lat' => null, 'arrivee_lng' => null,
             ]);
@@ -643,6 +653,46 @@ final class SyncService
         }
 
         return 'recu';
+    }
+
+    /**
+     * V1.7.2 : lors de l'annulation d'une arrivée, refuse si une livraison est verrouillée ;
+     * si une livraison est `en_cours`, rétablit les unités liées et supprime le brouillon serveur.
+     */
+    private function annulerLivraisonEnCours(string $arretId): bool
+    {
+        try {
+            $st = $this->pdo->prepare(
+                'SELECT id, statut FROM livraisons WHERE entreprise_id = ? AND arret_id = ? LIMIT 1'
+            );
+            $st->execute([$this->entrepriseId, $arretId]);
+            $liv = $st->fetch(\PDO::FETCH_ASSOC);
+        } catch (\PDOException) {
+            return true; // Table absente (ancienne base sans migration 020).
+        }
+        if ($liv === false) {
+            return true;
+        }
+        if ((string) ($liv['statut'] ?? '') === 'verrouillee') {
+            return false;
+        }
+        $livId = (string) $liv['id'];
+        if (UnitesRepository::tablePresente($this->pdo)) {
+            $this->pdo->prepare(
+                "UPDATE unites SET statut = 'attendu', motif = NULL, statut_le = NOW()
+                 WHERE entreprise_id = ? AND arret_id = ? AND sens = 'collecte' AND statut IN ('collecte','manquant')"
+            )->execute([$this->entrepriseId, $arretId]);
+            $this->pdo->prepare(
+                "UPDATE unites SET statut = IF(tournee_id IS NULL, 'attendu', 'charge'), motif = NULL, statut_le = NOW()
+                 WHERE entreprise_id = ? AND arret_id = ? AND sens <> 'collecte' AND statut IN ('livre','refuse','avarie','retour')"
+            )->execute([$this->entrepriseId, $arretId]);
+        }
+        $this->pdo->prepare('DELETE FROM medias WHERE entreprise_id = ? AND livraison_id = ?')
+            ->execute([$this->entrepriseId, $livId]);
+        $this->pdo->prepare('DELETE FROM livraisons WHERE entreprise_id = ? AND id = ? AND statut <> ?')
+            ->execute([$this->entrepriseId, $livId, 'verrouillee']);
+
+        return true;
     }
 
     /**
