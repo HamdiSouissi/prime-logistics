@@ -125,14 +125,14 @@ final class ArretsRepository extends Repository
      * l'emporte, chaque champ est conservé s'il est déjà renseigné (COALESCE).
      * @param array<string, mixed> $fields
      */
-    public function maj(string $tourneeId, string $arretId, array $fields): void
+    public function maj(string $tourneeId, string $arretId, array $fields, bool $autoriserNull = false): void
     {
         $colonnes = ['statut', 'arrivee_prevue', 'arrivee_reelle', 'arrivee_lat', 'arrivee_lng',
             'fin_sur_place', 'fin_lat', 'fin_lng', 'duree_s', 'motif_echec'];
         $sets = [];
         $params = [];
         foreach ($colonnes as $colonne) {
-            if (array_key_exists($colonne, $fields) && $fields[$colonne] !== null) {
+            if (array_key_exists($colonne, $fields) && ($autoriserNull || $fields[$colonne] !== null)) {
                 $sets[] = $colonne . ' = ?';
                 $params[] = $fields[$colonne];
             }

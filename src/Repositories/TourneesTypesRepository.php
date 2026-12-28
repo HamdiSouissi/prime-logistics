@@ -80,6 +80,9 @@ final class TourneesTypesRepository extends Repository
     /** Renvoie toutes les couleurs déjà attribuées aux tournées types de l'entreprise. */
     public function couleursUtilisees(): array
     {
+        if (!CouleursTournees::colonnePresente($this->pdo)) {
+            return [];
+        }
         $rows = $this->fetchAll(
             'SELECT couleur FROM tournees_types WHERE entreprise_id = ? AND couleur IS NOT NULL',
             [$this->entreprise()]
@@ -93,6 +96,14 @@ final class TourneesTypesRepository extends Repository
 
     public function create(string $id, string $nom, bool $ponctuelle = false, ?string $couleur = null): void
     {
+        if (!CouleursTournees::colonnePresente($this->pdo)) {
+            $this->run(
+                'INSERT INTO tournees_types (id, entreprise_id, nom, ponctuelle) VALUES (?, ?, ?, ?)',
+                [$id, $this->entreprise(), $nom, $ponctuelle ? 1 : 0]
+            );
+
+            return;
+        }
         $utilisees = $this->couleursUtilisees();
         $choisie = CouleursTournees::normaliser($couleur);
         if ($choisie === null || in_array($choisie, $utilisees, true)) {

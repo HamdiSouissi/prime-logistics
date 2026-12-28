@@ -642,7 +642,7 @@ final class SyncService
             $this->arrets->maj($tourId, $stopId, [
                 'statut' => 'prevu', 'fin_sur_place' => null, 'fin_lat' => null,
                 'fin_lng' => null, 'duree_s' => null, 'motif_echec' => null,
-            ]);
+            ], true);
             if ($de === 'echec') {
                 $this->colisDeLArret($tourId, $stopId, false);
             }
@@ -658,7 +658,7 @@ final class SyncService
             }
             $this->arrets->maj($tourId, $stopId, [
                 'arrivee_reelle' => null, 'arrivee_lat' => null, 'arrivee_lng' => null,
-            ]);
+            ], true);
         } else {
             return 'refuse';
         }

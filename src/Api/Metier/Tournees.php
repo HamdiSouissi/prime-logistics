@@ -183,14 +183,15 @@ $router->register('planning.mine', static function (Request $request) use ($sess
     $dimanche = $plusJours($lundi, 6);
     $pdo = $pdoDeSession($session);
     $entrepriseId = (string) $session['entreprise_id'];
+    $colCouleur = \PrimeLogistics\Support\CouleursTournees::colonnePresente($pdo) ? 'tt.couleur' : 'NULL';
     $statement = $pdo->prepare(
-        'SELECT a.id, a.date, a.tournee_type_id, a.depart_prevu, a.statut,
+        "SELECT a.id, a.date, a.tournee_type_id, a.depart_prevu, a.statut,
                 a.ordre_chauffeur_json, a.ordre_modifie_par_chauffeur,
-                tt.nom AS tournee_nom, tt.couleur AS tournee_couleur
+                tt.nom AS tournee_nom, {$colCouleur} AS tournee_couleur
          FROM affectations a
          JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
          WHERE a.entreprise_id = ? AND a.chauffeur_id = ? AND a.date BETWEEN ? AND ?
-         ORDER BY a.date, a.depart_prevu'
+         ORDER BY a.date, a.depart_prevu"
     );
     $statement->execute([$entrepriseId, (string) $session['utilisateur']['id'], $lundi, $dimanche]);
     $rows = $statement->fetchAll(\PDO::FETCH_ASSOC);

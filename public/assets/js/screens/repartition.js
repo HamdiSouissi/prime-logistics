@@ -570,6 +570,7 @@ function dessinerCarteRepartition() {
         keyboard: false,
       });
       marker.on('click', () => {
+        rep.tourneeDeplieeIdx = tIdx;
         rep.menuArret = {
           tourIdx: tIdx,
           arretIdx: aIdx,

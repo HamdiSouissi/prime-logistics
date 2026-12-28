@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace PrimeLogistics\Repositories;
 
+use PrimeLogistics\Support\CouleursTournees;
+
 /**
  * V1.3.x — Historique de l'encadrement : tournées réalisées et affectations non faites
  * d'une période, avec filtres. Pensé pour peu de requêtes (pas de N+1) :
@@ -19,6 +21,7 @@ final class HistoriqueRepository extends Repository
      */
     public function tournees(array $f): array
     {
+        $colCouleur = CouleursTournees::colonnePresente($this->pdo) ? 'COALESCE(tt.couleur, tta.couleur)' : 'NULL';
         $sql = "SELECT t.id, t.date, t.chauffeur_id, t.affectation_id, t.depart_reel, t.fin_reelle, t.rouverte_le,
                        t.statut, t.incomplete,
                        t.distance_m, t.distance_prevue_m, t.conduite_s, t.sur_place_s, t.pauses_s,
@@ -27,7 +30,7 @@ final class HistoriqueRepository extends Repository
                        u.nom AS chauffeur_nom,
                        COALESCE(tt.id, tta.id, t.tournee_type_id) AS tournee_type_id,
                        COALESCE(tt.nom, tta.nom, t.tournee_type_nom, 'Tournée') AS tournee_type_nom,
-                       COALESCE(tt.couleur, tta.couleur) AS tournee_type_couleur,
+                       {$colCouleur} AS tournee_type_couleur,
                        COALESCE(tt.ponctuelle, tta.ponctuelle, 0) AS ponctuelle
                 FROM tournees t
                 LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id AND u.entreprise_id = t.entreprise_id
@@ -68,8 +71,9 @@ final class HistoriqueRepository extends Repository
      */
     public function nonFaites(array $f): array
     {
+        $colCouleur = CouleursTournees::colonnePresente($this->pdo) ? 'tt.couleur' : 'NULL';
         $sql = "SELECT a.id, a.date, a.chauffeur_id, a.depart_prevu, a.tournee_type_id,
-                       u.nom AS chauffeur_nom, tt.nom AS tournee_type_nom, tt.couleur AS tournee_type_couleur, tt.ponctuelle,
+                       u.nom AS chauffeur_nom, tt.nom AS tournee_type_nom, {$colCouleur} AS tournee_type_couleur, tt.ponctuelle,
                        (SELECT COUNT(*) FROM tournees_types_lieux ttl
                          WHERE ttl.tournee_type_id = a.tournee_type_id AND ttl.archive = 0) AS points
                 FROM affectations a
@@ -164,11 +168,12 @@ final class HistoriqueRepository extends Repository
     /** Une tournée avec ses jointures (détail). */
     public function tournee(string $id): ?array
     {
+        $colCouleur = CouleursTournees::colonnePresente($this->pdo) ? 'COALESCE(tt.couleur, tta.couleur)' : 'NULL';
         $rows = $this->fetchAll(
             "SELECT t.*, COALESCE(t.depart_prevu, a.depart_prevu) AS depart_prevu_calc,
                     u.nom AS chauffeur_nom, ur.nom AS rouverte_par_nom,
                     COALESCE(tt.nom, tta.nom, t.tournee_type_nom, 'Tournée') AS tournee_type_nom_calc,
-                    COALESCE(tt.couleur, tta.couleur) AS tournee_type_couleur,
+                    {$colCouleur} AS tournee_type_couleur,
                     COALESCE(tt.ponctuelle, tta.ponctuelle, 0) AS ponctuelle
              FROM tournees t
              LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id AND u.entreprise_id = t.entreprise_id
@@ -186,8 +191,9 @@ final class HistoriqueRepository extends Repository
     /** Une affectation non faite avec ses points prévus (détail). */
     public function affectationNonFaite(string $id): ?array
     {
+        $colCouleur = CouleursTournees::colonnePresente($this->pdo) ? 'tt.couleur' : 'NULL';
         $affectation = $this->fetchOne(
-            "SELECT a.*, u.nom AS chauffeur_nom, tt.nom AS tournee_type_nom, tt.couleur AS tournee_type_couleur, tt.ponctuelle
+            "SELECT a.*, u.nom AS chauffeur_nom, tt.nom AS tournee_type_nom, {$colCouleur} AS tournee_type_couleur, tt.ponctuelle
              FROM affectations a
              JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
              LEFT JOIN utilisateurs u ON u.id = a.chauffeur_id AND u.entreprise_id = a.entreprise_id

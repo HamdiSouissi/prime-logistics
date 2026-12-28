@@ -38,6 +38,35 @@ final class CouleursTournees
         '#9A5B00', // ocre
     ];
 
+    /** @var array<int, bool> cache positif par instance PDO */
+    private static array $colonneCache = [];
+
+    /** Indique si la colonne `tournees_types.couleur` (migration 033) existe sur cette base. */
+    public static function colonnePresente(\PDO $pdo): bool
+    {
+        $cle = spl_object_id($pdo);
+        if (isset(self::$colonneCache[$cle])) {
+            return true;
+        }
+        try {
+            $stmt = $pdo->query(
+                "SELECT 1 FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE()
+                   AND TABLE_NAME = 'tournees_types'
+                   AND COLUMN_NAME = 'couleur'
+                 LIMIT 1"
+            );
+            $presente = $stmt !== false && $stmt->fetchColumn() !== false;
+            if ($presente) {
+                self::$colonneCache[$cle] = true;
+            }
+
+            return $presente;
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
     /** Angle d'or en degrés pour répartir les teintes générées au-delà de la palette. */
     private const ANGLE_OR = 137.50776405003785;
 

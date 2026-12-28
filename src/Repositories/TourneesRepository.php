@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace PrimeLogistics\Repositories;
 
+use PrimeLogistics\Support\CouleursTournees;
+
 /**
  * Tournées réalisées (reconstruites depuis les événements terrain, M3/M5).
  * Le champ `date` est un DATE (un jour), pas un instant.
@@ -102,8 +104,9 @@ final class TourneesRepository extends Repository
     /** Tournées d'un jour précis (V1.3 suivi en direct), avec nom et téléphone du chauffeur. */
     public function duJour(string $date): array
     {
+        $sqlCouleur = CouleursTournees::colonnePresente($this->pdo) ? self::SQL_COULEUR : 'NULL';
         return $this->fetchAll(
-            'SELECT t.*, ' . self::SQL_NOM . ' AS nom_affiche, ' . self::SQL_COULEUR . ' AS tournee_type_couleur, u.nom AS chauffeur_nom, u.telephone AS chauffeur_telephone
+            'SELECT t.*, ' . self::SQL_NOM . ' AS nom_affiche, ' . $sqlCouleur . ' AS tournee_type_couleur, u.nom AS chauffeur_nom, u.telephone AS chauffeur_telephone
              FROM tournees t
              LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id AND u.entreprise_id = t.entreprise_id
              WHERE t.entreprise_id = ? AND t.date = ?
@@ -123,7 +126,8 @@ final class TourneesRepository extends Repository
     /** Historique : le chauffeur voit les siennes, dispatcher/admin toutes. */
     public function parChauffeur(string $chauffeurId, ?string $depuis = null, ?string $jusquA = null, ?int $limite = null): array
     {
-        $sql = 'SELECT t.*, ' . self::SQL_NOM . ' AS tournee_type_nom, ' . self::SQL_COULEUR . ' AS tournee_type_couleur, u.nom AS chauffeur_nom
+        $sqlCouleur = CouleursTournees::colonnePresente($this->pdo) ? self::SQL_COULEUR : 'NULL';
+        $sql = 'SELECT t.*, ' . self::SQL_NOM . ' AS tournee_type_nom, ' . $sqlCouleur . ' AS tournee_type_couleur, u.nom AS chauffeur_nom
                 FROM tournees t
                 LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id AND u.entreprise_id = t.entreprise_id
                 WHERE t.entreprise_id = ? AND t.chauffeur_id = ?';
@@ -146,7 +150,8 @@ final class TourneesRepository extends Repository
 
     public function toutes(?string $depuis = null, ?string $jusquA = null, ?int $limite = null): array
     {
-        $sql = 'SELECT t.*, ' . self::SQL_NOM . ' AS tournee_type_nom, ' . self::SQL_COULEUR . ' AS tournee_type_couleur, u.nom AS chauffeur_nom
+        $sqlCouleur = CouleursTournees::colonnePresente($this->pdo) ? self::SQL_COULEUR : 'NULL';
+        $sql = 'SELECT t.*, ' . self::SQL_NOM . ' AS tournee_type_nom, ' . $sqlCouleur . ' AS tournee_type_couleur, u.nom AS chauffeur_nom
                 FROM tournees t
                 LEFT JOIN utilisateurs u ON u.id = t.chauffeur_id AND u.entreprise_id = t.entreprise_id
                 WHERE t.entreprise_id = ?';

@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace PrimeLogistics\Services;
 
+use PrimeLogistics\Support\CouleursTournees;
+
 /**
  * Statistiques et estimation de durée des tournées types (V1.3 Lot C).
  * Action en lecture `tourtypes.stats` (admin et dispatcher uniquement).
@@ -29,8 +31,9 @@ final class TourTypeStatsService
     public function calculer(string $entrepriseId): array
     {
         $entreprise = $this->entreprise($entrepriseId);
+        $colCouleur = CouleursTournees::colonnePresente($this->pdo) ? 'couleur' : 'NULL AS couleur';
         $typesStmt = $this->pdo->prepare(
-            'SELECT id, nom, couleur FROM tournees_types WHERE entreprise_id = ? AND ponctuelle = 0 ORDER BY nom ASC'
+            "SELECT id, nom, {$colCouleur} FROM tournees_types WHERE entreprise_id = ? AND ponctuelle = 0 ORDER BY nom ASC"
         );
         $typesStmt->execute([$entrepriseId]);
         $types = $typesStmt->fetchAll(\PDO::FETCH_ASSOC);

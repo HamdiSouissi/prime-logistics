@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace PrimeLogistics\Repositories;
 
+use PrimeLogistics\Support\CouleursTournees;
+
 /**
  * Affectations du planning : date (DATE, un jour), tournée type, chauffeur, statut.
  * Un chauffeur peut avoir plusieurs affectations le même jour : l'interface
@@ -10,14 +12,20 @@ namespace PrimeLogistics\Repositories;
  */
 final class AffectationsRepository extends Repository
 {
+    private function colCouleur(): string
+    {
+        return CouleursTournees::colonnePresente($this->pdo) ? 'tt.couleur' : 'NULL';
+    }
+
     public function find(string $id): ?array
     {
+        $col = $this->colCouleur();
         return $this->fetchOne(
-            'SELECT a.*, tt.nom AS tournee_type_nom, tt.couleur AS tournee_type_couleur, tt.ponctuelle AS tournee_type_ponctuelle, u.nom AS chauffeur_nom
+            "SELECT a.*, tt.nom AS tournee_type_nom, {$col} AS tournee_type_couleur, tt.ponctuelle AS tournee_type_ponctuelle, u.nom AS chauffeur_nom
              FROM affectations a
              JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
              JOIN utilisateurs u ON u.id = a.chauffeur_id AND u.entreprise_id = a.entreprise_id
-             WHERE a.entreprise_id = ? AND a.id = ?',
+             WHERE a.entreprise_id = ? AND a.id = ?",
             [$this->entreprise(), $id]
         );
     }
@@ -25,13 +33,14 @@ final class AffectationsRepository extends Repository
     /** Semaine du lundi au dimanche contenant la date donnée. */
     public function semaine(string $lundi): array
     {
+        $col = $this->colCouleur();
         return $this->fetchAll(
-            'SELECT a.*, tt.nom AS tournee_type_nom, tt.couleur AS tournee_type_couleur, tt.ponctuelle AS tournee_type_ponctuelle, u.nom AS chauffeur_nom
+            "SELECT a.*, tt.nom AS tournee_type_nom, {$col} AS tournee_type_couleur, tt.ponctuelle AS tournee_type_ponctuelle, u.nom AS chauffeur_nom
              FROM affectations a
              JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
              JOIN utilisateurs u ON u.id = a.chauffeur_id AND u.entreprise_id = a.entreprise_id
              WHERE a.entreprise_id = ? AND a.date >= ? AND a.date < DATE_ADD(?, INTERVAL 7 DAY)
-             ORDER BY a.date, a.depart_prevu',
+             ORDER BY a.date, a.depart_prevu",
             [$this->entreprise(), $lundi, $lundi]
         );
     }
@@ -39,13 +48,14 @@ final class AffectationsRepository extends Repository
     /** Affectations d'un jour précis (V1.3 suivi en direct). */
     public function duJour(string $date): array
     {
+        $col = $this->colCouleur();
         return $this->fetchAll(
-            'SELECT a.*, tt.nom AS tournee_type_nom, tt.couleur AS tournee_type_couleur, u.nom AS chauffeur_nom, u.telephone AS chauffeur_telephone
+            "SELECT a.*, tt.nom AS tournee_type_nom, {$col} AS tournee_type_couleur, u.nom AS chauffeur_nom, u.telephone AS chauffeur_telephone
              FROM affectations a
              JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
              JOIN utilisateurs u ON u.id = a.chauffeur_id AND u.entreprise_id = a.entreprise_id
              WHERE a.entreprise_id = ? AND a.date = ?
-             ORDER BY a.depart_prevu, u.nom',
+             ORDER BY a.depart_prevu, u.nom",
             [$this->entreprise(), $date]
         );
     }
@@ -57,12 +67,13 @@ final class AffectationsRepository extends Repository
      */
     public function duJourChauffeur(string $chauffeurId, string $date): array
     {
+        $col = $this->colCouleur();
         return $this->fetchAll(
-            'SELECT a.*, tt.nom AS tournee_type_nom, tt.couleur AS tournee_type_couleur
+            "SELECT a.*, tt.nom AS tournee_type_nom, {$col} AS tournee_type_couleur
              FROM affectations a
              JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
              WHERE a.entreprise_id = ? AND a.chauffeur_id = ? AND a.date = ?
-             ORDER BY CASE a.statut WHEN \'en_cours\' THEN 0 WHEN \'prevue\' THEN 1 ELSE 2 END, a.depart_prevu',
+             ORDER BY CASE a.statut WHEN 'en_cours' THEN 0 WHEN 'prevue' THEN 1 ELSE 2 END, a.depart_prevu",
             [$this->entreprise(), $chauffeurId, $date]
         );
     }

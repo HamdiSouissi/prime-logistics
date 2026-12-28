@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace PrimeLogistics\Services;
 
+use PrimeLogistics\Support\CouleursTournees;
+
 /**
  * Détection des conflits d'horaires lors d'une affectation (Lot B) et
  * inventaire des problèmes à régler sur les 30 prochains jours (Lot C).
@@ -94,7 +96,8 @@ final class ConflitHoraireService
             ? substr(trim($departPrevu), 0, 5)
             : self::HEURE_DEFAUT;
 
-        $sql = "SELECT a.id, a.tournee_type_id, a.depart_prevu, a.statut, tt.nom AS tournee_type_nom, tt.couleur AS tournee_type_couleur
+        $colCouleur = CouleursTournees::colonnePresente($this->pdo) ? 'tt.couleur' : 'NULL';
+        $sql = "SELECT a.id, a.tournee_type_id, a.depart_prevu, a.statut, tt.nom AS tournee_type_nom, {$colCouleur} AS tournee_type_couleur
                 FROM affectations a
                 JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
                 WHERE a.entreprise_id = ?
@@ -189,10 +192,11 @@ final class ConflitHoraireService
             ? 'a.conflit_ignore'
             : '0 AS conflit_ignore';
 
+        $colCouleur = CouleursTournees::colonnePresente($this->pdo) ? 'tt.couleur' : 'NULL';
         $stmt = $this->pdo->prepare(
             "SELECT a.id, a.date, a.tournee_type_id, a.chauffeur_id, a.depart_prevu, a.statut,
                     {$colConflitIgnore},
-                    tt.nom AS tournee_type_nom, tt.couleur AS tournee_type_couleur, tt.ponctuelle AS tournee_type_ponctuelle,
+                    tt.nom AS tournee_type_nom, {$colCouleur} AS tournee_type_couleur, tt.ponctuelle AS tournee_type_ponctuelle,
                     u.nom AS chauffeur_nom, u.actif AS chauffeur_actif,
                     (SELECT COUNT(*)
                      FROM tournees_types_lieux ttl

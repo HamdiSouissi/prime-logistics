@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace PrimeLogistics\Services;
 
+use PrimeLogistics\Support\CouleursTournees;
+
 use PrimeLogistics\Repositories\ArretsRepository;
 use PrimeLogistics\Repositories\NotificationsRepository;
 use PrimeLogistics\Repositories\PointsAffectationRepository;
@@ -90,12 +92,13 @@ final class DeplacementPointService
         if ($affId === '') {
             return null;
         }
+        $colCouleur = CouleursTournees::colonnePresente($this->pdo) ? 'tt.couleur' : 'NULL';
         $aff = $this->ligne(
-            'SELECT a.*, tt.nom AS tournee_type_nom, tt.couleur AS tournee_type_couleur, tt.ponctuelle AS tournee_type_ponctuelle, u.nom AS chauffeur_nom
+            "SELECT a.*, tt.nom AS tournee_type_nom, {$colCouleur} AS tournee_type_couleur, tt.ponctuelle AS tournee_type_ponctuelle, u.nom AS chauffeur_nom
              FROM affectations a
              JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
              JOIN utilisateurs u ON u.id = a.chauffeur_id AND u.entreprise_id = a.entreprise_id
-             WHERE a.entreprise_id = ? AND a.id = ?' . ($verrou ? ' FOR UPDATE' : ''),
+             WHERE a.entreprise_id = ? AND a.id = ?" . ($verrou ? ' FOR UPDATE' : ''),
             [$this->entrepriseId, $affId]
         );
         if ($aff === null) {
@@ -120,8 +123,9 @@ final class DeplacementPointService
      */
     public function tourneesCibles(string $date): array
     {
+        $colCouleur = CouleursTournees::colonnePresente($this->pdo) ? 'tt.couleur' : 'NULL';
         $rows = $this->lignes(
-            "SELECT a.*, tt.nom AS tournee_type_nom, tt.couleur AS tournee_type_couleur, tt.ponctuelle AS tournee_type_ponctuelle, u.nom AS chauffeur_nom
+            "SELECT a.*, tt.nom AS tournee_type_nom, {$colCouleur} AS tournee_type_couleur, tt.ponctuelle AS tournee_type_ponctuelle, u.nom AS chauffeur_nom
              FROM affectations a
              JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
              JOIN utilisateurs u ON u.id = a.chauffeur_id AND u.entreprise_id = a.entreprise_id

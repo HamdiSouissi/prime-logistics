@@ -199,6 +199,7 @@ export function attacherPopupArret(marker, {
 
   marker.on('click', (ev) => {
     if (ev?.originalEvent) L.DomEvent.stopPropagation(ev.originalEvent);
+    marker.closeTooltip?.();
     const carte = map ?? marker._map;
     if (!carte) return;
     assurerFermetureEchap(carte);
