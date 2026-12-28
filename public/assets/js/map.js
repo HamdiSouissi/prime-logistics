@@ -265,6 +265,7 @@ async function chargerPlaces() {
       const data = await apiRequest('places.list', {});
       placesCache = (Array.isArray(data?.places) ? data.places : [])
         .map((p) => ({
+          id: String(p?.id ?? ''),
           nom: String(p?.nom ?? ''),
           adresse: String(p?.adresse ?? ''),
           lat: Number(p?.lat),
