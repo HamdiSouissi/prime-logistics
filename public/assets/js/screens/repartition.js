@@ -13,6 +13,7 @@ import {
   tronconRoutier,
 } from '../road-routes.js';
 import { obtenirCoucheFleches } from '../route-arrows.js';
+import { creerMarqueurArret } from '../map-stop-marker.js';
 import {
   barreTitre,
   notifierBureau,
@@ -559,13 +560,11 @@ function dessinerCarteRepartition() {
       const ll = [Number(arret.lat), Number(arret.lng)];
       tousPoints.push(ll);
       arrowStops.push(ll);
-      const marker = window.L.marker(ll, {
-        icon: window.L.divIcon({
-          className: '',
-          html: `<div class="rep-map-stop" style="background:${couleur};opacity:${estFocus ? 1 : 0.35}">${aIdx + 1}</div>`,
-          iconSize: [24, 24],
-          iconAnchor: [12, 12],
-        }),
+      const marker = creerMarqueurArret(ll, {
+        couleur,
+        numero: aIdx + 1,
+        etat: 'normal',
+        opacite: estFocus ? 1 : 0.35,
         zIndexOffset: estFocus ? 200 : 80,
         keyboard: false,
       });

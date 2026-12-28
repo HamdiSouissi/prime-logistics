@@ -6,6 +6,7 @@ import {
   surTracesRoutiers, tronconRoutier, tronconsRoutiers,
 } from './road-routes.js';
 import { obtenirCoucheFleches } from './route-arrows.js';
+import { creerMarqueurArret } from './map-stop-marker.js';
 import { pointsOf, segmentStyles } from './route-style.js';
 
 const MAP_TILES_URL = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png';
@@ -281,19 +282,30 @@ async function chargerPlaces() {
   return placesEnCours;
 }
 
+let appartenancesParLieu = new Map(); // placeId -> [{ id, nom, couleur, numero, total }]
+
+export function obtenirAppartenancesLieu(placeId) {
+  return appartenancesParLieu.get(String(placeId)) ?? [];
+}
+
 function afficherPlaces(places, depotPoint) {
   if (!map || !placesLayer) return;
   placesLayer.clearLayers();
   const coords = depotPoint ? [depotPoint] : [];
   for (const place of places) {
     if (place.archive && !afficherArchivesCarte) continue;
-    const marker = L.marker([place.lat, place.lng], {
-      icon: placeIcon(Boolean(place.archive)),
+    const apps = place.archive ? [] : (appartenancesParLieu.get(String(place.id)) ?? []);
+    const premiere = apps[0] ?? null;
+    const marker = creerMarqueurArret([place.lat, place.lng], {
+      couleur: premiere?.couleur ?? null,
+      numero: premiere?.numero ?? null,
+      etat: 'normal',
+      archive: Boolean(place.archive),
       keyboard: false,
     });
     const bulle = document.createElement('span');
     bulle.textContent = place.nom || place.adresse;
-    if (bulle.textContent) marker.bindTooltip(bulle, { direction: 'top', offset: [0, -8], className: 'place-tooltip' });
+    if (bulle.textContent) marker.bindTooltip(bulle, { direction: 'top', offset: [0, -10], className: 'place-tooltip' });
     marker.addTo(placesLayer);
     if (!place.archive) coords.push([place.lat, place.lng]);
   }
@@ -1108,14 +1120,24 @@ function chargerTracesTourTypes(depot, retourDepot, cle) {
       const tourTypes = await getTourTypesAffichage();
       const noms = tourTypes.map((t) => t.name);
       const donnees = [];
+      const nouvAppartenances = new Map();
       for (const tt of tourTypes) {
         const lieux = (await resolveTourTypePlaces(tt))
           .filter((p) => p && Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng)));
         if (lieux.length === 0) continue;
+        const couleur = couleurTournee(tt, noms);
+        const total = lieux.length;
+        lieux.forEach((p, idx) => {
+          const pid = String(p.id);
+          const liste = nouvAppartenances.get(pid) ?? [];
+          liste.push({ id: String(tt.id), nom: tt.name, couleur, numero: idx + 1, total });
+          nouvAppartenances.set(pid, liste);
+        });
         const suite = [[depot.lat, depot.lng], ...lieux.map((p) => [Number(p.lat), Number(p.lng)])];
         if (retourDepot) suite.push([depot.lat, depot.lng]);
-        donnees.push({ id: tt.id, nom: tt.name, couleur: couleurTournee(tt, noms), suite, lieux });
+        donnees.push({ id: tt.id, nom: tt.name, couleur, suite, lieux });
       }
+      appartenancesParLieu = nouvAppartenances;
       tracesTourTypesDonnees = donnees;
       tracesTourTypesCle = cle;
       tracesTourTypesChargeLe = Date.now();
@@ -1160,7 +1182,10 @@ function majTracesTourTypes(state, depot) {
     || Date.now() - tracesTourTypesChargeLe > DUREE_TRACES_TOURTYPES_MS;
   if (perime) {
     void chargerTracesTourTypes(depot, retourDepot, cle).then(() => {
-      if (document.body?.dataset?.screen === 'tourtypes' && bodyHasClass('role-bureau')) dessinerTracesTourTypes();
+      if (document.body?.dataset?.screen === 'tourtypes' && bodyHasClass('role-bureau')) {
+        dessinerTracesTourTypes();
+        if (placesCache) afficherPlaces(placesCache, lastDepotPoint ? [lastDepotPoint.lat, lastDepotPoint.lng] : null);
+      }
     });
   }
   dessinerTracesTourTypes();
@@ -1170,6 +1195,16 @@ function majTracesTourTypes(state, depot) {
 export function invaliderTracesTourTypes() {
   tracesTourTypesDonnees = null;
   tracesTourTypesChargeLe = 0;
+  appartenancesParLieu = new Map();
+  if (document.body?.dataset?.screen === 'tourtypes' && bodyHasClass('role-bureau') && lastDepotPoint) {
+    const cle = `${lastDepotPoint.lat},${lastDepotPoint.lng},true`;
+    void chargerTracesTourTypes(lastDepotPoint, true, cle).then(() => {
+      if (document.body?.dataset?.screen === 'tourtypes' && bodyHasClass('role-bureau')) {
+        dessinerTracesTourTypes();
+        if (placesCache) afficherPlaces(placesCache, [lastDepotPoint.lat, lastDepotPoint.lng]);
+      }
+    });
+  }
 }
 
 /** Redessine marqueurs et tracé selon l'écran courant. */

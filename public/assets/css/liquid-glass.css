@@ -13658,3 +13658,72 @@ a.lv-pill{display:inline-flex;align-items:center;justify-content:center;text-dec
 .en-motif-ajout { color: #0A5CC2; }
 .lv-card.en-creneau-danger { background: #FFF3DC; padding: 10px 14px; display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 .en-btn-prevenir { flex: none; height: 36px; padding: 0 14px; font-size: 13.5px; text-decoration: none; display: inline-flex; align-items: center; }
+
+/* V1.7.2 — Marqueurs d'arrêt unifiés (cartes bureau). */
+.lg-stop-icon-wrap {
+  background: transparent;
+  border: 0;
+}
+.lg-stop-pin {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .28);
+  transition: transform .15s ease;
+}
+.lg-stop-pin__num {
+  position: relative;
+  z-index: 1;
+  color: #FFFFFF;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, .25);
+}
+.lg-stop-pin--next {
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
+  border-width: 2.5px;
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, .92), 0 0 0 6.5px var(--lg-pin-color, #0A66D6), 0 4px 12px rgba(0, 0, 0, .3);
+}
+.lg-stop-pin--neutral {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #8E8E93;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .26);
+}
+.lg-stop-pin--archived {
+  background: #C7C7CC;
+  opacity: .72;
+}
+.lg-stop-pin__badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #FFFFFF;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .28);
+  z-index: 2;
+}
+.lg-stop-pin__badge--done {
+  background: #1E8238;
+}
+.lg-stop-pin__badge--fail {
+  background: #D11F2B;
+}

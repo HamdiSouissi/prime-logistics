@@ -20,6 +20,7 @@ import { clearBureauLiveLayer, getAffichageCarte, getBureauLiveLayer, getMapInst
 import { pointsOf } from './route-style.js';
 import { tronconRoutier } from './road-routes.js';
 import { obtenirCoucheFleches } from './route-arrows.js';
+import { creerMarqueurArret } from './map-stop-marker.js';
 import { loadSettings } from './storage.js';
 import { estEnLigne } from './connectivite.js';
 import { publierLive, signalerEnDirectActif } from './menubar-donnees.js';
@@ -415,6 +416,7 @@ function dessinerCarte(tours, gen, hasNotif, onClickTour) {
   const actives = trierTournees(tours.filter((tour) => tour.statut === 'en_cours'));
   const arrowSegs = [];
   const arrowStops = [depotPoint];
+  const pointsDejaDessines = new Map(); // lieuKey -> { marker, tournees: [...] }
   for (const tour of actives) {
     const couleur = couleurPour(tour);
     const arrets = (tour.arrets ?? []).filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lng));
@@ -481,6 +483,40 @@ function dessinerCarte(tours, gen, hasNotif, onClickTour) {
     for (const a of arrets) {
       arrowStops.push([a.lat, a.lng]);
     }
+
+    // Marqueurs colorés et numérotés des arrêts de la tournée (fabrique unifiée V1.7.2).
+    const totalArrets = arrets.length;
+    arrets.forEach((a, idx) => {
+      const cleLieu = String(a.lieu_id ?? `${a.lat},${a.lng}`);
+      const num = idx + 1;
+      const etat = a.statut === 'echec'
+        ? 'echec'
+        : (a.statut !== 'a_venir'
+          ? 'fait'
+          : (a === prochain1 ? 'prochain' : 'normal'));
+      const entreeTournee = {
+        id: tour.tournee_type?.id ?? null,
+        nom: tour.tournee_type?.nom ?? 'Tournée',
+        couleur,
+        numero: num,
+        total: totalArrets,
+        chauffeur: tour.chauffeur?.nom ?? null,
+        tourId: tour.id ?? null,
+      };
+      const existant = pointsDejaDessines.get(cleLieu);
+      if (existant) {
+        existant.tournees.push(entreeTournee);
+      } else {
+        const mk = creerMarqueurArret([a.lat, a.lng], {
+          couleur,
+          numero: num,
+          etat,
+          keyboard: false,
+        }).addTo(calque);
+        pointsDejaDessines.set(cleLieu, { marker: mk, arret: a, tournees: [entreeTournee] });
+        boundsPts.push([a.lat, a.lng]);
+      }
+    });
 
     if (pos) {
       const marqueur = window.L.marker(pos, {

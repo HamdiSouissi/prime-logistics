@@ -29,6 +29,7 @@ import {
 import { barreTitre } from '../liquid-glass.js';
 import { estEnRetard, styleEcart, texteEcart } from '../ui/ecart.js';
 import { getBureauLiveLayer, getMapInstance } from '../map.js';
+import { creerMarqueurArret } from '../map-stop-marker.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -530,39 +531,31 @@ function renderDetailTournee(root, tour) {
       }).addTo(calque);
     }
 
-    // 4. Marqueurs d'arrêts et camion.
+    // 4. Marqueurs d'arrêts et camion (fabrique unifiée V1.7.2).
     for (const a of faits) {
-      globalThis.L.marker([a.lat, a.lng], {
-        icon: globalThis.L.divIcon({
-          className: '',
-          html: '<div class="sd-map-stop-done"></div>',
-          iconSize: [24, 24],
-          iconAnchor: [12, 12],
-        }),
+      const etat = a.statut === 'echec' ? 'echec' : 'fait';
+      creerMarqueurArret([a.lat, a.lng], {
+        couleur,
+        numero: a.num,
+        etat,
         keyboard: false,
       }).addTo(calque);
     }
     if (suivantArret) {
-      globalThis.L.marker([suivantArret.lat, suivantArret.lng], {
-        icon: globalThis.L.divIcon({
-          className: '',
-          html: `<div class="sd-map-stop-current" style="background:${couleur}">${suivantArret.num}</div>`,
-          iconSize: [28, 28],
-          iconAnchor: [14, 14],
-        }),
-        zIndexOffset: 250,
+      creerMarqueurArret([suivantArret.lat, suivantArret.lng], {
+        couleur,
+        numero: suivantArret.num,
+        etat: 'prochain',
+        zIndexOffset: 280,
         keyboard: false,
       }).addTo(calque);
     }
     for (const a of aVenir) {
       if (a === suivantArret) continue;
-      globalThis.L.marker([a.lat, a.lng], {
-        icon: globalThis.L.divIcon({
-          className: '',
-          html: `<div class="sd-map-stop-upcoming">${a.num}</div>`,
-          iconSize: [24, 24],
-          iconAnchor: [12, 12],
-        }),
+      creerMarqueurArret([a.lat, a.lng], {
+        couleur,
+        numero: a.num,
+        etat: 'normal',
         keyboard: false,
       }).addTo(calque);
     }
