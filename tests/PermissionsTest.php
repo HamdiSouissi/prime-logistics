@@ -199,7 +199,8 @@ $insertAff->execute([$AFF_TODAY, $ENT_A, $today, $T1, $KARIM_A, '05:00:00']);
 $insertAff->execute([$AFF_K2, $ENT_A, $today, $T1, $KARIM2_A, '05:15:00']);
 $insertAff->execute([$AFF_FUTURE, $ENT_A, $d10, $T1, $KARIM_A, '05:00:00']);
 $insertAff->execute([$AFF_C3, $ENT_A, $d5, $T1, $C3_A, '06:00:00']);
-$insertAff->execute([$AFF_PAST, $ENT_A, $hier, $T1, $KARIM_A, '05:00:00']);
+// $AFF_PAST ($hier) est insérée juste après les tests copy_previous_week afin
+// qu'un lundi ($hier = dimanche S-1) ne soit pas copié comme source S-1.
 // Affectation de la semaine précédente : servira à la copie de semaine (C3_A).
 // Cible = aujourd'hui + 2 jours (jamais passée, quel que soit le jour du test) :
 // la source vaut cible - 7 jours, donc dans la semaine précédente.
@@ -528,9 +529,6 @@ $check('copy_previous_week rejouée : rien n’est écrasé (0 copié, 1 déjà 
 $r = $post('planning.assign', ['date' => $hier, 'tourtype_id' => $T2, 'chauffeur_id' => $KARIM2_A, 'depart_prevu' => '05:00'], $admin);
 $check('planning.assign sur une date passée → refus PAST_DATE', $r['status'] === 400
     && ($r['body']['error']['code'] ?? '') === 'PAST_DATE', 'HTTP ' . $r['status']);
-$r = $post('planning.unassign', ['id' => $AFF_PAST], $admin);
-$check('planning.unassign sur une affectation passée → refus PAST_DATE', $r['status'] === 400
-    && ($r['body']['error']['code'] ?? '') === 'PAST_DATE', 'HTTP ' . $r['status']);
 $r = $post('planning.unassign', ['id' => $AFF_FUTURE], $sessions['chauffeur']);
 $check('planning.unassign appelé par un chauffeur → 403 FORBIDDEN', $r['status'] === 403
     && ($r['body']['error']['code'] ?? '') === 'FORBIDDEN', 'HTTP ' . $r['status']);
@@ -551,6 +549,12 @@ if ($indexJour > 0) {
         && ($r['body']['data']['copied'] ?? -1) === 0 && ($r['body']['data']['deja_affectees'] ?? -1) === 1,
         'copied=' . var_export($r['body']['data']['copied'] ?? null, true));
 }
+
+// Insérée après copy_previous_week : même un lundi, $hier reste indépendant de la copie.
+$insertAff->execute([$AFF_PAST, $ENT_A, $hier, $T1, $KARIM_A, '05:00:00']);
+$r = $post('planning.unassign', ['id' => $AFF_PAST], $admin);
+$check('planning.unassign sur une affectation passée → refus PAST_DATE', $r['status'] === 400
+    && ($r['body']['error']['code'] ?? '') === 'PAST_DATE', 'HTTP ' . $r['status']);
 
 // Affectation d'hier jamais démarrée → non_faite (déclenché par planning.week).
 foreach (glob(__DIR__ . '/../storage/cache/non-faites-*.txt') ?: [] as $markerFile) {

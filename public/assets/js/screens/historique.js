@@ -693,7 +693,7 @@ function rondSelection(cochee) {
 }
 
 function ligneResultat(l) {
-  const couleur = couleurTournee(l.tournee?.nom);
+  const couleur = couleurTournee(l.tournee ?? l.tournee?.nom);
   const nonFaite = l.statut === 'non_faite';
   const selection = etat.selection.active;
   const cochee = selection && ligneSelectionnee(l);
@@ -815,7 +815,7 @@ function dessinerCarteDetail(d) {
   const calque = getBureauLiveLayer();
   if (!map || !calque || !window.L) return;
   calque.clearLayers();
-  const couleur = couleurTournee(d.tournee?.nom);
+  const couleur = couleurTournee(d.tournee ?? d.tournee?.nom);
   const points = [];
   const legs = Array.isArray(d.plan?.legs) ? d.plan.legs : [];
   for (const leg of legs) {
@@ -873,7 +873,7 @@ function blocDetail() {
     on: { click: fermerDetail },
   }, [el('span', { text: '‹', attrs: { 'aria-hidden': 'true' } }), el('span', { text: 'Historique' })]);
   const titre = el('div', { className: 'hi-det__titre' }, [
-    el('i', { className: 'hi-dot', style: { background: couleurTournee(ligne.tournee?.nom) }, attrs: { 'aria-hidden': 'true' } }),
+    el('i', { className: 'hi-dot', style: { background: couleurTournee(ligne.tournee ?? ligne.tournee?.nom) }, attrs: { 'aria-hidden': 'true' } }),
     el('span', { text: `${ligne.tournee?.nom ?? 'Tournée'} · ${dateCourte(ligne.date)}` }),
   ]);
   const enTete = el('div', { className: 'hi-det__tete' }, [retour, titre]);

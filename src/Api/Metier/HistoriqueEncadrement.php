@@ -120,6 +120,7 @@ $router->register('historique.tournees', static function (Request $request) use 
                 'tournee' => [
                     'id' => $t['tournee_type_id'],
                     'nom' => (string) $t['tournee_type_nom'],
+                    'couleur' => isset($t['tournee_type_couleur']) && is_string($t['tournee_type_couleur']) && $t['tournee_type_couleur'] !== '' ? (string) $t['tournee_type_couleur'] : null,
                     'ponctuelle' => !empty($t['ponctuelle']),
                 ],
                 'depart_prevu' => $t['depart_prevu'] !== null ? substr((string) $t['depart_prevu'], 0, 5) : null,
@@ -149,6 +150,7 @@ $router->register('historique.tournees', static function (Request $request) use 
                 'tournee' => [
                     'id' => (string) $a['tournee_type_id'],
                     'nom' => (string) $a['tournee_type_nom'],
+                    'couleur' => isset($a['tournee_type_couleur']) && is_string($a['tournee_type_couleur']) && $a['tournee_type_couleur'] !== '' ? (string) $a['tournee_type_couleur'] : null,
                     'ponctuelle' => !empty($a['ponctuelle']),
                 ],
                 'depart_prevu' => $a['depart_prevu'] !== null ? substr((string) $a['depart_prevu'], 0, 5) : null,
@@ -263,7 +265,12 @@ $router->register('historique.detail', static function (Request $request) use ($
             'date' => (string) $a['date'],
             'statut' => (string) $a['statut'],
             'chauffeur' => ['id' => $a['chauffeur_id'], 'nom' => $a['chauffeur_nom']],
-            'tournee' => ['id' => (string) $a['tournee_type_id'], 'nom' => (string) $a['tournee_type_nom'], 'ponctuelle' => !empty($a['ponctuelle'])],
+            'tournee' => [
+                'id' => (string) $a['tournee_type_id'],
+                'nom' => (string) $a['tournee_type_nom'],
+                'couleur' => isset($a['tournee_type_couleur']) && is_string($a['tournee_type_couleur']) && $a['tournee_type_couleur'] !== '' ? (string) $a['tournee_type_couleur'] : null,
+                'ponctuelle' => !empty($a['ponctuelle']),
+            ],
             'depart_prevu' => $a['depart_prevu'] !== null ? substr((string) $a['depart_prevu'], 0, 5) : null,
             'arrets' => array_map(static fn (array $l): array => [
                 'ordre' => (int) $l['position'] + 1,
@@ -316,7 +323,12 @@ $router->register('historique.detail', static function (Request $request) use ($
         'rouverte_le' => $t['rouverte_le'] ?? null,
         'rouverte_par' => $t['rouverte_par_nom'] ?? null,
         'chauffeur' => ['id' => $t['chauffeur_id'], 'nom' => $t['chauffeur_nom']],
-        'tournee' => ['id' => $t['tournee_type_id'], 'nom' => (string) $t['tournee_type_nom_calc'], 'ponctuelle' => !empty($t['ponctuelle'])],
+        'tournee' => [
+            'id' => $t['tournee_type_id'],
+            'nom' => (string) $t['tournee_type_nom_calc'],
+            'couleur' => isset($t['tournee_type_couleur']) && is_string($t['tournee_type_couleur']) && $t['tournee_type_couleur'] !== '' ? (string) $t['tournee_type_couleur'] : null,
+            'ponctuelle' => !empty($t['ponctuelle']),
+        ],
         'depart_prevu' => $t['depart_prevu_calc'] !== null ? substr((string) $t['depart_prevu_calc'], 0, 5) : null,
         'depart_reel' => $t['depart_reel'],
         'fin_prevue' => $reference !== null ? date('Y-m-d H:i:s', $reference) : null,

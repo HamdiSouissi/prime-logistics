@@ -429,7 +429,7 @@ function blocTourneesHabituelles(sheet) {
     .sort((a, b) => String(a.nom).localeCompare(String(b.nom), 'fr', { numeric: true }));
   const ligne = el('div', { className: 'row u-habituelles' }, [
     ...siennes.map((s) => el('span', { className: 'chip' }, [
-      el('i', { className: 'u-chip-dot', style: { background: couleurTournee(s.nom, noms) }, attrs: { 'aria-hidden': 'true' } }),
+      el('i', { className: 'u-chip-dot', style: { background: couleurTournee(s, noms) }, attrs: { 'aria-hidden': 'true' } }),
       document.createTextNode(String(s.nom)),
     ])),
     siennes.length === 0 ? el('span', { className: 'sub', text: 'Aucune tournée habituelle' }) : null,

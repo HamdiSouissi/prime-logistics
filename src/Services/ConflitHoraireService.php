@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace PrimeLogistics\Services;
 
+use PrimeLogistics\Support\CouleursTournees;
+
 /**
  * Détection des conflits d'horaires lors d'une affectation (Lot B) et
  * inventaire des problèmes à régler sur les 30 prochains jours (Lot C).
@@ -94,7 +96,8 @@ final class ConflitHoraireService
             ? substr(trim($departPrevu), 0, 5)
             : self::HEURE_DEFAUT;
 
-        $sql = "SELECT a.id, a.tournee_type_id, a.depart_prevu, a.statut, tt.nom AS tournee_type_nom
+        $colCouleur = CouleursTournees::colonnePresente($this->pdo) ? 'tt.couleur' : 'NULL';
+        $sql = "SELECT a.id, a.tournee_type_id, a.depart_prevu, a.statut, tt.nom AS tournee_type_nom, {$colCouleur} AS tournee_type_couleur
                 FROM affectations a
                 JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
                 WHERE a.entreprise_id = ?
@@ -148,6 +151,7 @@ final class ConflitHoraireService
             $autres[] = [
                 'affectation_id' => (string) $row['id'],
                 'nom' => (string) $row['tournee_type_nom'],
+                'couleur' => isset($row['tournee_type_couleur']) && is_string($row['tournee_type_couleur']) && $row['tournee_type_couleur'] !== '' ? (string) $row['tournee_type_couleur'] : null,
                 'debut' => $debutAutre,
                 'fin' => '~' . self::minutesEnHeure($fin2),
                 'chevauche' => $chevauche,
@@ -184,14 +188,33 @@ final class ConflitHoraireService
         $debutFenetre = $aujourdhui !== null && $aujourdhui !== '' ? $aujourdhui : date('Y-m-d');
         $finFenetre = (new \DateTimeImmutable($debutFenetre))->modify('+30 days')->format('Y-m-d');
 
-        $colConflitIgnore = $this->aColonneConflitIgnore()
+        // Une seule vérification de schéma pour les colonnes optionnelles (conflit_ignore, couleur)
+        // afin de conserver le budget strict de requêtes SQL de listerProblemes().
+        $colsOptionnelles = [];
+        try {
+            $stmtCols = $this->pdo->query(
+                "SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE()
+                   AND ((TABLE_NAME = 'affectations' AND COLUMN_NAME = 'conflit_ignore')
+                     OR (TABLE_NAME = 'tournees_types' AND COLUMN_NAME = 'couleur'))"
+            );
+            foreach ($stmtCols ? $stmtCols->fetchAll(\PDO::FETCH_ASSOC) : [] as $c) {
+                $colsOptionnelles[$c['TABLE_NAME'] . '.' . $c['COLUMN_NAME']] = true;
+            }
+        } catch (\Throwable) {
+            // Colonnes absentes : valeurs par défaut ci-dessous.
+        }
+        $colConflitIgnore = isset($colsOptionnelles['affectations.conflit_ignore'])
             ? 'a.conflit_ignore'
             : '0 AS conflit_ignore';
+        $colCouleur = isset($colsOptionnelles['tournees_types.couleur'])
+            ? 'tt.couleur'
+            : 'NULL';
 
         $stmt = $this->pdo->prepare(
             "SELECT a.id, a.date, a.tournee_type_id, a.chauffeur_id, a.depart_prevu, a.statut,
                     {$colConflitIgnore},
-                    tt.nom AS tournee_type_nom, tt.ponctuelle AS tournee_type_ponctuelle,
+                    tt.nom AS tournee_type_nom, {$colCouleur} AS tournee_type_couleur, tt.ponctuelle AS tournee_type_ponctuelle,
                     u.nom AS chauffeur_nom, u.actif AS chauffeur_actif,
                     (SELECT COUNT(*)
                      FROM tournees_types_lieux ttl
@@ -252,6 +275,7 @@ final class ConflitHoraireService
                 'tourtype_id' => $ttId,
                 'ponctuelle' => !empty($row['tournee_type_ponctuelle']),
                 'nom' => (string) $row['tournee_type_nom'],
+                'couleur' => isset($row['tournee_type_couleur']) && is_string($row['tournee_type_couleur']) && $row['tournee_type_couleur'] !== '' ? (string) $row['tournee_type_couleur'] : null,
                 'chauffeur_id' => (string) $row['chauffeur_id'],
                 'chauffeur_nom' => (string) $row['chauffeur_nom'],
                 'chauffeur_actif' => (int) $row['chauffeur_actif'] === 1,

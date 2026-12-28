@@ -5,7 +5,7 @@
 import { apiRequest } from '../api.js';
 import { estEnLigne } from '../connectivite.js';
 import { getEntreprise } from '../auth.js';
-import { couleurTournee, initialesNom, nomCourt } from '../bureau-format.js';
+import { couleurTournee, enregistrerCouleursTournees, initialesNom, nomCourt, prochaineCouleurLibre } from '../bureau-format.js';
 import {
   cheminRoutier,
   demanderTracesRoutiers,
@@ -13,6 +13,8 @@ import {
   tronconRoutier,
 } from '../road-routes.js';
 import { obtenirCoucheFleches } from '../route-arrows.js';
+import { creerMarqueurArret } from '../map-stop-marker.js';
+import { chargerInfosJour, construireBlocInfosArret } from '../map-stop-popup.js';
 import {
   barreTitre,
   notifierBureau,
@@ -364,6 +366,7 @@ async function chargerDonneesEtape1() {
     for (const aid of archivesIds) rep.selectedPointIds.delete(aid);
     void synchroniserCarnetLieux(rep.places).catch(() => undefined);
     rep.tourTypes = Array.isArray(ttResp?.tourtypes) ? ttResp.tourtypes : [];
+    enregistrerCouleursTournees(rep.tourTypes);
     rep.placesChargees = true;
   } catch (err) {
     rep.placesErreur = err?.message || 'Impossible de charger les points.';
@@ -558,17 +561,16 @@ function dessinerCarteRepartition() {
       const ll = [Number(arret.lat), Number(arret.lng)];
       tousPoints.push(ll);
       arrowStops.push(ll);
-      const marker = window.L.marker(ll, {
-        icon: window.L.divIcon({
-          className: '',
-          html: `<div class="rep-map-stop" style="background:${couleur};opacity:${estFocus ? 1 : 0.35}">${aIdx + 1}</div>`,
-          iconSize: [24, 24],
-          iconAnchor: [12, 12],
-        }),
+      const marker = creerMarqueurArret(ll, {
+        couleur,
+        numero: aIdx + 1,
+        etat: 'normal',
+        opacite: estFocus ? 1 : 0.35,
         zIndexOffset: estFocus ? 200 : 80,
         keyboard: false,
       });
       marker.on('click', () => {
+        rep.tourneeDeplieeIdx = tIdx;
         rep.menuArret = {
           tourIdx: tIdx,
           arretIdx: aIdx,
@@ -760,7 +762,7 @@ function renduEtape1(body) {
       const pts = Array.isArray(tt.places) ? tt.places : [];
       const ptIds = pts.map((pl) => (pl?.id ? String(pl.id) : '')).filter(Boolean);
       const selectionnee = ptIds.length > 0 && ptIds.every((id) => rep.selectedPointIds.has(id));
-      const couleur = couleurTournee(tt.nom, nomsTries);
+      const couleur = couleurTournee(tt, nomsTries);
 
       const icone = el('span', {
         className: 'rep-tt-tile__ic',
@@ -1280,6 +1282,7 @@ async function lancerCalcul(avecConfirmation = false) {
       duree_max: rep.dureeMaxMin,
       chargement_min: rep.chargementMin,
     });
+    assurerCouleursUniques(res.tournees);
     rep.resultat = res;
     rep.deplacementsManuels = false;
     rep.tourneeDeplieeIdx = null;
@@ -1292,6 +1295,21 @@ async function lancerCalcul(avecConfirmation = false) {
   } finally {
     rep.calculEnCours = false;
     rafraichir();
+  }
+}
+
+function assurerCouleursUniques(tournees) {
+  if (!Array.isArray(tournees)) return;
+  const prises = rep.tourTypes.map((tt) => tt?.couleur).filter(Boolean);
+  for (const t of tournees) {
+    const c = typeof t.couleur === 'string' ? t.couleur.trim().toUpperCase() : '';
+    if (c && /^#[0-9A-F]{6}$/.test(c) && !prises.includes(c)) {
+      t.couleur = c;
+      prises.push(c);
+    } else {
+      t.couleur = prochaineCouleurLibre(prises);
+      prises.push(t.couleur);
+    }
   }
 }
 
@@ -1317,6 +1335,7 @@ async function reevaluerTournees(tourneesModifieesIndices) {
       tournees: payloadTournees,
       modifiees: tourneesModifieesIndices,
     });
+    assurerCouleursUniques(res.tournees);
     rep.resultat = res;
     rep.deplacementsManuels = true;
   } catch (err) {
@@ -1508,6 +1527,33 @@ function renduEtape4(body) {
   // V1.6 : menu en verre « Déplacer vers » / « Retirer de la répartition », affiché JUSTE SOUS la ligne touchée.
   const construireMenuArret = () => {
     const { tourIdx, arretIdx, pointId, nom } = rep.menuArret;
+    const tCourante = tournees[tourIdx];
+    const arretObj = tCourante?.arrets?.[arretIdx] ?? null;
+    const placeMeta = rep.places.find((p) => String(p.id) === String(pointId)) ?? null;
+    const blocInfosConteneur = el('div', { className: 'rep-popover__infos' });
+    const rendreInfos = (infosJour) => {
+      blocInfosConteneur.replaceChildren(construireBlocInfosArret({
+        point: {
+          id: pointId,
+          nom,
+          adresse: arretObj?.adresse ?? placeMeta?.adresse ?? '',
+        },
+        tournees: tCourante ? [{
+          id: null,
+          nom: rep.nomsTournees?.[tourIdx] || `Tournée ${tourIdx + 1}`,
+          couleur: tCourante.couleur,
+          numero: arretIdx + 1,
+          total: (tCourante.arrets ?? []).length,
+          chauffeur: tCourante.chauffeur?.nom ?? null,
+        }] : [],
+        infosJour,
+        sansTitre: true,
+      }));
+    };
+    rendreInfos(null);
+    void chargerInfosJour(rep.date).then((infosJour) => {
+      if (infosJour && blocInfosConteneur.isConnected) rendreInfos(infosJour);
+    });
     const menu = el('div', { className: 'gc rep-popover rep-popover--arret' }, [
       el('div', { className: 'rep-popover__head' }, [
         el('strong', { text: nom }),
@@ -1523,6 +1569,7 @@ function renduEtape4(body) {
           },
         }),
       ]),
+      blocInfosConteneur,
       el('div', { className: 'rep-popover__title', text: 'Déplacer vers' }),
       ...tournees.map((autre, autreIdx) => {
         if (autreIdx === tourIdx) return null;

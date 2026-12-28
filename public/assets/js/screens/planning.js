@@ -423,7 +423,7 @@ function lignesTourneesDuJour(affectations, statsListe, excluesParType = new Map
 }
 
 function ligneAffectation({ tourtype, affectation, chevauchement, autreMemeJour, probleme, dateIso, passee, nomsTries }) {
-  const couleur = couleurTournee(tourtype.nom, nomsTries);
+  const couleur = couleurTournee(tourtype, nomsTries);
   const nbPoints = Number(tourtype.points_actifs) || 0;
   const dureeS = Number(tourtype.duree_estimee_s) || 0;
   const prefixPoints = nbPoints > 0 ? `${nbPoints} point${nbPoints > 1 ? 's' : ''} · ` : '';
@@ -1073,7 +1073,7 @@ function corpsPlanning(state) {
       const pluriel = jourPluriel(jour.date);
       listeExclues = el('div', { className: 'gc planning-list planning-exclues-list' });
       for (const { tourtype, repetition } of excluesResolues) {
-        const couleur = couleurTournee(tourtype.nom, nomsTries);
+        const couleur = couleurTournee(tourtype, nomsTries);
         const nbPoints = Number(tourtype.points_actifs) || 0;
         const prefixPoints = nbPoints > 0 ? `${nbPoints} point${nbPoints > 1 ? 's' : ''} · ` : '';
         const sousTexte = repetition === 'hebdo'

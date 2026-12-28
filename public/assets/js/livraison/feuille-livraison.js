@@ -42,6 +42,7 @@ const livraisonsMemo = new Map();
 const responsablesMemo = {};
 let minuterieEnvoi = 0;
 let envoiEnAttente = null;
+let envoiEnAttenteArretId = null;
 
 function viderEnvoiEnAttente() {
   if (minuterieEnvoi) {
@@ -50,6 +51,7 @@ function viderEnvoiEnAttente() {
   }
   const fn = envoiEnAttente;
   envoiEnAttente = null;
+  envoiEnAttenteArretId = null;
   if (fn) void fn();
 }
 
@@ -99,14 +101,17 @@ async function sauverLivraisonLocale(liv, { immediateEnvoi = false } = {}) {
     window.clearTimeout(minuterieEnvoi);
     minuterieEnvoi = 0;
     envoiEnAttente = null;
+    envoiEnAttenteArretId = null;
     await envoyer();
   } else {
     window.clearTimeout(minuterieEnvoi);
     envoiEnAttente = envoyer;
+    envoiEnAttenteArretId = liv.arret_id;
     minuterieEnvoi = window.setTimeout(() => {
       minuterieEnvoi = 0;
       const fn = envoiEnAttente;
       envoiEnAttente = null;
+      envoiEnAttenteArretId = null;
       if (fn) void fn();
     }, 2000);
   }
@@ -166,6 +171,99 @@ export function protocolePourArret(stop) {
   const proto = cfg.protocoles?.[cle];
   if (!proto?.id || !proto?.definition) return null;
   return proto;
+}
+
+let feuilleActive = null; // { arretId, feuille } pour pouvoir fermer depuis annulerArrivee.
+
+/** V1.7.2 : indique si des données ont déjà été saisies dans la livraison locale d'un arrêt. */
+export async function aDonneesSaisiesLivraison(arretId) {
+  if (!arretId) return false;
+  const liv = await lireLivraisonLocale(arretId);
+  if (!liv) return false;
+  if (Array.isArray(liv.medias) && liv.medias.length > 0) return true;
+  if (Array.isArray(liv.lignes) && liv.lignes.some((l) => l.source !== 'preparation' || Number(l.qte_finale) !== Number(l.qte_initiale))) {
+    return true;
+  }
+  const rep = liv.reponses && typeof liv.reponses === 'object' ? liv.reponses : {};
+  for (const [cleEtape, actions] of Object.entries(rep)) {
+    if (cleEtape.startsWith('_')) continue;
+    if (actions && typeof actions === 'object' && Object.keys(actions).length > 0) return true;
+  }
+  const tour = getState().liveTour;
+  const stop = tour?.stops?.find((s) => s.id === arretId);
+  if (stop && Array.isArray(liv.unites) && liv.unites.some((u) => ['livre', 'refuse', 'avarie', 'collecte'].includes(u?.statut))) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * V1.7.2 : nettoie intégralement le brouillon local, les photos, les envois en attente
+ * et rétablit les statuts des unités scannées lors de l'annulation d'une arrivée.
+ */
+export async function nettoyerLivraisonLocaleAnnulee(stop) {
+  if (!stop?.id) return { avaitLivraison: false, livraisonEnvoyee: false };
+  // Annule un envoi différé (debounce 2 s) éventuel avant qu'il ne parte en file.
+  if (minuterieEnvoi && String(envoiEnAttenteArretId ?? '') === String(stop.id)) {
+    window.clearTimeout(minuterieEnvoi);
+    minuterieEnvoi = 0;
+    envoiEnAttente = null;
+    envoiEnAttenteArretId = null;
+  }
+  const stock = await moduleStockage();
+  const envoi = await moduleEnvoi();
+  // Relit aussi IndexedDB : `envoi.js` y pose `envoye: true` dès la confirmation serveur.
+  const livStock = stock?.lireLivraison ? await stock.lireLivraison(stop.id).catch(() => null) : null;
+  const liv = livStock ?? livraisonsMemo.get(stop.id) ?? null;
+  const avaitLivraison = Boolean(liv);
+
+  // 1. Photos locales liées au brouillon.
+  if (liv && Array.isArray(liv.medias)) {
+    const modPhoto = await modulePhoto();
+    for (const m of liv.medias) {
+      if (m?.id) await modPhoto?.supprimerPhotoLocale?.(m.id).catch(() => {});
+    }
+  }
+
+  // 2. Opérations encore en attente dans la file locale d'envoi.
+  let enVol = false;
+  if (envoi?.annulerEnvoisPourArret) {
+    const res = await envoi.annulerEnvoisPourArret(stop.id, liv?.id ?? null).catch(() => ({ retires: 0, enVol: false }));
+    enVol = Boolean(res?.enVol);
+  }
+
+  // 3. Rétablissement des unités modifiées à cet arrêt (s'inspire de retablirColisEchec).
+  const cleMeta = `arrivee-unites:${stop.id}`;
+  const anciens = await stock?.lireMeta?.(cleMeta).catch(() => null);
+  const tour = getState().liveTour;
+  const utiliseUnites = utiliseBloc(liv?.definition ?? protocolePourArret(stop), 'scan_unites');
+  if (utiliseUnites || anciens) {
+    await chargerUnites(tour, { forcer: utiliseUnites }).catch(() => {});
+    const collecte = estSensCollecte();
+    for (const unite of unitesDeLArret(tour, stop)) {
+      if (anciens && anciens[unite.id]) {
+        if (unite.statut !== anciens[unite.id]) {
+          await majUnite(tour, unite, { statut: anciens[unite.id], motif: null });
+        }
+      } else if (collecte && unite.statut === 'collecte') {
+        await majUnite(tour, unite, { statut: 'attendu', motif: null });
+      } else if (!collecte && ['livre', 'refuse', 'avarie'].includes(unite.statut)) {
+        await majUnite(tour, unite, { statut: tour?.id ? 'charge' : 'attendu', motif: null });
+      }
+    }
+    await stock?.ecrireMeta?.(cleMeta, null).catch(() => {});
+  }
+
+  // 4. Suppression du brouillon local (mémoire + IndexedDB) et fermeture éventuelle de la feuille.
+  livraisonsMemo.delete(stop.id);
+  await stock?.supprimerLivraison?.(stop.id).catch(() => {});
+  if (feuilleActive && String(feuilleActive.arretId) === String(stop.id)) {
+    fermerFeuille(feuilleActive.feuille);
+    feuilleActive = null;
+  }
+
+  const livraisonEnvoyee = Boolean(livStock?.envoye || liv?.envoye || enVol);
+  return { avaitLivraison, livraisonEnvoyee };
 }
 
 /** Vérifie si un arrêt possède déjà une livraison locale en cours. */
@@ -362,6 +460,19 @@ export async function ouvrirFeuilleLivraison(stop) {
   const avecUnites = utiliseBloc(def, 'scan_unites');
   const cartes = styleCartes(def);
   await chargerBlocs(def, { tour });
+  if (avecUnites) {
+    // Mémorise l'état initial des unités avant toute saisie pour un retour exact si l'arrivée est annulée.
+    const stockMeta = await moduleStockage();
+    const cleInit = `arrivee-unites:${arret.id}`;
+    const dejaMemo = await stockMeta?.lireMeta?.(cleInit).catch(() => null);
+    if (!dejaMemo) {
+      const snapshot = {};
+      for (const u of unitesDeLArret(tour, arret)) {
+        if (u?.id) snapshot[u.id] = u.statut;
+      }
+      await stockMeta?.ecrireMeta?.(cleInit, snapshot).catch(() => {});
+    }
+  }
   const colisDuPoint = () => (avecUnites ? unitesDeLArret(tour, arret).filter((u) => colisConcerne(u, arret.id)) : []);
   const colisAutreCamion = () => (avecUnites ? unitesDuPoint(tour, arret.placeId).filter((u) => u.autre_camion) : []);
   const etapeSatisfaite = (code) => obligationsEtapeSatisfaite(def, code, liv.reponses, liv.lignes, [], colisDuPoint());
@@ -700,7 +811,10 @@ export async function ouvrirFeuilleLivraison(stop) {
 
   async function declarerEchec() {
     etat.vueSignature?.detruire?.();
-    if (feuille) fermerFeuille(feuille);
+    if (feuille) {
+    fermerFeuille(feuille);
+    if (feuilleActive?.feuille === feuille) feuilleActive = null;
+  }
     const { markFailed } = await import('../live-actions.js');
     void markFailed(arret.id);
   }
@@ -967,7 +1081,10 @@ export async function ouvrirFeuilleLivraison(stop) {
 
     etat.vueSignature?.detruire?.();
     etat.vueSignature = null;
-    if (feuille) fermerFeuille(feuille);
+    if (feuille) {
+    fermerFeuille(feuille);
+    if (feuilleActive?.feuille === feuille) feuilleActive = null;
+  }
 
     const { markDone } = await import('../live-actions.js');
     await markDone(arret.id, { now: Date.parse(maintenantIso), verrouillee: true });
@@ -1182,7 +1299,20 @@ export async function ouvrirFeuilleLivraison(stop) {
     }
 
     if (cartes) pied.querySelectorAll('.lv-pill').forEach((b) => b.classList.add('co-pill'));
-    racine.append(entete, corps, pied);
+    const btnAnnulerArrivee = (arret.status === 'arrived' && liv.statut !== 'verrouillee')
+      ? el('button', {
+        type: 'button',
+        className: 'lv-cancel-arrive',
+        text: 'Annuler l’arrivée',
+        on: {
+          click: async () => {
+            const { annulerArrivee } = await import('../live-actions.js');
+            await annulerArrivee(arret.id);
+          },
+        },
+      })
+      : null;
+    racine.append(entete, corps, pied, ...(btnAnnulerArrivee ? [btnAnnulerArrivee] : []));
     corps.scrollTop = defilement;
     majBoutonsPied();
   }
@@ -1244,5 +1374,6 @@ export async function ouvrirFeuilleLivraison(stop) {
     label: `Livraison · ${nomDuPoint}`,
     fermable: false,
   });
+  feuilleActive = { arretId: arret.id, feuille };
   return true;
 }

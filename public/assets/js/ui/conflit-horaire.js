@@ -238,7 +238,7 @@ export function ouvrirAlerteConflitHoraire({
     nom: a.nom,
     debut: a.debut,
     fin: a.fin,
-    couleur: couleurTournee(a.nom, nomsTries),
+    couleur: couleurTournee(a, nomsTries),
   }));
 
   const ligneSurplus = surplus > 0

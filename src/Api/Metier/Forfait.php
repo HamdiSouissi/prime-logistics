@@ -96,9 +96,9 @@ $actions = [
     'forfait.payer' => static fn (AbonnementStripe $s, string $id, array $d): array => ['url' => $s->payer($id, $d)],
     'forfait.changement.apercu' => static fn (AbonnementStripe $s, string $id, array $d): array => $s->apercu($id, $d),
     'forfait.changer' => static function (AbonnementStripe $s, string $id, array $d): array {
-        $s->changer($id, $d);
+        $url = $s->changer($id, $d);
 
-        return ['fait' => true];
+        return $url === null ? ['fait' => true] : ['fait' => false, 'url' => $url];
     },
     'forfait.changement.annuler' => static function (AbonnementStripe $s, string $id): array {
         $s->annulerChangement($id);

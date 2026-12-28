@@ -853,7 +853,7 @@ function renderTourTypesBureau(root) {
         const stat = statsParId.get(String(tt.id)) ?? null;
         const places = resolveParId.get(String(tt.id)) ?? [];
         const duree = formaterDureeEstimee(stat?.duree_estimee_s);
-        const couleur = couleurTournee(tt.name, nomsTries);
+        const couleur = couleurTournee(tt, nomsTries);
         const cochee = selection && tourneeSelectionnee(tt);
         const attrs = { 'aria-label': `Ouvrir ${tt.name}` };
         if (selection) attrs['aria-pressed'] = cochee ? 'true' : 'false';

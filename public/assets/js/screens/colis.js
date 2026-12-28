@@ -235,7 +235,7 @@ function ligneColis(unite) {
   const adresse = String(point?.adresse ?? '').split(',')[0].trim();
   const tournee = unite.tournee_nom;
   const pastille = tournee ? el('i', { attrs: { 'aria-hidden': 'true' } }) : null;
-  if (pastille) pastille.style.background = couleurTournee(tournee);
+  if (pastille) pastille.style.background = couleurTournee({ nom: tournee, couleur: unite.tournee_couleur });
   return el('button', {
     type: 'button',
     className: 'lv-row co-ligne-bureau',

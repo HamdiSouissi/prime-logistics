@@ -1110,3 +1110,10 @@ Branche `v1.3.3` ouverte depuis `v1.3.1` (après push de `v1.3.1`). Ajout de la 
 - 2026-12-24 : « Écarts BL » des statistiques corrigé (mêmes écarts qu’En direct). Syntaxe contrôlée, écran non revu.
 
 - 2026-12-24 : PDF de la fiche, chiffre « Écarts BL » aligné sur totauxLivraison (produits ajoutés non comptés), assets v271. Syntaxe contrôlée, PDF non revu.
+
+## 2026-12-28 — V1.7.2 (couleurs/points des tournées bureau, annulation d'arrivée chauffeur, v290)
+- Lot 1 : migration `033_couleur_tournee.sql`, palette 24 couleurs + angle d'or (`CouleursTournees.php`, `bureau-format.js`), registre persistant hors ligne, `couleur` dans les API et tous les appels `couleurTournee` alignés.
+- Lot 2 : fabricant unique `map-stop-marker.js` (cercle coloré + numéro blanc, badges fait/échec, anneau prochain) appliqué sur les 4 cartes bureau (accueil Tournées, détail En direct, vue d'ensemble En direct, répartition étape 4).
+- Lot 3 : route groupée `map.infos_jour` (1 requête par date) et popup Liquid Glass unique `map-stop-popup.js` (nom, adresse, tournée/position, chauffeur, quantité/unité) sur les 4 cartes (et dans `rep.menuArret`).
+- Lot 4 : chauffeur « Annuler l'arrivée » (feuille de livraison + carte/ligne d'arrêt, confirmation si données saisies, nettoyage local/photos/envois/unités, refus serveur si `fait`/`echec`/`verrouillee`, suppression livraison `en_cours`). Assets v289 → v290.
+

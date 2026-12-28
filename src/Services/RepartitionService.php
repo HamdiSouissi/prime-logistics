@@ -5,6 +5,7 @@ namespace PrimeLogistics\Services;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use PrimeLogistics\Support\CouleursTournees;
 use InvalidArgumentException;
 use RuntimeException;
 
@@ -39,18 +40,7 @@ final class RepartitionService
     private const EQUILIBRE_POIDS = 2.0;
 
     /** @var list<string> */
-    public const COULEURS = [
-        '#D11F2B',
-        '#0A84FF',
-        '#248A3D',
-        '#C77700',
-        '#8E5CF5',
-        '#00A3A3',
-        '#D6336C',
-        '#5856D6',
-        '#A2845E',
-        '#636366',
-    ];
+    public const COULEURS = CouleursTournees::PALETTE;
 
     /** @var array<string, float> */
     private const DEFAULT_COEFFICIENTS = [
@@ -1339,9 +1329,19 @@ final class RepartitionService
         $totalPoints = 0;
         $totalDureeMin = 0;
 
+        $couleursPrises = [];
+        try {
+            $stC = $this->pdo->prepare('SELECT couleur FROM tournees_types WHERE entreprise_id = ? AND couleur IS NOT NULL');
+            $stC->execute([$this->entrepriseId]);
+            $couleursPrises = array_values(array_filter(array_map('strval', $stC->fetchAll(\PDO::FETCH_COLUMN))));
+        } catch (\Throwable) {
+            // Migration 033 absente : unicité assurée dans la répartition courante.
+        }
+
         foreach ($ordres as $idx => $ordre) {
             $ch = $chauffeurs[$idx];
-            $couleur = self::COULEURS[$idx % count(self::COULEURS)];
+            $couleur = CouleursTournees::prochaineCouleur($couleursPrises);
+            $couleursPrises[] = $couleur;
             $chauffeurOut = [
                 'id' => (string) $ch['id'],
                 'nom' => (string) $ch['nom'],

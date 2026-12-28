@@ -10,6 +10,7 @@ use PrimeLogistics\Repositories\LieuxRepository;
 use PrimeLogistics\Repositories\PausesRepository;
 use PrimeLogistics\Repositories\TourneesRepository;
 use PrimeLogistics\Repositories\UnitesRepository;
+use PrimeLogistics\Services\Livraison\MiniatureMedia;
 
 /**
  * Reconstruction de la tournée depuis la file d'événements du téléphone (M3/M5).
@@ -28,6 +29,8 @@ final class SyncService
     public ?string $dernierMotif = null;
     /** Vrai quand l'événement en cours de traitement vient d'être inscrit dans `evenements`. */
     private bool $ligneInseree = false;
+    /** Chemins relatifs (storage/medias) à supprimer sur le disque après validation en base. @var list<string> */
+    private array $fichiersMediasASupprimer = [];
 
     /** null = pas encore vérifié ; false = table `elements_supprimes` absente. */
     private ?bool $tableSupprimes = null;
@@ -57,8 +60,9 @@ final class SyncService
      */
     public function process(array $event, string $utilisateurId): string
     {
+        $this->fichiersMediasASupprimer = [];
         try {
-            return \PrimeLogistics\Repositories\Repository::enTransaction(
+            $statut = \PrimeLogistics\Repositories\Repository::enTransaction(
                 $this->pdo,
                 function () use ($event, $utilisateurId): string {
                     $this->ligneInseree = false;
@@ -73,8 +77,19 @@ final class SyncService
                 }
             );
         } catch (\PrimeLogistics\Repositories\IdentifiantPrisException) {
+            $this->fichiersMediasASupprimer = [];
             return 'refuse'; // audit SEC-13 : identifiant d'une autre entreprise
+        } catch (\Throwable $e) {
+            $this->fichiersMediasASupprimer = [];
+            throw $e;
         }
+        if ($this->fichiersMediasASupprimer !== []) {
+            $aSupprimer = $this->fichiersMediasASupprimer;
+            $this->fichiersMediasASupprimer = [];
+            MiniatureMedia::supprimerFichiers($aSupprimer);
+        }
+
+        return $statut;
     }
 
     private function processInterne(array $event, string $utilisateurId): string
@@ -615,21 +630,35 @@ final class SyncService
     {
         $stopId = (string) ($event['stopId'] ?? '');
         $de = (string) ($event['data']['de'] ?? '');
-        if ($stopId === '' || $this->arrets->find($tourId, $stopId) === null) {
+        $arret = $stopId !== '' ? $this->arrets->find($tourId, $stopId) : null;
+        if ($arret === null) {
+            // Un arrêt inconnu du serveur sur une annulation d'arrivée n'a rien à annuler : ne bloque pas la file.
+            if ($de === 'arrivee' && $stopId !== '') {
+                return 'recu';
+            }
             return 'refuse';
         }
         if ($de === 'fin_sur_place' || $de === 'echec') {
             $this->arrets->maj($tourId, $stopId, [
                 'statut' => 'prevu', 'fin_sur_place' => null, 'fin_lat' => null,
                 'fin_lng' => null, 'duree_s' => null, 'motif_echec' => null,
-            ]);
+            ], true);
             if ($de === 'echec') {
                 $this->colisDeLArret($tourId, $stopId, false);
             }
         } elseif ($de === 'arrivee') {
+            $statutArret = (string) ($arret['statut'] ?? '');
+            if ($statutArret === 'fait' || $statutArret === 'echec') {
+                $this->dernierMotif = 'ARRET_TERMINE';
+                return 'refuse';
+            }
+            if (!$this->annulerLivraisonEnCours($stopId)) {
+                $this->dernierMotif = 'LIVRAISON_VERROUILLEE';
+                return 'refuse';
+            }
             $this->arrets->maj($tourId, $stopId, [
                 'arrivee_reelle' => null, 'arrivee_lat' => null, 'arrivee_lng' => null,
-            ]);
+            ], true);
         } else {
             return 'refuse';
         }
@@ -643,6 +672,55 @@ final class SyncService
         }
 
         return 'recu';
+    }
+
+    /**
+     * V1.7.2 : lors de l'annulation d'une arrivée, refuse si une livraison est verrouillée ;
+     * si une livraison est `en_cours`, rétablit les unités liées et supprime le brouillon serveur.
+     */
+    private function annulerLivraisonEnCours(string $arretId): bool
+    {
+        try {
+            $st = $this->pdo->prepare(
+                'SELECT id, statut FROM livraisons WHERE entreprise_id = ? AND arret_id = ? LIMIT 1'
+            );
+            $st->execute([$this->entrepriseId, $arretId]);
+            $liv = $st->fetch(\PDO::FETCH_ASSOC);
+        } catch (\PDOException) {
+            return true; // Table absente (ancienne base sans migration 020).
+        }
+        if ($liv === false) {
+            return true;
+        }
+        if ((string) ($liv['statut'] ?? '') === 'verrouillee') {
+            return false;
+        }
+        $livId = (string) $liv['id'];
+        if (UnitesRepository::tablePresente($this->pdo)) {
+            $this->pdo->prepare(
+                "UPDATE unites SET statut = 'attendu', motif = NULL, statut_le = NOW()
+                 WHERE entreprise_id = ? AND arret_id = ? AND sens = 'collecte' AND statut IN ('collecte','manquant')"
+            )->execute([$this->entrepriseId, $arretId]);
+            $this->pdo->prepare(
+                "UPDATE unites SET statut = IF(tournee_id IS NULL, 'attendu', 'charge'), motif = NULL, statut_le = NOW()
+                 WHERE entreprise_id = ? AND arret_id = ? AND sens <> 'collecte' AND statut IN ('livre','refuse','avarie','retour')"
+            )->execute([$this->entrepriseId, $arretId]);
+        }
+        $stMedias = $this->pdo->prepare(
+            "SELECT chemin FROM medias WHERE entreprise_id = ? AND livraison_id = ? AND chemin IS NOT NULL AND chemin <> ''"
+        );
+        $stMedias->execute([$this->entrepriseId, $livId]);
+        foreach ($stMedias->fetchAll(\PDO::FETCH_COLUMN) as $chemin) {
+            if (is_string($chemin) && $chemin !== '') {
+                $this->fichiersMediasASupprimer[] = $chemin;
+            }
+        }
+        $this->pdo->prepare('DELETE FROM medias WHERE entreprise_id = ? AND livraison_id = ?')
+            ->execute([$this->entrepriseId, $livId]);
+        $this->pdo->prepare('DELETE FROM livraisons WHERE entreprise_id = ? AND id = ? AND statut <> ?')
+            ->execute([$this->entrepriseId, $livId, 'verrouillee']);
+
+        return true;
     }
 
     /**

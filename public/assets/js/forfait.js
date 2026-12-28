@@ -403,7 +403,9 @@ async function ouvrirCommande(etat, choix) {
     payer.disabled = true;
     try {
       if (changement) {
-        await apiRequest('forfait.changer', { ...choix, proration_date: apercu?.prorationDate });
+        const reponse = await apiRequest('forfait.changer', { ...choix, proration_date: apercu?.prorationDate });
+        // La banque demande une confirmation : page Stripe de la facture.
+        if (reponse?.url) { location.assign(reponse.url); return; }
         await ouvrirMonForfait({ notice: reduction ? `${nom} prendra le relais le ${dateLongue(apercu.date)}.` : `${nom} est actif. Votre facture arrive par e-mail.` });
         return;
       }
@@ -411,7 +413,7 @@ async function ouvrirCommande(etat, choix) {
       location.assign(data.url);
     } catch (erreur) {
       payer.disabled = false;
-      showToast(erreur?.message ?? 'Une erreur est survenue. Réessayez.');
+      showToast(erreur?.message ?? 'Une erreur est survenue. Réessayez.', { tone: 'error' });
     }
   });
 

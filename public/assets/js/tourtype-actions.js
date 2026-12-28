@@ -43,7 +43,7 @@ export async function buildPreview(tourType = null) {
     resolveTourTypePlaces(source),
   ]);
   const { couleurTournee } = await import('./bureau-format.js');
-  const couleur = couleurTournee(source.name, tourTypes.map((t) => t.name));
+  const couleur = couleurTournee(source, tourTypes.map((t) => t.name));
   const reglages = getEntreprise()?.reglages ?? null;
   const depotEntreprise = Number.isFinite(reglages?.depotLat) && Number.isFinite(reglages?.depotLng)
     ? { label: reglages.depotLabel ?? 'Dépôt', lat: reglages.depotLat, lng: reglages.depotLng }

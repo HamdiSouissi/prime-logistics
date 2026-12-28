@@ -209,7 +209,7 @@ final class AbonnementStripe
     }
 
     /** Montée immédiate, ou descente programmée à la fin de la période. */
-    public function changer(string $entrepriseId, array $demande): void
+    public function changer(string $entrepriseId, array $demande): ?string
     {
         $choix = $this->choix($entrepriseId, $demande);
         $ligne = $this->ligne($entrepriseId);
@@ -228,12 +228,16 @@ final class AbonnementStripe
             }
             // Le prélèvement SEPA est différé : la mise en attente du changement n'existe que pour la carte.
             $carte = !str_starts_with((string) $ligne['moyen_paiement'], 'Prélèvement');
-            $this->stripe->post('/v1/subscriptions/' . rawurlencode($abonnement['id']), [
+            $reponse = $this->stripe->post('/v1/subscriptions/' . rawurlencode($abonnement['id']), [
                 'items' => [['id' => $element['id'], 'price' => $prix, 'quantity' => $choix['chauffeurs']]],
                 'proration_behavior' => 'always_invoice',
                 'proration_date' => $moment,
                 'payment_behavior' => $carte ? 'pending_if_incomplete' : 'allow_incomplete',
             ]);
+            // Carte non débitée : Stripe n'applique pas le changement, il ne faut pas annoncer qu'il est actif.
+            if (!empty($reponse['pending_update'])) {
+                return $this->paiementNonAbouti((string) ($reponse['latest_invoice'] ?? ''));
+            }
         } else {
             $echeancier ??= (string) $this->stripe->post('/v1/subscription_schedules', ['from_subscription' => $abonnement['id']])['id'];
             $actuel = $this->stripe->get('/v1/subscription_schedules/' . rawurlencode($echeancier));
@@ -273,6 +277,34 @@ final class AbonnementStripe
             ]);
         }
         $this->synchroniser((string) $abonnement['id']);
+
+        return null;
+    }
+
+    /**
+     * Changement non débité par carte : la banque demande une confirmation (adresse de la page Stripe à ouvrir),
+     * ou elle refuse, et la facture est alors annulée pour ne rien laisser à régler.
+     */
+    private function paiementNonAbouti(string $factureId): string
+    {
+        $facture = $this->stripe->get('/v1/invoices/' . rawurlencode($factureId), ['expand' => ['payments.data.payment.payment_intent']]);
+        if (in_array('requires_action', self::etatsPaiement($facture), true) && !empty($facture['hosted_invoice_url'])) {
+            return (string) $facture['hosted_invoice_url'];
+        }
+        $this->stripe->post('/v1/invoices/' . rawurlencode($factureId) . '/void');
+        // Si la notification de l'échec a déjà créé la facture ici, elle suit l'annulation.
+        $this->pdo->prepare("UPDATE factures SET statut = 'annulee' WHERE stripe_facture = ? AND statut <> 'payee'")->execute([$factureId]);
+
+        throw new StripeErreur('Paiement refusé : votre forfait n’a pas changé. Changez de carte dans « Factures et paiement », puis réessayez.');
+    }
+
+    /** @param array<string, mixed> $facture Facture Stripe, paiements développés. @return list<string> */
+    private static function etatsPaiement(array $facture): array
+    {
+        return array_values(array_map(
+            static fn (array $p): string => (string) ($p['payment']['payment_intent']['status'] ?? ''),
+            $facture['payments']['data'] ?? []
+        ));
     }
 
     public function annulerChangement(string $entrepriseId): void
@@ -362,7 +394,7 @@ final class AbonnementStripe
         // Paiement : on demande à Stripe s'il reste une facture due (hors verrou, appel réseau).
         $suivi = $this->ligne($entrepriseId);
         $bloque = !empty($suivi['desactive_le']) && $suivi['desactive_motif'] === 'paiement';
-        $due = $confirme || $bloque || !empty($suivi['impaye_depuis']) ? $this->factureDue($client) : null;
+        $due = $confirme || $bloque || !empty($suivi['impaye_depuis']) || $abonnement['status'] === 'past_due' ? $this->factureDue($client) : null;
         $regle = $bloque && $due === false && $this->payeeDepuis($client, (int) strtotime((string) $suivi['desactive_le']));
         $journal = null;
 
@@ -373,7 +405,8 @@ final class AbonnementStripe
             $statut = (string) $abonnement['status'];
             // Un ancien abonnement terminé ne remplace jamais celui en cours (mais son paiement compte).
             $ancien = $courant !== '' && $courant !== $abonnementId && in_array($statut, [...self::TERMINES, 'incomplete'], true) && !$mandatValide;
-            $ouvert = in_array($statut, ['active', 'trialing'], true) || ($mandatValide && $statut === 'incomplete');
+            // « past_due » sans facture due : le prélèvement est en route, l'accès suit la même règle qu'à l'achat.
+            $ouvert = in_array($statut, ['active', 'trialing'], true) || ($mandatValide && $statut === 'incomplete') || ($statut === 'past_due' && $due === false);
             $fin = (int) ($element['current_period_end'] ?? 0);
             $resiliation = !empty($abonnement['cancel_at']) ? (int) $abonnement['cancel_at']
                 : (!empty($abonnement['cancel_at_period_end']) ? $fin : 0);
@@ -454,12 +487,26 @@ final class AbonnementStripe
     private function factureDue(string $client): bool
     {
         foreach (['open', 'uncollectible'] as $statut) {
-            if (($this->stripe->get('/v1/invoices', ['customer' => $client, 'status' => $statut, 'limit' => 1])['data'] ?? []) !== []) {
-                return true;
+            foreach ($this->stripe->get('/v1/invoices', ['customer' => $client, 'status' => $statut, 'limit' => 10])['data'] ?? [] as $facture) {
+                if ($statut !== 'open' || !$this->prelevementEnRoute((string) ($facture['id'] ?? ''))) {
+                    return true;
+                }
             }
         }
 
         return false;
+    }
+
+    /** Un prélèvement SEPA parti et pas encore confirmé par la banque n'est pas un impayé. */
+    private function prelevementEnRoute(string $factureId): bool
+    {
+        try {
+            $facture = $this->stripe->get('/v1/invoices/' . rawurlencode($factureId), ['expand' => ['payments.data.payment.payment_intent']]);
+        } catch (StripeErreur) {
+            return false; // Dans le doute, la facture reste due.
+        }
+
+        return in_array('processing', self::etatsPaiement($facture), true);
     }
 
     /** Une facture a été réglée depuis cette date (un paiement ancien ne réactive rien). */

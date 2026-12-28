@@ -101,7 +101,7 @@ export function ouvrirDeplacementPoints({ lieux = [], source = null, date = null
     corpsListe.replaceChildren();
     const q = zoneRecherche.value.trim().toLowerCase();
     for (const t of tournees) {
-      const couleur = couleurTournee(t.nom);
+      const couleur = couleurTournee(t);
       if (q && !`${t.nom} ${t.chauffeur_nom}`.toLowerCase().includes(q)) continue;
       const actuelle = source && (t.affectation_id === source.affectation_id || (t.tournee_id && t.tournee_id === source.tournee_id));
       const dejaLa = (t.lieu_ids ?? []).some((id) => idsDeplaces.has(String(id)));

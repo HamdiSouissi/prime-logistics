@@ -7979,8 +7979,9 @@ body.role-bureau [data-ecran="tourneetype"] .tt-foot .pill:disabled {
   padding: 20px;
 }
 
+/* Une confirmation passe toujours au-dessus des fenêtres, dont « Mon forfait » (800) et l'écran bloqué (1100). */
 .lg-alert-backdrop {
-  z-index: 520;
+  z-index: 1120;
 }
 
 .tt-conflict-link {
@@ -13657,3 +13658,181 @@ a.lv-pill{display:inline-flex;align-items:center;justify-content:center;text-dec
 .en-motif-ajout { color: #0A5CC2; }
 .lv-card.en-creneau-danger { background: #FFF3DC; padding: 10px 14px; display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
 .en-btn-prevenir { flex: none; height: 36px; padding: 0 14px; font-size: 13.5px; text-decoration: none; display: inline-flex; align-items: center; }
+
+/* V1.7.2 — Marqueurs d'arrêt unifiés (cartes bureau). */
+.lg-stop-icon-wrap {
+  background: transparent;
+  border: 0;
+}
+.lg-stop-pin {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .28);
+  transition: transform .15s ease;
+}
+.lg-stop-pin__num {
+  position: relative;
+  z-index: 1;
+  color: #FFFFFF;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, .25);
+}
+.lg-stop-pin--next {
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
+  border-width: 2.5px;
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, .92), 0 0 0 6.5px var(--lg-pin-color, #0A66D6), 0 4px 12px rgba(0, 0, 0, .3);
+}
+.lg-stop-pin--neutral {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #8E8E93;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .26);
+}
+.lg-stop-pin--archived {
+  background: #C7C7CC;
+  opacity: .72;
+}
+.lg-stop-pin__badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #FFFFFF;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .28);
+  z-index: 2;
+}
+.lg-stop-pin__badge--done {
+  background: #1E8238;
+}
+.lg-stop-pin__badge--fail {
+  background: #D11F2B;
+}
+
+/* V1.7.2 — Popup Liquid Glass unique au clic sur un point (cartes bureau). */
+.lg-stop-popup .leaflet-popup-content-wrapper {
+  padding: 0;
+  border-radius: 16px;
+  color: #1C1C1E;
+  background: rgba(252, 252, 254, .88);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .18), 0 0 0 .5px rgba(0, 0, 0, .08), inset 0 1px 1px rgba(255, 255, 255, .92);
+}
+.lg-stop-popup .leaflet-popup-content {
+  margin: 0;
+  padding: 12px 14px;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+}
+.lg-stop-popup .leaflet-popup-tip {
+  background: rgba(252, 252, 254, .88);
+}
+.lg-stop-popup a.leaflet-popup-close-button {
+  top: 8px;
+  right: 8px;
+  width: 22px;
+  height: 22px;
+  line-height: 20px;
+  border-radius: 50%;
+  font-size: 16px;
+  color: #6E6E73;
+  background: rgba(120, 120, 128, .12);
+  padding: 0;
+  text-align: center;
+}
+.lg-stop-popup a.leaflet-popup-close-button:hover {
+  color: #1C1C1E;
+  background: rgba(120, 120, 128, .22);
+}
+.lg-sp {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+.lg-sp__title {
+  padding-right: 22px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #0A0A0A;
+}
+.lg-sp__addr {
+  font-size: 12px;
+  color: #6E6E73;
+}
+.lg-sp__section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 4px;
+  border-top: .5px solid rgba(0, 0, 0, .08);
+}
+.lg-sp__tour {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.lg-sp__dot {
+  flex: 0 0 9px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.lg-sp__tour-nom {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 600;
+  color: #1C1C1E;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lg-sp__tour-pos {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  color: #6E6E73;
+}
+.lg-sp__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.lg-sp__lbl {
+  color: #6E6E73;
+  font-size: 12px;
+}
+.lg-sp__val {
+  color: #1C1C1E;
+  font-weight: 600;
+  text-align: right;
+}
+.lg-sp__val.is-muted {
+  font-weight: 500;
+  color: #8E8E93;
+}
+.rep-popover--arret .lg-sp {
+  padding: 2px 2px 8px;
+  margin-bottom: 6px;
+  border-bottom: .5px solid rgba(0, 0, 0, .08);
+}

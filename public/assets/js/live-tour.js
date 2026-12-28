@@ -506,9 +506,16 @@ export function applyStopAction(tour, stopId, action, input = {}) {
     patch.status = 'en_route';
     patch.navLaunchedAt = iso(now);
   } else if (action === 'arrive') {
+    patch.statusBeforeArrive = current.status === 'en_route' ? 'en_route' : 'pending';
     patch.status = 'arrived';
     patch.arrivedAt = iso(now);
     patch.arrivedPos = toPos(input.position);
+  } else if (action === 'cancel_arrive') {
+    if (current.status !== 'arrived') return tour;
+    patch.status = (current.statusBeforeArrive === 'en_route' || current.navLaunchedAt) ? 'en_route' : 'pending';
+    patch.arrivedAt = null;
+    patch.arrivedPos = null;
+    delete patch.statusBeforeArrive;
   } else if (action === 'done' || action === 'failed') {
     const reason = String(input.failReason ?? input.reason ?? '').trim().slice(0, 200);
     if (action === 'failed' && reason === '') return tour;

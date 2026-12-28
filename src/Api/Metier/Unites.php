@@ -85,12 +85,13 @@ $router->register('unites.liste', static function (Request $request) use ($sessi
     $lignes = $repo->liste($date);
 
     // Tournée et chauffeur prévus, tant que le colis n'est pas chargé.
+    $colCouleur = \PrimeLogistics\Support\CouleursTournees::colonnePresente($pdo) ? 'tt.couleur' : 'NULL';
     $st = $pdo->prepare(
-        'SELECT a.id, a.tournee_type_id, a.ordre_chauffeur_json, tt.nom AS tournee_nom, u.nom AS chauffeur_nom
+        "SELECT a.id, a.tournee_type_id, a.ordre_chauffeur_json, tt.nom AS tournee_nom, {$colCouleur} AS tournee_couleur, u.nom AS chauffeur_nom
          FROM affectations a
          LEFT JOIN tournees_types tt ON tt.id = a.tournee_type_id AND tt.entreprise_id = a.entreprise_id
          LEFT JOIN utilisateurs u ON u.id = a.chauffeur_id AND u.entreprise_id = a.entreprise_id
-         WHERE a.entreprise_id = ? AND a.date = ?'
+         WHERE a.entreprise_id = ? AND a.date = ?"
     );
     $st->execute([$entrepriseId, $date]);
     $affectations = $st->fetchAll(\PDO::FETCH_ASSOC);
@@ -98,7 +99,7 @@ $router->register('unites.liste', static function (Request $request) use ($sessi
     $effectifs = (new PointsAffectationRepository($pdo, $entrepriseId))->lieuxEffectifs($affectations);
     foreach ($affectations as $aff) {
         foreach ($effectifs[(string) $aff['id']] ?? [] as $lieu) {
-            $prevu[(string) $lieu['id']] ??= ['tournee' => $aff['tournee_nom'], 'chauffeur' => $aff['chauffeur_nom']];
+            $prevu[(string) $lieu['id']] ??= ['tournee' => $aff['tournee_nom'], 'tournee_couleur' => $aff['tournee_couleur'] ?? null, 'chauffeur' => $aff['chauffeur_nom']];
         }
     }
 
@@ -122,6 +123,7 @@ $router->register('unites.liste', static function (Request $request) use ($sessi
                 'lng' => $l['point_lng'] !== null ? (float) $l['point_lng'] : null,
             ],
             'tournee_nom' => $l['tournee_id'] !== null ? ($l['tournee_nom'] ?? 'Tournée libre') : ($plan['tournee'] ?? null),
+            'tournee_couleur' => $l['tournee_couleur'] ?? ($plan['tournee_couleur'] ?? null),
             'chauffeur_nom' => $l['chauffeur_nom'] ?? ($plan['chauffeur'] ?? null),
         ];
     };

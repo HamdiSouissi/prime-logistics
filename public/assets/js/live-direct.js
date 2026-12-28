@@ -8,7 +8,7 @@ import { iconeLv } from './livraison/ui.js';
 import { formatHeure24 } from './ui/format.js';
 import { apiRequest, estReponseInchangee, formaterErreurApi } from './api.js';
 import { getEntreprise } from './auth.js';
-import { couleurTournee, initialesNom, nomCourt } from './bureau-format.js';
+import { couleurTournee, enregistrerCouleursTournees, initialesNom, nomCourt } from './bureau-format.js';
 import { aBlocActif, accord, estOuvert, estSensCollecte, estUniteFaite, libelleActivite, motUnite, titreUnite } from './activite-config.js';
 import { notifierBureau } from './liquid-glass.js';
 import { setState } from './state.js';
@@ -20,6 +20,8 @@ import { clearBureauLiveLayer, getAffichageCarte, getBureauLiveLayer, getMapInst
 import { pointsOf } from './route-style.js';
 import { tronconRoutier } from './road-routes.js';
 import { obtenirCoucheFleches } from './route-arrows.js';
+import { creerMarqueurArret } from './map-stop-marker.js';
+import { attacherPopupArret, chargerInfosJour, dateAujourdhuiIso } from './map-stop-popup.js';
 import { loadSettings } from './storage.js';
 import { estEnLigne } from './connectivite.js';
 import { publierLive, signalerEnDirectActif } from './menubar-donnees.js';
@@ -48,7 +50,7 @@ let dejaCharge = false;
 let dernierDessinLf = 0; // instant du dernier redessin complet (un redessin au moins par minute)
 
 function couleurPour(tour) {
-  return couleurTournee(tour?.tournee_type?.nom);
+  return couleurTournee(tour?.tournee_type ?? tour?.tournee_type?.nom);
 }
 
 function trierTournees(liste) {
@@ -413,8 +415,11 @@ function dessinerCarte(tours, gen, hasNotif, onClickTour) {
   const depotPoint = depotEntrepriseLatLng();
   const boundsPts = [depotPoint];
   const actives = trierTournees(tours.filter((tour) => tour.statut === 'en_cours'));
+  const dateCarte = dateAujourdhuiIso();
+  void chargerInfosJour(dateCarte);
   const arrowSegs = [];
   const arrowStops = [depotPoint];
+  const pointsDejaDessines = new Map(); // lieuKey -> { marker, arret, tournees: [...] }
   for (const tour of actives) {
     const couleur = couleurPour(tour);
     const arrets = (tour.arrets ?? []).filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lng));
@@ -482,6 +487,41 @@ function dessinerCarte(tours, gen, hasNotif, onClickTour) {
       arrowStops.push([a.lat, a.lng]);
     }
 
+    // Marqueurs colorés et numérotés des arrêts de la tournée (fabrique unifiée V1.7.2).
+    const totalArrets = arrets.length;
+    arrets.forEach((a, idx) => {
+      const cleLieu = String(a.lieu_id ?? `${a.lat},${a.lng}`);
+      const num = idx + 1;
+      const etat = a.statut === 'echec'
+        ? 'echec'
+        : (a.statut !== 'a_venir'
+          ? 'fait'
+          : (a === prochain1 ? 'prochain' : 'normal'));
+      const entreeTournee = {
+        id: tour.tournee_type?.id ?? null,
+        nom: tour.tournee_type?.nom ?? 'Tournée',
+        couleur,
+        numero: num,
+        total: totalArrets,
+        chauffeur: tour.chauffeur?.nom ?? null,
+        affectationId: tour.affectation_id ?? null,
+        tourId: tour.id ?? null,
+      };
+      const existant = pointsDejaDessines.get(cleLieu);
+      if (existant) {
+        existant.tournees.push(entreeTournee);
+      } else {
+        const mk = creerMarqueurArret([a.lat, a.lng], {
+          couleur,
+          numero: num,
+          etat,
+          keyboard: false,
+        }).addTo(calque);
+        pointsDejaDessines.set(cleLieu, { marker: mk, arret: a, tournees: [entreeTournee] });
+        boundsPts.push([a.lat, a.lng]);
+      }
+    });
+
     if (pos) {
       const marqueur = window.L.marker(pos, {
         icon: iconeCamion(tour, couleur),
@@ -490,6 +530,15 @@ function dessinerCarte(tours, gen, hasNotif, onClickTour) {
       if (onClickTour) marqueur.on('click', () => onClickTour(tour));
       boundsPts.push(pos);
     }
+  }
+
+  for (const { marker, arret, tournees } of pointsDejaDessines.values()) {
+    attacherPopupArret(marker, {
+      point: { id: arret.lieu_id ?? arret.id, nom: arret.nom, adresse: arret.adresse },
+      tournees,
+      dateIso: dateCarte,
+      map: carte,
+    });
   }
 
   cadrerFenetreBureau(carte, boundsPts, {
@@ -1009,6 +1058,7 @@ export async function chargerEnDirect({ fenetre = hoteFenetre, onClickTour = cli
     }
     dernierDessinLf = Date.now();
     const liste = Array.isArray(data?.tours) ? data.tours : [];
+    enregistrerCouleursTournees(liste);
     toursParId.clear();
     for (const tour of liste) {
       toursParId.set(String(tour.id), tour);
