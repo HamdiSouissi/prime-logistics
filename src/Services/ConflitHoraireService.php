@@ -188,11 +188,29 @@ final class ConflitHoraireService
         $debutFenetre = $aujourdhui !== null && $aujourdhui !== '' ? $aujourdhui : date('Y-m-d');
         $finFenetre = (new \DateTimeImmutable($debutFenetre))->modify('+30 days')->format('Y-m-d');
 
-        $colConflitIgnore = $this->aColonneConflitIgnore()
+        // Une seule vérification de schéma pour les colonnes optionnelles (conflit_ignore, couleur)
+        // afin de conserver le budget strict de requêtes SQL de listerProblemes().
+        $colsOptionnelles = [];
+        try {
+            $stmtCols = $this->pdo->query(
+                "SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE()
+                   AND ((TABLE_NAME = 'affectations' AND COLUMN_NAME = 'conflit_ignore')
+                     OR (TABLE_NAME = 'tournees_types' AND COLUMN_NAME = 'couleur'))"
+            );
+            foreach ($stmtCols ? $stmtCols->fetchAll(\PDO::FETCH_ASSOC) : [] as $c) {
+                $colsOptionnelles[$c['TABLE_NAME'] . '.' . $c['COLUMN_NAME']] = true;
+            }
+        } catch (\Throwable) {
+            // Colonnes absentes : valeurs par défaut ci-dessous.
+        }
+        $colConflitIgnore = isset($colsOptionnelles['affectations.conflit_ignore'])
             ? 'a.conflit_ignore'
             : '0 AS conflit_ignore';
+        $colCouleur = isset($colsOptionnelles['tournees_types.couleur'])
+            ? 'tt.couleur'
+            : 'NULL';
 
-        $colCouleur = CouleursTournees::colonnePresente($this->pdo) ? 'tt.couleur' : 'NULL';
         $stmt = $this->pdo->prepare(
             "SELECT a.id, a.date, a.tournee_type_id, a.chauffeur_id, a.depart_prevu, a.statut,
                     {$colConflitIgnore},

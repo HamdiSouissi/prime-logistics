@@ -141,6 +141,7 @@ try {
   });
 
   await cas('Retour de paiement', donnees.fini.comptes.chef.email, { chemin: '?paiement=retour' }, async (page) => {
+    await page.locator('.pf-win--commande').waitFor().catch(() => {});
     check('« Nous vérifions votre paiement… »', (await corps(page)).includes('Nous vérifions votre paiement'));
     check('adresse nettoyée', !page.url().includes('paiement='));
   });

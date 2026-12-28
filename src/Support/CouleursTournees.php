@@ -45,8 +45,8 @@ final class CouleursTournees
     public static function colonnePresente(\PDO $pdo): bool
     {
         $cle = spl_object_id($pdo);
-        if (isset(self::$colonneCache[$cle])) {
-            return true;
+        if (array_key_exists($cle, self::$colonneCache)) {
+            return self::$colonneCache[$cle];
         }
         try {
             $stmt = $pdo->query(
@@ -57,9 +57,7 @@ final class CouleursTournees
                  LIMIT 1"
             );
             $presente = $stmt !== false && $stmt->fetchColumn() !== false;
-            if ($presente) {
-                self::$colonneCache[$cle] = true;
-            }
+            self::$colonneCache[$cle] = $presente;
 
             return $presente;
         } catch (\Throwable) {

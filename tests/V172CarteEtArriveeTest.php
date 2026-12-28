@@ -234,6 +234,39 @@ section('SyncService annulation arrivée : médias, unités, refus, arrêt incon
     $resInconnu = $sync->process(['id' => uuid(), 'type' => 'annulation', 'tourId' => $tourId, 'stopId' => uuid(), 'at' => $now, 'data' => ['de' => 'arrivee']], $chA);
     verifier('annulation sur arrêt inconnu → recu (pas de blocage)', $resInconnu === 'recu', 'res=' . $resInconnu);
 
+    // 5. Annuler après « Terminé » : remet réellement statut=prevu et les colonnes fin_* / duree_s à NULL.
+    $arretDoneAnnul = uuid();
+    $lieu4 = $lieuxA->save(['nom' => 'Point Done Annul', 'adresse' => '30 rue Done', 'lat' => 45.78, 'lng' => 4.86, 'type' => 'magasin']);
+    $sync->process(['id' => uuid(), 'type' => 'arrivee', 'tourId' => $tourId, 'stopId' => $arretDoneAnnul, 'at' => $now, 'data' => ['place' => ['id' => $lieu4, 'nom' => 'Point Done Annul', 'lat' => 45.78, 'lng' => 4.86]]], $chA);
+    $sync->process(['id' => uuid(), 'type' => 'fin_sur_place', 'tourId' => $tourId, 'stopId' => $arretDoneAnnul, 'at' => $now, 'lat' => 45.78, 'lng' => 4.86, 'data' => ['place' => ['id' => $lieu4, 'nom' => 'Point Done Annul'], 'duree_s' => 120]], $chA);
+    $resAnnulDone = $sync->process(['id' => uuid(), 'type' => 'annulation', 'tourId' => $tourId, 'stopId' => $arretDoneAnnul, 'at' => $now, 'data' => ['de' => 'fin_sur_place']], $chA);
+    $rowDone = $banc->sql('SELECT statut, fin_sur_place, fin_lat, fin_lng, duree_s FROM arrets WHERE id = ?', [$arretDoneAnnul])[0] ?? [];
+    verifier('annulation après Terminé → recu et remis à faire en base',
+        $resAnnulDone === 'recu'
+        && ($rowDone['statut'] ?? '') === 'prevu'
+        && $rowDone['fin_sur_place'] === null
+        && $rowDone['fin_lat'] === null
+        && $rowDone['fin_lng'] === null
+        && $rowDone['duree_s'] === null,
+        json_encode($rowDone));
+
+    // 6. Annuler après « Échec » : remet réellement statut=prevu, motif_echec=NULL et rétablit l'unité à charge.
+    $arretFailAnnul = uuid();
+    $lieu5 = $lieuxA->save(['nom' => 'Point Fail Annul', 'adresse' => '40 rue Fail', 'lat' => 45.79, 'lng' => 4.87, 'type' => 'magasin']);
+    $sync->process(['id' => uuid(), 'type' => 'arrivee', 'tourId' => $tourId, 'stopId' => $arretFailAnnul, 'at' => $now, 'data' => ['place' => ['id' => $lieu5, 'nom' => 'Point Fail Annul', 'lat' => 45.79, 'lng' => 4.87]]], $chA);
+    $uniteFailId = uuid();
+    $banc->sql("INSERT INTO unites (id, entreprise_id, code, lieu_id, tournee_id, arret_id, date, sens, statut) VALUES (?, ?, 'U-V172-FAIL', ?, ?, ?, ?, 'livraison', 'charge')", [$uniteFailId, $idA, $lieu5, $tourId, $arretFailAnnul, $date]);
+    $sync->process(['id' => uuid(), 'type' => 'echec', 'tourId' => $tourId, 'stopId' => $arretFailAnnul, 'at' => $now, 'data' => ['place' => ['id' => $lieu5, 'nom' => 'Point Fail Annul'], 'motif' => 'Client absent']], $chA);
+    $resAnnulFail = $sync->process(['id' => uuid(), 'type' => 'annulation', 'tourId' => $tourId, 'stopId' => $arretFailAnnul, 'at' => $now, 'data' => ['de' => 'echec']], $chA);
+    $rowFail = $banc->sql('SELECT statut, motif_echec, fin_sur_place FROM arrets WHERE id = ?', [$arretFailAnnul])[0] ?? [];
+    verifier('annulation après Échec → recu, remis à faire et unité rétablie',
+        $resAnnulFail === 'recu'
+        && ($rowFail['statut'] ?? '') === 'prevu'
+        && $rowFail['motif_echec'] === null
+        && $rowFail['fin_sur_place'] === null
+        && (string) $banc->un('SELECT statut FROM unites WHERE id = ?', [$uniteFailId]) === 'charge',
+        json_encode($rowFail));
+
     // Nettoyage des fichiers temporaires de test.
     foreach ([$absB, $absLock, $tmpHors] as $f) {
         if (is_file($f)) {
