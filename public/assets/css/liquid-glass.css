@@ -13727,3 +13727,112 @@ a.lv-pill{display:inline-flex;align-items:center;justify-content:center;text-dec
 .lg-stop-pin__badge--fail {
   background: #D11F2B;
 }
+
+/* V1.7.2 — Popup Liquid Glass unique au clic sur un point (cartes bureau). */
+.lg-stop-popup .leaflet-popup-content-wrapper {
+  padding: 0;
+  border-radius: 16px;
+  color: #1C1C1E;
+  background: rgba(252, 252, 254, .88);
+  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  backdrop-filter: blur(22px) saturate(180%);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .18), 0 0 0 .5px rgba(0, 0, 0, .08), inset 0 1px 1px rgba(255, 255, 255, .92);
+}
+.lg-stop-popup .leaflet-popup-content {
+  margin: 0;
+  padding: 12px 14px;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, system-ui, sans-serif;
+}
+.lg-stop-popup .leaflet-popup-tip {
+  background: rgba(252, 252, 254, .88);
+}
+.lg-stop-popup a.leaflet-popup-close-button {
+  top: 8px;
+  right: 8px;
+  width: 22px;
+  height: 22px;
+  line-height: 20px;
+  border-radius: 50%;
+  font-size: 16px;
+  color: #6E6E73;
+  background: rgba(120, 120, 128, .12);
+  padding: 0;
+  text-align: center;
+}
+.lg-stop-popup a.leaflet-popup-close-button:hover {
+  color: #1C1C1E;
+  background: rgba(120, 120, 128, .22);
+}
+.lg-sp {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+.lg-sp__title {
+  padding-right: 22px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #0A0A0A;
+}
+.lg-sp__addr {
+  font-size: 12px;
+  color: #6E6E73;
+}
+.lg-sp__section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 4px;
+  border-top: .5px solid rgba(0, 0, 0, .08);
+}
+.lg-sp__tour {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.lg-sp__dot {
+  flex: 0 0 9px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.lg-sp__tour-nom {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 600;
+  color: #1C1C1E;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lg-sp__tour-pos {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  color: #6E6E73;
+}
+.lg-sp__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.lg-sp__lbl {
+  color: #6E6E73;
+  font-size: 12px;
+}
+.lg-sp__val {
+  color: #1C1C1E;
+  font-weight: 600;
+  text-align: right;
+}
+.lg-sp__val.is-muted {
+  font-weight: 500;
+  color: #8E8E93;
+}
+.rep-popover--arret .lg-sp {
+  padding: 2px 2px 8px;
+  margin-bottom: 6px;
+  border-bottom: .5px solid rgba(0, 0, 0, .08);
+}

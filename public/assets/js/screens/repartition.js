@@ -14,6 +14,7 @@ import {
 } from '../road-routes.js';
 import { obtenirCoucheFleches } from '../route-arrows.js';
 import { creerMarqueurArret } from '../map-stop-marker.js';
+import { chargerInfosJour, construireBlocInfosArret } from '../map-stop-popup.js';
 import {
   barreTitre,
   notifierBureau,
@@ -1525,6 +1526,33 @@ function renduEtape4(body) {
   // V1.6 : menu en verre « Déplacer vers » / « Retirer de la répartition », affiché JUSTE SOUS la ligne touchée.
   const construireMenuArret = () => {
     const { tourIdx, arretIdx, pointId, nom } = rep.menuArret;
+    const tCourante = tournees[tourIdx];
+    const arretObj = tCourante?.arrets?.[arretIdx] ?? null;
+    const placeMeta = rep.places.find((p) => String(p.id) === String(pointId)) ?? null;
+    const blocInfosConteneur = el('div', { className: 'rep-popover__infos' });
+    const rendreInfos = (infosJour) => {
+      blocInfosConteneur.replaceChildren(construireBlocInfosArret({
+        point: {
+          id: pointId,
+          nom,
+          adresse: arretObj?.adresse ?? placeMeta?.adresse ?? '',
+        },
+        tournees: tCourante ? [{
+          id: null,
+          nom: rep.nomsTournees?.[tourIdx] || `Tournée ${tourIdx + 1}`,
+          couleur: tCourante.couleur,
+          numero: arretIdx + 1,
+          total: (tCourante.arrets ?? []).length,
+          chauffeur: tCourante.chauffeur?.nom ?? null,
+        }] : [],
+        infosJour,
+        sansTitre: true,
+      }));
+    };
+    rendreInfos(null);
+    void chargerInfosJour(rep.date).then((infosJour) => {
+      if (infosJour && blocInfosConteneur.isConnected) rendreInfos(infosJour);
+    });
     const menu = el('div', { className: 'gc rep-popover rep-popover--arret' }, [
       el('div', { className: 'rep-popover__head' }, [
         el('strong', { text: nom }),
@@ -1540,6 +1568,7 @@ function renduEtape4(body) {
           },
         }),
       ]),
+      blocInfosConteneur,
       el('div', { className: 'rep-popover__title', text: 'Déplacer vers' }),
       ...tournees.map((autre, autreIdx) => {
         if (autreIdx === tourIdx) return null;

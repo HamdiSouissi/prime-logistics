@@ -7,6 +7,7 @@ import {
 } from './road-routes.js';
 import { obtenirCoucheFleches } from './route-arrows.js';
 import { creerMarqueurArret } from './map-stop-marker.js';
+import { attacherPopupArret, chargerInfosJour, dateAujourdhuiIso } from './map-stop-popup.js';
 import { pointsOf, segmentStyles } from './route-style.js';
 
 const MAP_TILES_URL = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_nolabels/{z}/{x}/{y}{r}.png';
@@ -291,6 +292,8 @@ export function obtenirAppartenancesLieu(placeId) {
 function afficherPlaces(places, depotPoint) {
   if (!map || !placesLayer) return;
   placesLayer.clearLayers();
+  const aujourdhui = dateAujourdhuiIso();
+  void chargerInfosJour(aujourdhui);
   const coords = depotPoint ? [depotPoint] : [];
   for (const place of places) {
     if (place.archive && !afficherArchivesCarte) continue;
@@ -306,6 +309,12 @@ function afficherPlaces(places, depotPoint) {
     const bulle = document.createElement('span');
     bulle.textContent = place.nom || place.adresse;
     if (bulle.textContent) marker.bindTooltip(bulle, { direction: 'top', offset: [0, -10], className: 'place-tooltip' });
+    attacherPopupArret(marker, {
+      point: { id: place.id, nom: place.nom, adresse: place.adresse },
+      tournees: apps,
+      dateIso: aujourdhui,
+      map,
+    });
     marker.addTo(placesLayer);
     if (!place.archive) coords.push([place.lat, place.lng]);
   }

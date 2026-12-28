@@ -388,3 +388,91 @@ $router->register('live.today', static function (Request $request) use ($session
     $etag = sha1((string) json_encode($contenu, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
     Response::successAvecEtag($reponse, $etag);
 });
+
+// V1.7.2 : informations groupées par date pour les popups des cartes bureau (1 seule requête par date).
+$router->register('map.infos_jour', static function (Request $request) use ($sessionOuRefusee, $pdoDeSession): void {
+    $session = $sessionOuRefusee();
+    $payload = $request->json();
+    $fuseau = new DateTimeZone((string) Config::get('app.timezone', 'Europe/Paris'));
+    $dateBrute = is_string($payload['date'] ?? null) ? trim((string) $payload['date']) : '';
+    $date = preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateBrute) === 1
+        ? $dateBrute
+        : (new DateTimeImmutable('now', $fuseau))->format('Y-m-d');
+    $pdo = $pdoDeSession($session);
+    $entrepriseId = (string) $session['entreprise_id'];
+
+    // 1. Chauffeurs affectés par tournée type à cette date.
+    $stAff = $pdo->prepare(
+        'SELECT a.id AS affectation_id, a.tournee_type_id, a.chauffeur_id, u.nom AS chauffeur_nom
+         FROM affectations a
+         JOIN utilisateurs u ON u.id = a.chauffeur_id AND u.entreprise_id = a.entreprise_id
+         WHERE a.entreprise_id = ? AND a.date = ?
+         ORDER BY a.depart_prevu, u.nom'
+    );
+    $stAff->execute([$entrepriseId, $date]);
+    $affectationsParType = [];
+    foreach ($stAff->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+        $ttId = (string) $row['tournee_type_id'];
+        $affectationsParType[$ttId][] = [
+            'affectation_id' => (string) $row['affectation_id'],
+            'chauffeur_id' => (string) $row['chauffeur_id'],
+            'chauffeur_nom' => (string) $row['chauffeur_nom'],
+        ];
+    }
+
+    // 2. Quantités préparées (`preparations.cagettes`) à cette date.
+    $prepParLieu = [];
+    $prepParAffLieu = [];
+    try {
+        $stPrep = $pdo->prepare(
+            'SELECT affectation_id, lieu_id, cagettes
+             FROM preparations
+             WHERE entreprise_id = ? AND date = ? AND cagettes IS NOT NULL'
+        );
+        $stPrep->execute([$entrepriseId, $date]);
+        foreach ($stPrep->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            $lieuId = (string) $row['lieu_id'];
+            $val = (int) $row['cagettes'];
+            $prepParLieu[$lieuId] = $val;
+            if ($row['affectation_id'] !== null && $row['affectation_id'] !== '') {
+                $prepParAffLieu[(string) $row['affectation_id'] . '|' . $lieuId] = $val;
+            }
+        }
+    } catch (\Throwable) {
+        // Table absente (ancienne base sans migration 020).
+    }
+
+    // 3. Comptages du chargement (`chargement_cagettes`) à cette date.
+    $chargParLieu = [];
+    $chargParAffLieu = [];
+    try {
+        $stCharg = $pdo->prepare(
+            'SELECT t.affectation_id, a.lieu_id, cc.nombre
+             FROM chargement_cagettes cc
+             JOIN chargements c ON c.id = cc.chargement_id AND c.entreprise_id = ?
+             JOIN arrets a ON a.id = cc.arret_id AND a.entreprise_id = c.entreprise_id
+             JOIN tournees t ON t.id = c.tournee_id AND t.entreprise_id = c.entreprise_id
+             WHERE t.date = ? AND a.lieu_id IS NOT NULL'
+        );
+        $stCharg->execute([$entrepriseId, $date]);
+        foreach ($stCharg->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+            $lieuId = (string) $row['lieu_id'];
+            $val = (int) $row['nombre'];
+            $chargParLieu[$lieuId] = $val;
+            if ($row['affectation_id'] !== null && $row['affectation_id'] !== '') {
+                $chargParAffLieu[(string) $row['affectation_id'] . '|' . $lieuId] = $val;
+            }
+        }
+    } catch (\Throwable) {
+        // Tables absentes (ancienne base sans migration 020).
+    }
+
+    Response::success([
+        'date' => $date,
+        'affectations_par_type' => $affectationsParType,
+        'preparations_par_lieu' => $prepParLieu,
+        'preparations_par_aff_lieu' => $prepParAffLieu,
+        'chargements_par_lieu' => $chargParLieu,
+        'chargements_par_aff_lieu' => $chargParAffLieu,
+    ]);
+});

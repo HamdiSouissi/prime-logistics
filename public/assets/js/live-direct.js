@@ -21,6 +21,7 @@ import { pointsOf } from './route-style.js';
 import { tronconRoutier } from './road-routes.js';
 import { obtenirCoucheFleches } from './route-arrows.js';
 import { creerMarqueurArret } from './map-stop-marker.js';
+import { attacherPopupArret, chargerInfosJour, dateAujourdhuiIso } from './map-stop-popup.js';
 import { loadSettings } from './storage.js';
 import { estEnLigne } from './connectivite.js';
 import { publierLive, signalerEnDirectActif } from './menubar-donnees.js';
@@ -414,9 +415,11 @@ function dessinerCarte(tours, gen, hasNotif, onClickTour) {
   const depotPoint = depotEntrepriseLatLng();
   const boundsPts = [depotPoint];
   const actives = trierTournees(tours.filter((tour) => tour.statut === 'en_cours'));
+  const dateCarte = dateAujourdhuiIso();
+  void chargerInfosJour(dateCarte);
   const arrowSegs = [];
   const arrowStops = [depotPoint];
-  const pointsDejaDessines = new Map(); // lieuKey -> { marker, tournees: [...] }
+  const pointsDejaDessines = new Map(); // lieuKey -> { marker, arret, tournees: [...] }
   for (const tour of actives) {
     const couleur = couleurPour(tour);
     const arrets = (tour.arrets ?? []).filter((a) => Number.isFinite(a.lat) && Number.isFinite(a.lng));
@@ -501,6 +504,7 @@ function dessinerCarte(tours, gen, hasNotif, onClickTour) {
         numero: num,
         total: totalArrets,
         chauffeur: tour.chauffeur?.nom ?? null,
+        affectationId: tour.affectation_id ?? null,
         tourId: tour.id ?? null,
       };
       const existant = pointsDejaDessines.get(cleLieu);
@@ -526,6 +530,15 @@ function dessinerCarte(tours, gen, hasNotif, onClickTour) {
       if (onClickTour) marqueur.on('click', () => onClickTour(tour));
       boundsPts.push(pos);
     }
+  }
+
+  for (const { marker, arret, tournees } of pointsDejaDessines.values()) {
+    attacherPopupArret(marker, {
+      point: { id: arret.lieu_id ?? arret.id, nom: arret.nom, adresse: arret.adresse },
+      tournees,
+      dateIso: dateCarte,
+      map: carte,
+    });
   }
 
   cadrerFenetreBureau(carte, boundsPts, {

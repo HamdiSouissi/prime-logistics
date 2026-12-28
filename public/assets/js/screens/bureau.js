@@ -30,6 +30,7 @@ import { barreTitre } from '../liquid-glass.js';
 import { estEnRetard, styleEcart, texteEcart } from '../ui/ecart.js';
 import { getBureauLiveLayer, getMapInstance } from '../map.js';
 import { creerMarqueurArret } from '../map-stop-marker.js';
+import { attacherPopupArret, chargerInfosJour, dateAujourdhuiIso } from '../map-stop-popup.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -531,33 +532,66 @@ function renderDetailTournee(root, tour) {
       }).addTo(calque);
     }
 
-    // 4. Marqueurs d'arrêts et camion (fabrique unifiée V1.7.2).
+    // 4. Marqueurs d'arrêts et camion (fabrique unifiée V1.7.2 + popup Liquid Glass).
+    const dateCarte = dateAujourdhuiIso();
+    void chargerInfosJour(dateCarte);
+    const totalArretsDetail = arrets.length;
+    const infosTourDetail = (num) => [{
+      id: tour.tournee_type?.id ?? null,
+      nom: tour.tournee_type?.nom ?? 'Tournée',
+      couleur,
+      numero: num,
+      total: totalArretsDetail,
+      chauffeur: tour.chauffeur?.nom ?? null,
+      affectationId: tour.affectation_id ?? null,
+    }];
     for (const a of faits) {
       const etat = a.statut === 'echec' ? 'echec' : 'fait';
-      creerMarqueurArret([a.lat, a.lng], {
+      const mk = creerMarqueurArret([a.lat, a.lng], {
         couleur,
         numero: a.num,
         etat,
         keyboard: false,
-      }).addTo(calque);
+      });
+      attacherPopupArret(mk, {
+        point: { id: a.lieu_id ?? a.id, nom: a.nom, adresse: a.adresse },
+        tournees: infosTourDetail(a.num),
+        dateIso: dateCarte,
+        map: carte,
+      });
+      mk.addTo(calque);
     }
     if (suivantArret) {
-      creerMarqueurArret([suivantArret.lat, suivantArret.lng], {
+      const mk = creerMarqueurArret([suivantArret.lat, suivantArret.lng], {
         couleur,
         numero: suivantArret.num,
         etat: 'prochain',
         zIndexOffset: 280,
         keyboard: false,
-      }).addTo(calque);
+      });
+      attacherPopupArret(mk, {
+        point: { id: suivantArret.lieu_id ?? suivantArret.id, nom: suivantArret.nom, adresse: suivantArret.adresse },
+        tournees: infosTourDetail(suivantArret.num),
+        dateIso: dateCarte,
+        map: carte,
+      });
+      mk.addTo(calque);
     }
     for (const a of aVenir) {
       if (a === suivantArret) continue;
-      creerMarqueurArret([a.lat, a.lng], {
+      const mk = creerMarqueurArret([a.lat, a.lng], {
         couleur,
         numero: a.num,
         etat: 'normal',
         keyboard: false,
-      }).addTo(calque);
+      });
+      attacherPopupArret(mk, {
+        point: { id: a.lieu_id ?? a.id, nom: a.nom, adresse: a.adresse },
+        tournees: infosTourDetail(a.num),
+        dateIso: dateCarte,
+        map: carte,
+      });
+      mk.addTo(calque);
     }
     if (pos) {
       globalThis.L.marker(pos, {
